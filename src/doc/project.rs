@@ -941,10 +941,21 @@ impl Project {
 
     /// Remove `n` frames starting at `at` from `layers` only — see
     /// [`Project::remove_layer_frames`]. The timeline keeps its length.
+    ///
+    /// Except on a layer's last drawing: a delete starting on it takes the
+    /// drawing out, and the one before holds to the end. Its hold runs open
+    /// to the timeline's end, so frames taken from it would only refill, and
+    /// the delete would change nothing anyone sees.
     pub fn remove_layer_frames_at(&mut self, layers: &[usize], at: usize, n: usize) {
         for &i in layers {
-            if self.layers.get(i).is_some_and(|l| !l.is_group()) {
-                self.remove_layer_frames(i, at, n);
+            let Some(l) = self.layers.get(i).filter(|l| !l.is_group()) else {
+                continue;
+            };
+            let last = l.exposures.get(at).is_some_and(Option::is_some)
+                && l.exposures[at + 1..].iter().all(Option::is_none);
+            self.remove_layer_frames(i, at, n);
+            if last {
+                self.layers[i].exposures[at] = None;
             }
         }
     }
@@ -3097,6 +3108,34 @@ mod inbetween_tests {
         let frames: Vec<usize> = p.layers[0].transform_keys.iter().map(|k| k.frame).collect();
         assert_eq!(frames, [4], "the key on a removed frame went with it; the later one slid");
         assert_eq!(p.frame_count, 8);
+    }
+
+    /// A delete starting on a layer's last drawing takes it out, the one
+    /// before holding to the end; inside its hold, or on a drawing with one
+    /// after it, frames come out as before.
+    #[test]
+    fn deleting_from_a_layer_s_last_drawing_takes_it_out() {
+        let mut p = keyed(2, 12, &[0, 2, 4]);
+        p.remove_layer_frames_at(&[0], 4, 2);
+        assert_eq!(keys(&p, 0), [0, 2], "the last drawing went");
+        assert_eq!(keys(&p, 1), [0, 2, 4], "an unpicked layer kept it");
+        assert_eq!(p.frame_count, 12);
+        // One frame of it is enough: its hold has no length to shorten.
+        let mut p = keyed(1, 12, &[0, 2, 4]);
+        p.remove_layer_frames_at(&[0], 4, 1);
+        assert_eq!(keys(&p, 0), [0, 2]);
+        // The only drawing leaves the layer empty.
+        let mut p = keyed(1, 6, &[0]);
+        p.remove_layer_frames_at(&[0], 0, 2);
+        assert!(keys(&p, 0).is_empty());
+        // Inside the last hold there is no drawing to take: nothing changes.
+        let mut p = keyed(1, 12, &[0, 4]);
+        p.remove_layer_frames_at(&[0], 6, 2);
+        assert_eq!(keys(&p, 0), [0, 4]);
+        // Mid-shot, the drawing at the playhead keeps what is left of it.
+        let mut p = keyed(1, 12, &[0, 2, 4]);
+        p.remove_layer_frames_at(&[0], 2, 1);
+        assert_eq!(keys(&p, 0), [0, 2, 3]);
     }
 
     #[test]
