@@ -1,6 +1,6 @@
 # `src/tools/krita/composite.rs` — Krita's 8-bit blending of dabs
 
-> **Source:** [src/tools/krita/composite.rs](../../../../src/tools/krita/composite.rs) · **Module:** `crate::tools::krita::composite` · **Size:** 383 lines · Line links as of commit `76a196a`
+> **Source:** [src/tools/krita/composite.rs](../../../../src/tools/krita/composite.rs) · **Module:** `crate::tools::krita::composite` · **Size:** 383 lines · Line links as of commit `ba6474f`
 
 ## What this file is for
 

@@ -1,6 +1,6 @@
 # `src/io/sprite_sheet.rs` — sprite-sheet export
 
-> **Source:** [src/io/sprite_sheet.rs](../../../src/io/sprite_sheet.rs) · **Module:** `crate::io::sprite_sheet` · **Size:** 170 lines · Line links as of commit `76a196a`
+> **Source:** [src/io/sprite_sheet.rs](../../../src/io/sprite_sheet.rs) · **Module:** `crate::io::sprite_sheet` · **Size:** 170 lines · Line links as of commit `ba6474f`
 
 ## What this file is for
 
