@@ -1,6 +1,6 @@
 # `src/io/kra/mod.rs` — reading and writing Krita .kra files
 
-> **Source:** [src/io/kra/mod.rs](../../../../src/io/kra/mod.rs) · **Module:** `crate::io::kra` · **Size:** 1427 lines · Line links as of commit `03c6ce9`
+> **Source:** [src/io/kra/mod.rs](../../../../src/io/kra/mod.rs) · **Module:** `crate::io::kra` · **Size:** 1427 lines · Line links as of commit `e026e91`
 
 ## What this file is for
 

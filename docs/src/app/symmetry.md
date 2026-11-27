@@ -1,6 +1,6 @@
 # `src/app/symmetry.rs` — symmetry drawing and Symmetrize
 
-> **Source:** [src/app/symmetry.rs](../../../src/app/symmetry.rs) · **Module:** `crate::app::symmetry` · **Size:** 760 lines · Line links as of commit `03c6ce9`
+> **Source:** [src/app/symmetry.rs](../../../src/app/symmetry.rs) · **Module:** `crate::app::symmetry` · **Size:** 797 lines · Line links as of commit `e026e91`
 
 ## What this file is for
 
@@ -294,27 +294,28 @@ Premultiplied sums (colour × alpha, alpha) back to straight RGBA8.
 
 ### `mod tests`
 
-Run with `cargo test app::symmetry::tests` · 17 tests
+Run with `cargo test app::symmetry::tests` · 18 tests
 
 | Test | What it checks |
 |---|---|
 | [`a_stroke_paints_its_mirror_image_across_the_canvas_centre`](../../../src/app/symmetry.rs#L461) | A stroke paints its mirror image across the canvas centre. |
 | [`a_symmetric_stroke_is_one_undo_step_of_two_small_patches`](../../../src/app/symmetry.rs#L474) | A symmetric stroke is one undo step of two small patches. |
-| [`four_way_strokes_land_in_every_quarter`](../../../src/app/symmetry.rs#L492) | Four way strokes land in every quarter. |
-| [`off_paints_the_stroke_alone`](../../../src/app/symmetry.rs#L503) | Off paints the stroke alone. |
-| [`a_moved_and_turned_axis_moves_the_copies`](../../../src/app/symmetry.rs#L511) | A moved and turned axis moves the copies. |
-| [`a_new_document_turns_symmetry_off`](../../../src/app/symmetry.rs#L531) | A new document turns symmetry off. |
-| [`a_flat_end_cut_leaves_no_notch_in_a_copy_running_through_it`](../../../src/app/symmetry.rs#L554) | A flat end cut leaves no notch in a copy running through it. |
-| [`a_krita_brush_paints_its_copies_too`](../../../src/app/symmetry.rs#L597) | A krita brush paints its copies too. |
-| [`a_shape_paints_its_copies`](../../../src/app/symmetry.rs#L615) | A shape paints its copies. |
-| [`a_fill_fills_each_side_of_a_wall_and_one_region_once`](../../../src/app/symmetry.rs#L631) | A fill fills each side of a wall and one region once. |
-| [`a_lasso_fill_fills_its_copies`](../../../src/app/symmetry.rs#L656) | A lasso fill fills its copies. |
-| [`far_apart_regions_wait_to_go_up_one_by_one`](../../../src/app/symmetry.rs#L677) | Far apart regions wait to go up one by one. |
-| [`symmetrize_left_to_right_replaces_the_right_side_exactly`](../../../src/app/symmetry.rs#L694) | Symmetrize left to right replaces the right side exactly. |
-| [`symmetrize_right_to_left_and_top_to_bottom_go_the_way_they_say`](../../../src/app/symmetry.rs#L713) | Symmetrize right to left and top to bottom go the way they say. |
-| [`symmetrize_holds_to_the_selection`](../../../src/app/symmetry.rs#L729) | Symmetrize holds to the selection. |
-| [`symmetrize_on_no_drawing_does_nothing`](../../../src/app/symmetry.rs#L744) | Symmetrize on no drawing does nothing. |
-| [`a_turned_axis_symmetrizes_through_its_own_line`](../../../src/app/symmetry.rs#L751) | A turned axis symmetrizes through its own line. |
+| [`undo_and_redo_send_every_copy_back_to_the_screen`](../../../src/app/symmetry.rs#L509) | Undo and redo send every copy back to the screen. |
+| [`four_way_strokes_land_in_every_quarter`](../../../src/app/symmetry.rs#L529) | Four way strokes land in every quarter. |
+| [`off_paints_the_stroke_alone`](../../../src/app/symmetry.rs#L540) | Off paints the stroke alone. |
+| [`a_moved_and_turned_axis_moves_the_copies`](../../../src/app/symmetry.rs#L548) | A moved and turned axis moves the copies. |
+| [`a_new_document_turns_symmetry_off`](../../../src/app/symmetry.rs#L568) | A new document turns symmetry off. |
+| [`a_flat_end_cut_leaves_no_notch_in_a_copy_running_through_it`](../../../src/app/symmetry.rs#L591) | A flat end cut leaves no notch in a copy running through it. |
+| [`a_krita_brush_paints_its_copies_too`](../../../src/app/symmetry.rs#L634) | A krita brush paints its copies too. |
+| [`a_shape_paints_its_copies`](../../../src/app/symmetry.rs#L652) | A shape paints its copies. |
+| [`a_fill_fills_each_side_of_a_wall_and_one_region_once`](../../../src/app/symmetry.rs#L668) | A fill fills each side of a wall and one region once. |
+| [`a_lasso_fill_fills_its_copies`](../../../src/app/symmetry.rs#L693) | A lasso fill fills its copies. |
+| [`far_apart_regions_wait_to_go_up_one_by_one`](../../../src/app/symmetry.rs#L714) | Far apart regions wait to go up one by one. |
+| [`symmetrize_left_to_right_replaces_the_right_side_exactly`](../../../src/app/symmetry.rs#L731) | Symmetrize left to right replaces the right side exactly. |
+| [`symmetrize_right_to_left_and_top_to_bottom_go_the_way_they_say`](../../../src/app/symmetry.rs#L750) | Symmetrize right to left and top to bottom go the way they say. |
+| [`symmetrize_holds_to_the_selection`](../../../src/app/symmetry.rs#L766) | Symmetrize holds to the selection. |
+| [`symmetrize_on_no_drawing_does_nothing`](../../../src/app/symmetry.rs#L781) | Symmetrize on no drawing does nothing. |
+| [`a_turned_axis_symmetrizes_through_its_own_line`](../../../src/app/symmetry.rs#L788) | A turned axis symmetrizes through its own line. |
 
 **Test helpers** (used only by the tests above):
 
@@ -324,7 +325,9 @@ Run with `cargo test app::symmetry::tests` · 17 tests
 - [`paint`](../../../src/app/symmetry.rs#L427) — Paint.
 - [`stroke`](../../../src/app/symmetry.rs#L442) — A plain round stroke from `from` to `to`. No grain or noise: those are anchored to the paper, so a copy is meant to differ there.
 - [`alpha_at`](../../../src/app/symmetry.rs#L456) — Alpha at.
-- [`ink`](../../../src/app/symmetry.rs#L543) — Total alpha over `x0..x1, y0..y1`.
-- [`stroke_flat`](../../../src/app/symmetry.rs#L586) — Stroke flat.
+- [`queued`](../../../src/app/symmetry.rs#L492) — Every box of cell `id` waiting to go up to the GPU.
+- [`goes_up`](../../../src/app/symmetry.rs#L504) — Goes up.
+- [`ink`](../../../src/app/symmetry.rs#L580) — Total alpha over `x0..x1, y0..y1`.
+- [`stroke_flat`](../../../src/app/symmetry.rs#L623) — Stroke flat.
 
 **Test-only types and constants:** [`RED`](../../../src/app/symmetry.rs#L405)

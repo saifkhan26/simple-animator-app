@@ -1,6 +1,6 @@
 # `src/undo.rs` — undo and redo history
 
-> **Source:** [src/undo.rs](../../src/undo.rs) · **Module:** `crate::undo` · **Size:** 468 lines · Line links as of commit `03c6ce9`
+> **Source:** [src/undo.rs](../../src/undo.rs) · **Module:** `crate::undo` · **Size:** 472 lines · Line links as of commit `e026e91`
 
 ## What this file is for
 
@@ -88,7 +88,7 @@ What an undo/redo touched, so the caller knows what to re-upload.
 
 | Variant | Meaning |
 |---|---|
-| `Cell(CellId)` | One cell's pixels changed; its `Canvas::dirty` says where. |
+| `Cell(CellId, crate::doc::canvas::DirtyRect)` | One cell's pixels changed, inside this box. It travels with the variant rather than being read back from `Canvas::dirty`: in a `Compound` of patches on one cell (a symmetric stroke and its copies) each patch overwrites that, so only the last box would be re-uploaded. |
 | `Cells(Vec<CellId>)` | These cells' pixels changed wholesale. |
 | `Structure` | Only the timeline structure changed. Every pixel is where it was, so every texture is still good — on a big layer, re-uploading them all is what made undo stall. |
 | `Selection(Option<SelectionMask>)` | The selection became this. |
@@ -96,7 +96,7 @@ What an undo/redo touched, so the caller knows what to re-upload.
 | `Many(Vec<Touched>)` | Several of the above, from a `Command::Compound`. |
 
 ### `struct TimelineState`
-[src/undo.rs:45](../../src/undo.rs#L45)
+[src/undo.rs:48](../../src/undo.rs#L48)
 
 Snapshot of the timeline structure (exposures + cursors), excluding the heavy pixel buffers. Cheap to clone, so structural edits stay undoable without blowing up history memory.
 
@@ -112,7 +112,7 @@ Snapshot of the timeline structure (exposures + cursors), excluding the heavy pi
 | `camera_keys` | `Vec<CameraKey>` | The camera's keyframes. |
 
 ### `struct CellPixelDelta`
-[src/undo.rs:85](../../src/undo.rs#L85)
+[src/undo.rs:88](../../src/undo.rs#L88)
 
 Before/after for a cell whose pixels a structural edit wiped (only the "delete the last remaining frame" path clears pixels). The buffers themselves, shared: holding them costs nothing the pool didn't hold.
 
@@ -123,7 +123,7 @@ Before/after for a cell whose pixels a structural edit wiped (only the "delete t
 | `after` | `Arc<Canvas>` | Its canvas after the edit. |
 
 ### `enum Command`
-[src/undo.rs:91](../../src/undo.rs#L91)
+[src/undo.rs:94](../../src/undo.rs#L94)
 
 One undoable step. See the variants below; `Compound` groups several into one step.
 
@@ -137,7 +137,7 @@ One undoable step. See the variants below; `Compound` groups several into one st
 | `Compound(Vec<Command>)` | Several commands that undo and redo as one step — a float landing is its pixels *and* the selection that moved with them. Applied in order on redo, in reverse on undo. |
 
 ### `struct History`
-[src/undo.rs:155](../../src/undo.rs#L155)
+[src/undo.rs:158](../../src/undo.rs#L158)
 
 The undo/redo history: two stacks of `Command`s plus a revision counter. One per `AppState`.
 
@@ -150,7 +150,7 @@ The undo/redo history: two stacks of `Command`s plus a revision counter. One per
 ## `impl TimelineState`
 
 ### `TimelineState::capture`
-[src/undo.rs:57](../../src/undo.rs#L57)
+[src/undo.rs:60](../../src/undo.rs#L60)
 
 ```rust
 pub fn capture(project: &Project) -> Self
@@ -160,7 +160,7 @@ Takes a snapshot of the project's timeline structure (layers, frame count, curso
 camera keys) — everything except pixels. Called before and after structural edits.
 
 ### `TimelineState::restore`
-[src/undo.rs:70](../../src/undo.rs#L70)
+[src/undo.rs:73](../../src/undo.rs#L73)
 
 ```rust
 fn restore(&self, project: &mut Project)
@@ -171,7 +171,7 @@ Writes a snapshot back into the project, replacing the layers and cursors.
 ## `impl Command`
 
 ### `Command::patch_bytes`
-[src/undo.rs:145](../../src/undo.rs#L145)
+[src/undo.rs:148](../../src/undo.rs#L148)
 
 ```rust
 fn patch_bytes(&self) -> usize
@@ -183,7 +183,7 @@ How many bytes of pixel data this step holds of its own (for the 2 GB cap). Only
 ## `impl History`
 
 ### `History::push`
-[src/undo.rs:164](../../src/undo.rs#L164)
+[src/undo.rs:167](../../src/undo.rs#L167)
 
 ```rust
 pub fn push(&mut self, cmd: Command)
@@ -192,7 +192,7 @@ pub fn push(&mut self, cmd: Command)
 Records a new step (with the default 2 GB patch cap). Clears the redo stack.
 
 ### `History::push_within`
-[src/undo.rs:170](../../src/undo.rs#L170)
+[src/undo.rs:173](../../src/undo.rs#L173)
 
 ```rust
 fn push_within(&mut self, cmd: Command, max_bytes: usize)
@@ -203,7 +203,7 @@ the oldest steps until at most `MAX_HISTORY` (80) remain and their patches total
 The newest step always stays, even if it alone is over the cap.
 
 ### `History::revision`
-[src/undo.rs:185](../../src/undo.rs#L185)
+[src/undo.rs:188](../../src/undo.rs#L188)
 
 ```rust
 pub fn revision(&self) -> u64
@@ -213,7 +213,7 @@ A counter bumped by every push/undo/redo. Other code compares it with a stored v
 the history changed (e.g. before re-running the drawing garbage collector).
 
 ### `History::patch_bytes`
-[src/undo.rs:191](../../src/undo.rs#L191)
+[src/undo.rs:194](../../src/undo.rs#L194)
 
 ```rust
 pub fn patch_bytes(&self) -> usize
@@ -222,7 +222,7 @@ pub fn patch_bytes(&self) -> usize
 Total bytes of pixel patches held by the undo stack.
 
 ### `History::for_each_cell`
-[src/undo.rs:197](../../src/undo.rs#L197)
+[src/undo.rs:200](../../src/undo.rs#L200)
 
 ```rust
 pub fn for_each_cell(&self, f: &mut impl FnMut(CellId))
@@ -233,7 +233,7 @@ alive. `f: &mut impl FnMut(CellId)` is "a callback that may modify its own captu
 inserting into a set.
 
 #### `History::for_each_cell::walk`
-[src/undo.rs:198](../../src/undo.rs#L198)
+[src/undo.rs:201](../../src/undo.rs#L201)
 
 ```rust
 fn walk(cmd: &Command, f: &mut impl FnMut(CellId))
@@ -244,7 +244,7 @@ exposure in a structural snapshot (`iter().flatten()` skips the empty frames, wh
 resized layer's cells, or each part of a compound.
 
 ### `History::can_undo`
-[src/undo.rs:221](../../src/undo.rs#L221)
+[src/undo.rs:224](../../src/undo.rs#L224)
 
 ```rust
 pub fn can_undo(&self) -> bool
@@ -253,7 +253,7 @@ pub fn can_undo(&self) -> bool
 Whether there is anything to undo (drives the Undo button's enabled state).
 
 ### `History::can_redo`
-[src/undo.rs:224](../../src/undo.rs#L224)
+[src/undo.rs:227](../../src/undo.rs#L227)
 
 ```rust
 pub fn can_redo(&self) -> bool
@@ -262,7 +262,7 @@ pub fn can_redo(&self) -> bool
 Whether there is anything to redo.
 
 ### `History::undo_len`
-[src/undo.rs:229](../../src/undo.rs#L229)
+[src/undo.rs:232](../../src/undo.rs#L232)
 
 ```rust
 pub fn undo_len(&self) -> usize
@@ -271,7 +271,7 @@ pub fn undo_len(&self) -> usize
 Number of steps on the undo stack.
 
 ### `History::last_patch_bytes`
-[src/undo.rs:235](../../src/undo.rs#L235)
+[src/undo.rs:238](../../src/undo.rs#L238)
 
 ```rust
 pub fn last_patch_bytes(&self) -> usize
@@ -280,7 +280,7 @@ pub fn last_patch_bytes(&self) -> usize
 Pixel bytes the newest undo step holds.
 
 ### `History::undo`
-[src/undo.rs:241](../../src/undo.rs#L241)
+[src/undo.rs:244](../../src/undo.rs#L244)
 
 ```rust
 pub fn undo(&mut self, project: &mut Project) -> Option<Touched>
@@ -291,7 +291,7 @@ it to the redo stack, bumps the revision and returns what was touched — or `No
 nothing to undo.
 
 ### `History::redo`
-[src/undo.rs:249](../../src/undo.rs#L249)
+[src/undo.rs:252](../../src/undo.rs#L252)
 
 ```rust
 pub fn redo(&mut self, project: &mut Project) -> Option<Touched>
@@ -302,7 +302,7 @@ The mirror of `undo`: pops from the redo stack, applies forwards, pushes back on
 ## Free functions
 
 ### `apply`
-[src/undo.rs:259](../../src/undo.rs#L259)
+[src/undo.rs:262](../../src/undo.rs#L262)
 
 ```rust
 fn apply(project: &mut Project, cmd: &Command, forward: bool) -> Touched
@@ -319,7 +319,7 @@ Applies one command forwards (`forward = true`, redo) or backwards (undo) and re
 - `Compound` — applies each part, in order for redo and in reverse for undo → `Touched::Many`.
 
 ### `blit_subrect`
-[src/undo.rs:350](../../src/undo.rs#L350)
+[src/undo.rs:354](../../src/undo.rs#L354)
 
 ```rust
 fn blit_subrect(canvas: &mut Canvas, x: u32, y: u32, w: u32, h: u32, bytes: &[u8])
@@ -337,12 +337,12 @@ Run with `cargo test undo::tests` · 3 tests
 
 | Test | What it checks |
 |---|---|
-| [`the_history_keeps_its_patches_within_a_byte_cap`](../../src/undo.rs#L400) | Big patches push the oldest out before the step count would; the newest stays even when it alone is over. |
-| [`a_selection_step_undoes_and_redoes`](../../src/undo.rs#L417) | A selection step undoes and redoes. |
-| [`a_compound_undoes_in_reverse`](../../src/undo.rs#L431) | A compound undoes its parts last-first, so a later part that depends on an earlier one is always taken back before it. |
+| [`the_history_keeps_its_patches_within_a_byte_cap`](../../src/undo.rs#L404) | Big patches push the oldest out before the step count would; the newest stays even when it alone is over. |
+| [`a_selection_step_undoes_and_redoes`](../../src/undo.rs#L421) | A selection step undoes and redoes. |
+| [`a_compound_undoes_in_reverse`](../../src/undo.rs#L435) | A compound undoes its parts last-first, so a later part that depends on an earlier one is always taken back before it. |
 
 **Test helpers** (used only by the tests above):
 
-- [`rect`](../../src/undo.rs#L366) — Rect.
-- [`selection_of`](../../src/undo.rs#L377) — Selection of.
-- [`patch`](../../src/undo.rs#L385) — A paint step holding `n` bytes of before and `n` of after.
+- [`rect`](../../src/undo.rs#L370) — Rect.
+- [`selection_of`](../../src/undo.rs#L381) — Selection of.
+- [`patch`](../../src/undo.rs#L389) — A paint step holding `n` bytes of before and `n` of after.
