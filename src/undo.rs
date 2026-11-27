@@ -230,6 +230,12 @@ impl History {
         self.undo_stack.len()
     }
 
+    /// Pixel bytes the newest undo step holds.
+    #[cfg(test)]
+    pub fn last_patch_bytes(&self) -> usize {
+        self.undo_stack.last().map_or(0, Command::patch_bytes)
+    }
+
     /// Undo the last command. Returns what was touched (so the caller can
     /// mark it dirty for re-upload).
     pub fn undo(&mut self, project: &mut Project) -> Option<Touched> {

@@ -261,7 +261,7 @@ pub struct FillSession {
     /// Lines from another layer, already in the cell's pixels — every pixel,
     /// since the flood reads them one by one all press long. `None` reads
     /// the cell's own pixels as they were before the press.
-    boundary: Option<Vec<u8>>,
+    boundary: Option<Arc<Vec<u8>>>,
     clip: Option<Arc<Mask>>,
     /// A same-layer refill with the colour already there: nothing to do.
     inert: bool,
@@ -281,6 +281,8 @@ pub struct FillSession {
     written: Option<Bbox>,
     /// Everything any `apply` of this press changed, for the undo record.
     touched: Option<DirtyRect>,
+    /// The gap the last `apply` painted with: which region `paints` reads.
+    last_gap: u8,
 }
 
 impl FillSession {
@@ -316,8 +318,34 @@ impl FillSession {
         {
             return None;
         }
-        let boundary = boundary.map(Canvas::into_pixels);
-        let target = src_px(boundary.as_deref().unwrap_or(pre), w, x, y);
+        let boundary = boundary.map(|b| Arc::new(b.into_pixels()));
+        Self::new_shared(pre, size, seed, opts, boundary, clip)
+    }
+
+    /// [`new`](Self::new) with the boundary's pixels shared: symmetry's
+    /// copies of one press read the same lines, and an 8K cell's are over
+    /// 100 MB. `None` too for a boundary of the wrong length.
+    pub fn new_shared(
+        pre: &[u8],
+        size: (u32, u32),
+        seed: (i32, i32),
+        opts: &FillOptions,
+        boundary: Option<Arc<Vec<u8>>>,
+        clip: Option<Arc<Mask>>,
+    ) -> Option<Self> {
+        let (w, h) = (size.0 as i32, size.1 as i32);
+        let (x, y) = seed;
+        if x < 0 || y < 0 || x >= w || y >= h || pre.len() != size.0 as usize * size.1 as usize * 4
+        {
+            return None;
+        }
+        if clip.as_ref().is_some_and(|m| m.at(x as u32, y as u32) == 0) {
+            return None;
+        }
+        if boundary.as_ref().is_some_and(|b| b.len() != pre.len()) {
+            return None;
+        }
+        let target = src_px(boundary.as_ref().map_or(pre, |b| b.as_slice()), w, x, y);
         let opacity = opts.opacity.clamp(0.0, 1.0);
         Some(Self {
             w,
@@ -341,7 +369,28 @@ impl FillSession {
             region: None,
             written: None,
             touched: None,
+            last_gap: 0,
         })
+    }
+
+    /// Where the press landed, in the cell's pixels.
+    pub fn seed(&self) -> (i32, i32) {
+        self.seed
+    }
+
+    /// Whether the last [`apply`](Self::apply) filled pixel `p`: another
+    /// press landing there is in the same region, and filling it again
+    /// would lay a see-through fill on twice.
+    pub fn paints(&self, (x, y): (i32, i32)) -> bool {
+        if self.written.is_none() || x < 0 || y < 0 || x >= self.w || y >= self.h {
+            return false;
+        }
+        let region = if self.last_gap == 0 {
+            self.edged.as_ref().and_then(Option::as_ref).or(self.plain.as_ref())
+        } else {
+            self.region.as_ref()
+        };
+        region.is_some_and(|r| r.mask[(y * self.w + x) as usize])
     }
 
     /// Paint the fill for `gap` and `expand` into `canvas`, first putting back
@@ -368,6 +417,7 @@ impl FillSession {
             restore(canvas, pre, b);
         }
         self.ensure_regions(pre, gap);
+        self.last_gap = gap;
         let region = if gap == 0 {
             self.edged.as_ref().and_then(Option::as_ref).or(self.plain.as_ref())
         } else {
@@ -428,7 +478,7 @@ impl FillSession {
     fn ensure_regions(&mut self, pre: &[u8], gap: u8) {
         let (w, h, seed) = (self.w, self.h, self.seed);
         let (target, tol) = (self.target, self.tolerance);
-        let src = self.boundary.as_deref().unwrap_or(pre);
+        let src = self.boundary.as_ref().map_or(pre, |b| b.as_slice());
         let bare = over_bare(target);
         let lo = target[3].saturating_add(tol);
         let plain = self.plain.get_or_insert_with(|| {

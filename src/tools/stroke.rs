@@ -28,6 +28,7 @@ use std::sync::Arc;
 use crate::tools::krita::{qt_tilt, KritaStroke, PixelBrush};
 use crate::tools::ribbon::{union_rect, CapPlane, SpineNode, StrokeWorkspace};
 use crate::tools::stabilizer::{Stabilizer, StabilizerSettings};
+use crate::tools::symmetry::Affine;
 use crate::tools::{
     ActiveTool, BrushMode, BrushSettings, Smoothing, SmoothingOptions, StrokeCap,
 };
@@ -110,6 +111,17 @@ pub struct StrokeBuilder {
     stabilizer: Option<Stabilizer>,
     /// The stroke's clock, milliseconds, as `tick` last gave it.
     clock: f64,
+    /// Symmetry: the copies this stroke paints of itself, in the cell's
+    /// pixels, the stroke itself left out. Every node, dab and cut is
+    /// painted once per map, all into the one coverage buffer, so where
+    /// copies meet at an axis a ribbon stays even.
+    copies: Vec<Affine>,
+    /// Per map (the stroke itself first), what the last `flush` or
+    /// `finish` changed: copies lie far apart, and one box round them all
+    /// would upload and record the space between.
+    last_rects: Vec<Option<DirtyRect>>,
+    /// Per map, everything the stroke has changed so far.
+    bounds: Vec<Option<DirtyRect>>,
 }
 
 impl StrokeBuilder {
@@ -178,7 +190,61 @@ impl StrokeBuilder {
             painted_once: false,
             stabilizer: None,
             clock: 0.0,
+            copies: Vec::new(),
+            last_rects: vec![None],
+            bounds: vec![None],
         }
+    }
+
+    /// Paint copies of this stroke through each of `copies` (cell space),
+    /// for symmetry. Call before the first sample.
+    pub fn set_copies(&mut self, copies: Vec<Affine>) {
+        if let Some(k) = &mut self.krita {
+            k.set_copies(copies.clone());
+        }
+        self.last_rects = vec![None; copies.len() + 1];
+        self.bounds = vec![None; copies.len() + 1];
+        self.copies = copies;
+    }
+
+    /// The copies this stroke paints, in the cell's pixels.
+    pub fn copies(&self) -> &[Affine] {
+        &self.copies
+    }
+
+    /// Per map, the stroke itself first, what the last `flush` or `finish`
+    /// changed. Empty boxes left out.
+    pub fn last_rects(&self) -> Vec<DirtyRect> {
+        self.last_rects.iter().flatten().copied().collect()
+    }
+
+    /// Per map, everything the stroke has changed so far.
+    pub fn bounds(&self) -> Vec<DirtyRect> {
+        self.bounds.iter().flatten().copied().collect()
+    }
+
+    /// The stroke's maps: itself, then each copy.
+    fn maps(&self) -> Vec<Affine> {
+        let mut m = Vec::with_capacity(self.copies.len() + 1);
+        m.push(Affine::IDENTITY);
+        m.extend_from_slice(&self.copies);
+        m
+    }
+
+    /// Note what one `flush` or `finish` changed, per map, and hand back the
+    /// box round all of it.
+    fn settle(&mut self, acc: Vec<Option<DirtyRect>>) -> Option<DirtyRect> {
+        let mut all = None;
+        for (i, r) in acc.iter().enumerate() {
+            if let Some(r) = *r {
+                all = Some(union_rect(all, r));
+                if let Some(b) = self.bounds.get_mut(i) {
+                    *b = Some(union_rect(*b, r));
+                }
+            }
+        }
+        self.last_rects = acc;
+        all
     }
 
     /// Tell a Krita-mode stroke how the view is turned: the rotation of
@@ -352,32 +418,47 @@ impl StrokeBuilder {
         ws: &mut StrokeWorkspace,
         pre: &[u8],
     ) -> Option<DirtyRect> {
-        let mut acc: Option<DirtyRect> = None;
+        let mut acc = vec![None; self.copies.len() + 1];
+        self.flush_into(canvas, ws, pre, &mut acc);
+        self.settle(acc)
+    }
 
+    /// [`flush`](Self::flush), adding what each map changed to `acc`.
+    fn flush_into(
+        &mut self,
+        canvas: &mut Canvas,
+        ws: &mut StrokeWorkspace,
+        pre: &[u8],
+        acc: &mut [Option<DirtyRect>],
+    ) {
         // Krita paints each dab straight onto the layer as it goes, the
         // pen-down dab included; there is no coverage to composite.
         if let Some(k) = &mut self.krita {
             self.dot_pending = false;
-            return k.drain(canvas, ws, pre);
+            k.drain_into(canvas, ws, pre, acc);
+            return;
         }
 
+        let maps = self.maps();
         // Pen-down dot: instant ink with zero latency. A lone disc rather
         // than a capsule, so it is rasterized here rather than by `drain`.
         if self.dot_pending {
             self.dot_pending = false;
-            let first = match self.brush.mode {
-                BrushMode::Dab => self.dabs.first().and_then(|&d| ws.raster_dab(d)),
-                BrushMode::Ribbon => self.spine.first().and_then(|&n| ws.raster_dot(n)),
-                BrushMode::Krita => None,
-            };
-            self.raster_from = 1;
-            if let Some(r) = first {
-                acc = Some(union_rect(acc, r));
+            for (i, m) in maps.iter().enumerate() {
+                let first = match self.brush.mode {
+                    BrushMode::Dab => self.dabs.first().and_then(|&d| ws.raster_dab(if i == 0 { d } else { m.dab(d) })),
+                    BrushMode::Ribbon => self.spine.first().and_then(|&n| ws.raster_dot(if i == 0 { n } else { m.node(n) })),
+                    BrushMode::Krita => None,
+                };
+                if let Some(r) = first {
+                    acc[i] = Some(union_rect(acc[i], r));
+                }
             }
+            self.raster_from = 1;
         }
 
-        acc = self.drain(ws, acc);
-        self.composite(canvas, ws, pre, acc);
+        self.drain(ws, &maps, acc);
+        self.composite_each(canvas, ws, pre, acc);
 
         // The start's direction is settled once the stroke has left the
         // start's neighbourhood; cut it now rather than at pen-up, so the
@@ -385,12 +466,10 @@ impl StrokeBuilder {
         if self.flat_ends() && self.start_cut.is_none() && self.total_arc() >= self.cap_zone() {
             self.start_cut = self.start_plane();
             if self.start_cut.is_some() {
-                if let Some(r) = self.recut(canvas, ws, pre, true, false) {
-                    acc = Some(union_rect(acc, r));
-                }
+                let cut = self.recut(canvas, ws, pre, true, false);
+                join_each(acc, &cut);
             }
         }
-        acc
     }
 
     /// Paint the trailing segment and rasterize everything outstanding.
@@ -401,7 +480,8 @@ impl StrokeBuilder {
         ws: &mut StrokeWorkspace,
         pre: &[u8],
     ) -> Option<DirtyRect> {
-        let mut acc = self.flush(canvas, ws, pre);
+        let mut acc = vec![None; self.copies.len() + 1];
+        self.flush_into(canvas, ws, pre, &mut acc);
 
         // Krita's `endPaint`: a stroke that never handed the walker a
         // segment gets one dab where the pen last was; one that did gets
@@ -438,10 +518,8 @@ impl StrokeBuilder {
 
         // Krita stops at the last whole step: no extra dab on the end point.
         if let Some(k) = &mut self.krita {
-            if let Some(r) = k.drain(canvas, ws, pre) {
-                acc = Some(union_rect(acc, r));
-            }
-            return acc;
+            k.drain_into(canvas, ws, pre, &mut acc);
+            return self.settle(acc);
         }
 
         // Land the spine exactly on the stroke's end point. The spacing walker
@@ -459,8 +537,9 @@ impl StrokeBuilder {
             }
         }
 
-        acc = self.drain(ws, acc);
-        self.composite(canvas, ws, pre, acc);
+        let maps = self.maps();
+        self.drain(ws, &maps, &mut acc);
+        self.composite_each(canvas, ws, pre, &acc);
 
         // Shorter than its own radius, a stroke is a tap with a little
         // tremor in it. Cut square at both ends it would be a sliver across
@@ -474,11 +553,10 @@ impl StrokeBuilder {
             self.end_cut = self.end_plane();
             let redraw_start = redraw_start && self.start_cut.is_some();
             let redraw_end = self.end_cut.is_some();
-            if let Some(r) = self.recut(canvas, ws, pre, redraw_start, redraw_end) {
-                acc = Some(union_rect(acc, r));
-            }
+            let cut = self.recut(canvas, ws, pre, redraw_start, redraw_end);
+            join_each(&mut acc, &cut);
         }
-        acc
+        self.settle(acc)
     }
 
     /// The uncommitted stroke tail: last committed spine node plus the
@@ -809,12 +887,17 @@ impl StrokeBuilder {
     }
 
     /// Rasterize geometry appended since the last drain.
-    fn drain(&mut self, ws: &mut StrokeWorkspace, mut acc: Option<DirtyRect>) -> Option<DirtyRect> {
+    /// Once per map in `maps`, the stroke itself first; what each changed
+    /// goes into its place in `acc`.
+    fn drain(&mut self, ws: &mut StrokeWorkspace, maps: &[Affine], acc: &mut [Option<DirtyRect>]) {
         match self.brush.mode {
             BrushMode::Dab => {
                 for i in self.raster_from..self.dabs.len() {
-                    if let Some(r) = ws.raster_dab(self.dabs[i]) {
-                        acc = Some(union_rect(acc, r));
+                    for (k, m) in maps.iter().enumerate() {
+                        let d = if k == 0 { self.dabs[i] } else { m.dab(self.dabs[i]) };
+                        if let Some(r) = ws.raster_dab(d) {
+                            acc[k] = Some(union_rect(acc[k], r));
+                        }
                     }
                 }
                 self.raster_from = self.dabs.len().max(self.raster_from);
@@ -823,14 +906,25 @@ impl StrokeBuilder {
             BrushMode::Krita => {}
             BrushMode::Ribbon => {
                 for j in self.raster_from.max(1)..self.spine.len() {
-                    if let Some(r) = ws.raster_capsule(self.spine[j - 1], self.spine[j]) {
-                        acc = Some(union_rect(acc, r));
+                    for (k, m) in maps.iter().enumerate() {
+                        let (a, b) = (self.spine[j - 1], self.spine[j]);
+                        let (a, b) = if k == 0 { (a, b) } else { (m.node(a), m.node(b)) };
+                        if let Some(r) = ws.raster_capsule(a, b) {
+                            acc[k] = Some(union_rect(acc[k], r));
+                        }
                     }
                 }
                 self.raster_from = self.spine.len().max(self.raster_from);
             }
         }
-        acc
+    }
+
+    /// [`composite`](Self::composite) each map's box on its own: one box
+    /// round copies far apart would composite the space between.
+    fn composite_each(&self, canvas: &mut Canvas, ws: &StrokeWorkspace, pre: &[u8], acc: &[Option<DirtyRect>]) {
+        for r in acc.iter().flatten() {
+            self.composite(canvas, ws, pre, Some(*r));
+        }
     }
 
     /// Composite the coverage inside `rect` over the pre-stroke snapshot.
@@ -905,8 +999,13 @@ impl StrokeBuilder {
     }
 
     /// Clear and redraw the neighbourhood of the start and/or end, applying
-    /// each known cut to the segments within its zone. Returns the rect
-    /// recomposited.
+    /// each known cut to the segments within its zone. Returns, per map (the
+    /// stroke itself first), the rect recomposited.
+    ///
+    /// With copies, every map's ends are cleared before any is redrawn, and
+    /// everything crossing a cleared rect is redrawn, from whichever map:
+    /// where a copy runs through another's end, clearing that end alone
+    /// would cut a notch in the copy.
     fn recut(
         &self,
         canvas: &mut Canvas,
@@ -914,7 +1013,8 @@ impl StrokeBuilder {
         pre: &[u8],
         redraw_start: bool,
         redraw_end: bool,
-    ) -> Option<DirtyRect> {
+    ) -> Vec<Option<DirtyRect>> {
+        let maps = self.maps();
         let zone = self.cap_zone();
         let total = self.total_arc();
         let near_start = |i: usize| self.arc[i] < zone;
@@ -928,45 +1028,72 @@ impl StrokeBuilder {
                 _ => (near_start(j - 1), near_end(j)),
             }
         };
-        let rect_of = |ws: &StrokeWorkspace, j: usize| match j {
-            0 => ws.capsule_rect(self.spine[0], self.spine[0]),
-            _ => ws.capsule_rect(self.spine[j - 1], self.spine[j]),
+        // Segment `j` through map `k`.
+        let seg = |k: usize, j: usize| {
+            let (a, b) = match j {
+                0 => (self.spine[0], self.spine[0]),
+                _ => (self.spine[j - 1], self.spine[j]),
+            };
+            if k == 0 {
+                (a, b)
+            } else {
+                (maps[k].node(a), maps[k].node(b))
+            }
         };
 
-        let mut region: Option<DirtyRect> = None;
+        let mut regions: Vec<Option<DirtyRect>> = vec![None; maps.len()];
         for j in 0..self.spine.len() {
             let (s, e) = zones(j);
             if (redraw_start && s) || (redraw_end && e) {
-                if let Some(r) = rect_of(ws, j) {
-                    region = Some(union_rect(region, r));
+                for (k, region) in regions.iter_mut().enumerate() {
+                    let (a, b) = seg(k, j);
+                    if let Some(r) = ws.capsule_rect(a, b) {
+                        *region = Some(union_rect(*region, r));
+                    }
                 }
             }
         }
-        let region = region?;
-
-        ws.clear_coverage(region);
-        for j in 0..self.spine.len() {
-            if !rect_of(ws, j).is_some_and(|r| overlaps(r, region)) {
-                continue;
-            }
-            let (s, e) = zones(j);
-            let mut clips = [self.start_cut, self.end_cut];
-            if !s {
-                clips[0] = None;
-            }
-            if !e {
-                clips[1] = None;
-            }
-            let clips: Vec<CapPlane> = clips.into_iter().flatten().collect();
-            match j {
-                0 => ws.raster_dot_clipped(self.spine[0], &clips),
-                _ => ws.raster_capsule_clipped(self.spine[j - 1], self.spine[j], &clips),
-            };
+        let cleared: Vec<DirtyRect> = regions.iter().flatten().copied().collect();
+        if cleared.is_empty() {
+            return regions;
         }
 
-        ws.restore_pre(canvas, pre, region);
-        self.composite(canvas, ws, pre, Some(region));
-        Some(region)
+        for &r in &cleared {
+            ws.clear_coverage(r);
+        }
+        for j in 0..self.spine.len() {
+            let (s, e) = zones(j);
+            for k in 0..maps.len() {
+                let (a, b) = seg(k, j);
+                if !ws.capsule_rect(a, b).is_some_and(|r| cleared.iter().any(|&c| overlaps(r, c))) {
+                    continue;
+                }
+                let mut clips = [self.start_cut, self.end_cut];
+                if !s {
+                    clips[0] = None;
+                }
+                if !e {
+                    clips[1] = None;
+                }
+                let clips: Vec<CapPlane> = clips
+                    .into_iter()
+                    .flatten()
+                    .map(|c| if k == 0 { c } else { maps[k].plane(c) })
+                    .collect();
+                match j {
+                    0 => ws.raster_dot_clipped(a, &clips),
+                    _ => ws.raster_capsule_clipped(a, b, &clips),
+                };
+            }
+        }
+
+        for &r in &cleared {
+            ws.restore_pre(canvas, pre, r);
+        }
+        for &r in &cleared {
+            self.composite(canvas, ws, pre, Some(r));
+        }
+        regions
     }
 
     /// Spine node at a curve sample: pressure-modulated radius and flow.
@@ -1040,6 +1167,15 @@ fn cut_through(at: SpineNode, toward: SpineNode) -> Option<CapPlane> {
 #[inline]
 fn overlaps(a: DirtyRect, b: DirtyRect) -> bool {
     a.min_x < b.max_x && b.min_x < a.max_x && a.min_y < b.max_y && b.min_y < a.max_y
+}
+
+/// Each of `more`'s boxes added to the one in the same place in `acc`.
+fn join_each(acc: &mut [Option<DirtyRect>], more: &[Option<DirtyRect>]) {
+    for (a, m) in acc.iter_mut().zip(more) {
+        if let Some(r) = *m {
+            *a = Some(union_rect(*a, r));
+        }
+    }
 }
 
 /// `from` moved `length` along the direction of `toward`.

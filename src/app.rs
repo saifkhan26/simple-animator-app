@@ -12,6 +12,7 @@ pub mod recolor;
 mod substitute;
 pub mod pen_slots;
 mod select;
+pub mod symmetry;
 
 pub use button_drag::ButtonDragState;
 pub use pen_slots::PenSlot;
@@ -235,6 +236,8 @@ pub struct ShapeDrag {
 /// down), and the whole press lands as one undo step on release.
 pub struct FillDrag {
     pub session: crate::tools::fill::FillSession,
+    /// Symmetry's copies of the press, each at its own seed.
+    copies: Vec<crate::tools::fill::FillSession>,
     /// Where the press landed, in screen points. Drags count from here.
     anchor: Option<egui::Pos2>,
     /// The slider values at the press, which the drag steps away from.
@@ -1620,6 +1623,17 @@ pub struct AppState {
     /// Canvas region updated by stroke flushes since the last texture sync;
     /// uploaded to the GPU via a partial texture update each frame.
     pub preview_upload_rect: Option<DirtyRect>,
+    /// Regions a symmetric edit changed, per cell, waiting to go up to the
+    /// GPU each on its own: one box round copies far apart would send all
+    /// the space between. See [`AppState::mark_regions`].
+    split_dirty: HashMap<CellId, Vec<DirtyRect>>,
+    /// Symmetry drawing: the mirrors, radial copies and their axis. For
+    /// this session only, and reset by a new or opened document.
+    pub symmetry: crate::tools::symmetry::Symmetry,
+    /// A drag on one of the axis's handles.
+    pub sym_drag: Option<symmetry::SymDrag>,
+    /// The Symmetrize window is open. It shows the axis, mirrors or not.
+    pub show_symmetrize: bool,
 
     pub shortcuts: ShortcutMap,
     /// While `Some(action)`, the next key press from the user becomes the
@@ -2039,6 +2053,10 @@ impl AppState {
             stroke_clock: None,
             stroke_ws: StrokeWorkspace::new(),
             preview_upload_rect: None,
+            split_dirty: HashMap::new(),
+            symmetry: Default::default(),
+            sym_drag: None,
+            show_symmetrize: false,
             shortcuts,
             rebinding: None,
             hold_capture: Default::default(),
@@ -2163,6 +2181,9 @@ impl AppState {
         self.gc_key = None;
         self.stroke_pre_live = false;
         self.preview_upload_rect = None;
+        self.split_dirty.clear();
+        self.symmetry = self.symmetry.for_new_document();
+        self.sym_drag = None;
         self.rebinding = None;
         self.layer_rename = None;
         self.show_settings = false;
@@ -2462,6 +2483,44 @@ impl AppState {
             None => Dirty::Full,
         };
         self.mark_region(id, region);
+    }
+
+    /// Note that each of `rects` of cell `id` changed, to go up to the GPU
+    /// one by one rather than in one box round them all: a symmetric edit's
+    /// copies lie far apart. Everything else a change touches (clipped
+    /// drawings, group images, ghosts) hears of each as `mark_region` tells
+    /// it.
+    pub(crate) fn mark_regions(&mut self, id: CellId, rects: &[DirtyRect]) {
+        if let [r] = rects {
+            self.mark_region(id, Dirty::Rect(*r));
+            return;
+        }
+        let pending = self.cell_dirty.get(&id).copied();
+        for &r in rects {
+            self.mark_region(id, Dirty::Rect(r));
+        }
+        match pending {
+            // A whole upload is coming anyway, or there is no texture yet.
+            None | Some(Dirty::Full) => {}
+            Some(d) => {
+                self.cell_dirty.insert(id, d);
+                self.split_dirty.entry(id).or_default().extend_from_slice(rects);
+            }
+        }
+    }
+
+    /// Send cell `id`'s waiting per-copy regions up, unless `dirty`, just
+    /// sent, was the whole cell.
+    fn upload_split(&mut self, ctx: &egui::Context, id: CellId, dirty: Dirty) {
+        let Some(rects) = self.split_dirty.remove(&id) else {
+            return;
+        };
+        if dirty == Dirty::Full {
+            return;
+        }
+        for r in crate::tools::symmetry::merge_rects(rects) {
+            self.upload_cell(ctx, id, Dirty::Rect(r));
+        }
     }
 
     /// Note that `region` of cell `id`'s pixels changed. See `mark_dirty`.
@@ -4719,6 +4778,7 @@ impl AppState {
             }
             let dirty = self.cell_dirty.get(&id).copied().unwrap_or(Dirty::Full);
             self.upload_cell(ctx, id, dirty);
+            self.upload_split(ctx, id, dirty);
             self.cell_dirty.insert(id, Dirty::Clean);
         }
 
@@ -4776,6 +4836,7 @@ impl AppState {
         if dirty != Dirty::Clean {
             self.upload_cell(ctx, target, dirty);
         }
+        self.upload_split(ctx, target, dirty);
         true
     }
 
@@ -5368,6 +5429,7 @@ impl AppState {
                 let c = &self.project.cells[target];
                 (c.width, c.height)
             };
+            let copies = self.cell_copies();
             let boundary = self.fill_source(self.project.current_layer, cw, ch);
             let clip = self.active_cell_clip();
             let seed = (sample.x.round() as i32, sample.y.round() as i32);
@@ -5375,30 +5437,48 @@ impl AppState {
             // Walls are read from the snapshot, never from the cell being
             // painted, so re-running the fill mid-drag sees the lines as they
             // were at the press.
-            let session = crate::tools::fill::FillSession::new(
+            let boundary = boundary.map(|b| Arc::new(b.into_pixels()));
+            let session = crate::tools::fill::FillSession::new_shared(
                 &self.stroke_pre_pixels,
                 (cw, ch),
                 seed,
                 &opts,
-                boundary,
-                clip,
+                boundary.clone(),
+                clip.clone(),
             );
             let Some(mut session) = session else {
                 self.stroke_target = None;
                 self.stroke_pre_live = false;
                 return;
             };
-            let applied = self
-                .project
-                .cell_mut(target)
-                .and_then(|c| session.apply(c, &self.stroke_pre_pixels, opts.gap, opts.expand))
-                .is_some();
-            if applied {
-                self.mark_dirty(target);
+            let mut extra: Vec<crate::tools::fill::FillSession> = copies
+                .iter()
+                .filter_map(|m| {
+                    let (x, y) = m.apply((sample.x, sample.y));
+                    let at = (x.round() as i32, y.round() as i32);
+                    let size = (cw, ch);
+                    crate::tools::fill::FillSession::new_shared(&self.stroke_pre_pixels, size, at, &opts, boundary.clone(), clip.clone())
+                })
+                .collect();
+            if extra.is_empty() {
+                let applied = self
+                    .project
+                    .cell_mut(target)
+                    .and_then(|c| session.apply(c, &self.stroke_pre_pixels, opts.gap, opts.expand))
+                    .is_some();
+                if applied {
+                    self.mark_dirty(target);
+                }
+            } else {
+                let rects = self.project.cell_mut(target).map(|c| {
+                    symmetry::fill_all(&mut session, &mut extra, c, &self.stroke_pre_pixels, opts.gap, opts.expand)
+                });
+                self.mark_regions(target, &crate::tools::symmetry::merge_rects(rects.unwrap_or_default()));
             }
             // Undo is recorded on pointer-up, once the drag has settled.
             self.fill_drag = Some(FillDrag {
                 session,
+                copies: extra,
                 anchor: None,
                 base_gap: opts.gap,
                 base_expand: opts.expand,
@@ -5439,6 +5519,7 @@ impl AppState {
             StrokeBuilder::new_with_krita(brush, self.tool, self.cell_view_scale(), smoothing, krita);
         let (rotation, mirrored) = self.cell_screen_orientation();
         builder.orient(rotation, mirrored);
+        builder.set_copies(self.cell_copies());
         self.stroke_clock = Some(Instant::now());
         builder.tick(0.0);
         builder.push(sample);
@@ -5458,8 +5539,15 @@ impl AppState {
             return;
         };
         if let Some(r) = builder.flush(c, &mut self.stroke_ws, pre) {
-            self.preview_upload_rect = Some(union_rect(self.preview_upload_rect, r));
-            self.mark_region(target, Dirty::Rect(r));
+            // A symmetric stroke's copies go up each on its own.
+            let copies = (!builder.copies().is_empty()).then(|| builder.last_rects());
+            match copies {
+                Some(rects) => self.mark_regions(target, &rects),
+                None => {
+                    self.preview_upload_rect = Some(union_rect(self.preview_upload_rect, r));
+                    self.mark_region(target, Dirty::Rect(r));
+                }
+            }
             // Marking forgets whether the cell is blank. Paint says it isn't;
             // asking again had the timeline scan the whole cell every frame.
             if self.tool != ActiveTool::Eraser {
@@ -5513,6 +5601,7 @@ impl AppState {
         };
         let mut paints = false;
         let mut drew = false;
+        let mut undo_rects: Option<Vec<DirtyRect>> = None;
         if let Some(drag) = self.shape_drag.take() {
             // Rasterise the final shape now; undo records the dirty rect below.
             let outline = self.shape_outline(&drag);
@@ -5526,13 +5615,27 @@ impl AppState {
             let clip = self.active_cell_clip();
             self.stroke_ws.set_clip(clip);
             self.stroke_ws.set_alpha_lock(self.active_alpha_lock());
+            let copies = self.cell_copies();
+            let mut rects = Vec::new();
             if let (Some(pre), Some(c)) = (
                 self.stroke_pre_live.then_some(&self.stroke_pre_pixels[..]),
                 self.project.cell_mut(target),
             ) {
-                crate::tools::shape::rasterize(c, &mut self.stroke_ws, pre, &outline, &brush);
+                // Copies into the one coverage, so where they meet the line
+                // stays even.
+                rects.extend(crate::tools::shape::rasterize(c, &mut self.stroke_ws, pre, &outline, &brush));
+                for m in &copies {
+                    let o: Vec<(f32, f32)> = outline.iter().map(|&p| m.apply(p)).collect();
+                    rects.extend(crate::tools::shape::rasterize(c, &mut self.stroke_ws, pre, &o, &brush));
+                }
             }
-            self.mark_dirty(target);
+            if copies.is_empty() {
+                self.mark_dirty(target);
+            } else {
+                let rects = crate::tools::symmetry::merge_rects(rects);
+                self.mark_regions(target, &rects);
+                undo_rects = Some(rects);
+            }
             paints = true;
             drew = true;
         } else if let Some(mut builder) = self.stroke.take() {
@@ -5548,8 +5651,14 @@ impl AppState {
             }
             // Only the last of it: the rest went up while it was drawn, and
             // what hadn't yet is still marked.
-            if let Some(r) = last {
-                self.mark_region(target, Dirty::Rect(r));
+            if builder.copies().is_empty() {
+                if let Some(r) = last {
+                    self.mark_region(target, Dirty::Rect(r));
+                }
+            } else {
+                self.mark_regions(target, &builder.last_rects());
+                // Recorded copy by copy, not in one box round them all.
+                undo_rects = Some(crate::tools::symmetry::merge_rects(builder.bounds()));
             }
             paints = self.tool != ActiveTool::Eraser;
             drew = true;
@@ -5560,7 +5669,11 @@ impl AppState {
         self.preview_upload_rect = None;
         // Only a stroke that changed something marks the drawing as painted:
         // one the selection clipped away entirely left the cell as it was.
-        if self.commit_undo(target) && paints {
+        let committed = match undo_rects {
+            Some(rects) => self.commit_undo_rects(target, &rects),
+            None => self.commit_undo(target),
+        };
+        if committed && paints {
             self.painted(target);
         }
     }
@@ -5602,6 +5715,13 @@ impl AppState {
         self.brush.fill_expand = expand;
         // Only this step's pixels go up to the GPU; pointer-up widens the
         // dirty rect back to the whole press for the undo record.
+        if !drag.copies.is_empty() {
+            let rects = self.project.cell_mut(target).map(|c| {
+                symmetry::fill_all(&mut drag.session, &mut drag.copies, c, &self.stroke_pre_pixels, gap, expand)
+            });
+            self.mark_regions(target, &crate::tools::symmetry::merge_rects(rects.unwrap_or_default()));
+            return;
+        }
         let applied = self.project.cell_mut(target).is_some_and(|c| {
             c.dirty = None;
             drag.session
@@ -5637,6 +5757,15 @@ impl AppState {
             self.stroke_pre_live = false;
             return true;
         };
+        if !drag.copies.is_empty() {
+            // Recorded press by press, not in one box round them all.
+            let all = std::iter::once(&drag.session).chain(&drag.copies).filter_map(|s| s.touched());
+            let rects = crate::tools::symmetry::merge_rects(all);
+            if self.commit_undo_rects(target, &rects) {
+                self.painted(target);
+            }
+            return true;
+        }
         if let Some(c) = self.project.cell_mut(target) {
             c.dirty = drag.session.touched();
         }
@@ -5656,7 +5785,11 @@ impl AppState {
             let reverted = self.stroke_pre_live
                 && self.project.cell_mut(target).is_some_and(|c| {
                     c.dirty = None;
-                    drag.session.revert(c, &self.stroke_pre_pixels).is_some()
+                    let mut any = drag.session.revert(c, &self.stroke_pre_pixels).is_some();
+                    for s in &mut drag.copies {
+                        any |= s.revert(c, &self.stroke_pre_pixels).is_some();
+                    }
+                    any
                 });
             if reverted {
                 self.mark_dirty(target);
@@ -5882,8 +6015,36 @@ impl AppState {
         if !std::mem::take(&mut self.stroke_pre_live) {
             return None;
         }
+        let rect = self.project.cells.get(cell)?.dirty?;
+        self.patch_rect(cell, rect)
+    }
+
+    /// [`commit_undo`](Self::commit_undo) for an edit whose changes all lie
+    /// inside `rects`: one patch each, as one step. A symmetric stroke's
+    /// copies lie far apart, and one box round them could be the whole cell.
+    pub(crate) fn commit_undo_rects(&mut self, cell: CellId, rects: &[DirtyRect]) -> bool {
+        if !std::mem::take(&mut self.stroke_pre_live) {
+            return false;
+        }
+        // In order: where two overlap, the second's "before" is the first's
+        // "after", and undo, running them backwards, still ends on the first's
+        // "before".
+        let mut cmds: Vec<undo::Command> = rects.iter().filter_map(|&r| self.patch_rect(cell, r)).collect();
+        let cmd = match cmds.len() {
+            0 => return false,
+            1 => cmds.pop(),
+            _ => Some(undo::Command::Compound(cmds)),
+        };
+        if let Some(cmd) = cmd {
+            self.history.push(cmd);
+        }
+        true
+    }
+
+    /// The PixelPatch for `rect` of `cell`, from the pre-edit snapshot, which
+    /// then takes the edit in. `None` when nothing in it changed.
+    fn patch_rect(&mut self, cell: CellId, rect: DirtyRect) -> Option<undo::Command> {
         let canvas = self.project.cells.get(cell)?;
-        let rect = canvas.dirty?;
         let w = rect.max_x.saturating_sub(rect.min_x);
         let h = rect.max_y.saturating_sub(rect.min_y);
         if w == 0 || h == 0 {
@@ -7378,6 +7539,11 @@ impl AppState {
             }
             Action::FlipHorizontal => self.view.flip_x = !self.view.flip_x,
             Action::FlipVertical => self.view.flip_y = !self.view.flip_y,
+            Action::SymmetryLeftRight => self.toggle_mirror_left_right(),
+            Action::SymmetryTopBottom => self.toggle_mirror_top_bottom(),
+            Action::SymmetryRadial => self.toggle_radial(),
+            Action::SymmetryReset => self.reset_symmetry_axis(),
+            Action::Symmetrize => self.show_symmetrize = !self.show_symmetrize,
             Action::ArtFlipH => self.orient_art(Orient::FLIP_H),
             Action::ArtFlipV => self.orient_art(Orient::FLIP_V),
             Action::ArtRotateCw => self.orient_art(Orient::CW),
@@ -7608,6 +7774,9 @@ impl AppState {
         self.clear_selection_state();
         self.stroke_pre_live = false;
         self.preview_upload_rect = None;
+        self.split_dirty.clear();
+        self.symmetry = self.symmetry.for_new_document();
+        self.sym_drag = None;
         self.history = History::default();
         self.gc_key = None;
         self.view = View::default();

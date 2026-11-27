@@ -14,6 +14,7 @@
 //! A child of `app` for the same reason as `select`.
 
 use super::AppState;
+use crate::doc::canvas::DirtyRect;
 use crate::tools::lasso::{self, Mask};
 use crate::tools::selection::HANDLE_PX;
 use crate::tools::tap_lasso::TapLasso;
@@ -195,15 +196,36 @@ impl AppState {
             (c.width, c.height)
         };
         let cell: Vec<(f32, f32)> = pts.iter().map(|&p| self.doc_to_active_cell(p)).collect();
-        let Some((x, y, w, h, cov)) = lasso::coverage_rect(&cell, (0, 0, cw as i32, ch as i32)) else {
+        // With symmetry on, the outline and each of its copies as one shape.
+        let copies = self.cell_copies();
+        let outlines = std::iter::once(cell.clone())
+            .chain(copies.iter().map(|m| cell.iter().map(|&p| m.apply(p)).collect::<Vec<_>>()));
+        let mut shape: Option<Mask> = None;
+        let mut boxes: Vec<DirtyRect> = Vec::new();
+        for outline in outlines {
+            let Some((x, y, w, h, cov)) = lasso::coverage_rect(&outline, (0, 0, cw as i32, ch as i32)) else {
+                continue;
+            };
+            let m = Mask {
+                x: x as u32,
+                y: y as u32,
+                w,
+                h,
+                cov,
+            };
+            boxes.push(DirtyRect {
+                min_x: m.x,
+                min_y: m.y,
+                max_x: m.x + m.w,
+                max_y: m.y + m.h,
+            });
+            shape = Some(match shape {
+                Some(s) => s.union(&m),
+                None => m,
+            });
+        }
+        let Some(mut shape) = shape else {
             return;
-        };
-        let mut shape = Mask {
-            x: x as u32,
-            y: y as u32,
-            w,
-            h,
-            cov,
         };
         let aliased = self.brush.aliased;
         if aliased {
@@ -248,6 +270,23 @@ impl AppState {
             } else {
                 fill::fill_masked(c, &held_shape, opts.color, opacity, opts.alpha_lock, behind, opts.grain);
             }
+        }
+        if !copies.is_empty() {
+            // Each copy's box on its own, widened by the fill's grow ring.
+            let pad = opts.expand as u32 + 2;
+            let rects = crate::tools::symmetry::merge_rects(boxes.iter().map(|b| DirtyRect {
+                min_x: b.min_x.saturating_sub(pad),
+                min_y: b.min_y.saturating_sub(pad),
+                max_x: (b.max_x + pad).min(cw),
+                max_y: (b.max_y + pad).min(ch),
+            }));
+            if self.project.cell(target).is_some_and(|c| c.dirty.is_some()) {
+                self.mark_regions(target, &rects);
+            }
+            if self.commit_undo_rects(target, &rects) && !held.erase {
+                self.painted(target);
+            }
+            return;
         }
         if self.project.cell(target).is_some_and(|c| c.dirty.is_some()) {
             self.mark_dirty(target);

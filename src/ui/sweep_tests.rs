@@ -49,9 +49,12 @@ enum Win {
     Unsaved,
     Recovery,
     Recolor,
+    Symmetrize,
     /// The canvas's guide overlay alone, over the whole screen: for
     /// `snapshots`, not the sweeps.
     Guides,
+    /// The symmetry axis and its handles alone, likewise.
+    SymmetryAxis,
 }
 
 impl std::fmt::Debug for Win {
@@ -73,7 +76,9 @@ impl std::fmt::Debug for Win {
             Win::Unsaved => write!(f, "Unsaved"),
             Win::Recovery => write!(f, "Recovery"),
             Win::Recolor => write!(f, "Recolor"),
+            Win::Symmetrize => write!(f, "Symmetrize"),
             Win::Guides => write!(f, "Guides"),
+            Win::SymmetryAxis => write!(f, "SymmetryAxis"),
         }
     }
 }
@@ -102,6 +107,7 @@ fn all() -> Vec<Win> {
         Win::Unsaved,
         Win::Recovery,
         Win::Recolor,
+        Win::Symmetrize,
     ]);
     v
 }
@@ -214,6 +220,11 @@ impl Win {
                 state.autosave.error =
                     Some("Couldn't read the autosave of shot_04_cleanup_final_v12.anim: unexpected end of file".into());
             }
+            Win::Symmetrize => {
+                // With a selection: the longer scope line.
+                state.sel_mask = Some(crate::tools::select_mask::SelectionMask { x: 0, y: 0, w: 4, h: 4, cov: vec![255; 16], outside: 0 });
+                state.show_symmetrize = true;
+            }
             Win::Recolor => {
                 // A selection and a range: the widest scope line.
                 state.recolor.span = RecolorSpan::Range;
@@ -221,7 +232,7 @@ impl Win {
                 state.project.layers[0].name = "Shirt colour, cleanup pass two".into();
                 state.open_recolor();
             }
-            Win::Guides => {}
+            Win::Guides | Win::SymmetryAxis => {}
         }
     }
 
@@ -245,9 +256,14 @@ impl Win {
             Win::Unsaved => unsaved_dialog(state, ctx),
             Win::Recovery => recovery_dialog(state, ctx),
             Win::Recolor => recolor_window(state, ctx),
+            Win::Symmetrize => symmetrize_window(state, ctx),
             Win::Guides => {
                 let painter = ctx.layer_painter(egui::LayerId::background());
                 draw_perspective_grids(state, &painter, &Xform::new(state, SCREEN), SCREEN);
+            }
+            Win::SymmetryAxis => {
+                let painter = ctx.layer_painter(egui::LayerId::background());
+                paint_symmetry_axis(state, &painter, &Xform::new(state, SCREEN), SCREEN);
             }
         }
     }
@@ -937,6 +953,45 @@ fn snapshots() {
     let Some(dir) = std::env::var_os("SNAPSHOT_DIR").map(std::path::PathBuf::from) else {
         return;
     };
+    // Symmetry: the Symmetrize window, Edit ▸ Symmetry open, and the axis.
+    let mut rig = Rig::new(Win::Symmetrize);
+    snapshot(&mut rig, 2.0).save(dir.join("symmetrize.png")).unwrap();
+    let mut rig = Rig::new(Win::Menu);
+    rig.state.symmetry.left_right = true;
+    rig.state.symmetry.radial = 8;
+    let press = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let shapes = rig.settle();
+    let edit = texts(&shapes).into_iter().find(|t| t.text.ends_with("Edit")).expect("the Edit menu").rect.center();
+    rig.frame(vec![egui::Event::PointerMoved(edit), press(edit, true)]);
+    rig.frame(vec![press(edit, false)]);
+    let shapes = rig.settle();
+    let item = texts(&shapes).into_iter().find(|t| t.text.ends_with("Symmetry")).expect("the Symmetry item").rect.center();
+    rig.frame(vec![egui::Event::PointerMoved(item)]);
+    rig.settle();
+    let menus = rig.ctx.memory(|m| {
+        m.areas()
+            .visible_layer_ids()
+            .into_iter()
+            .filter(|l| l.order == egui::Order::Foreground)
+            .filter_map(|l| egui::AreaState::load(&rig.ctx, l.id).map(|s| s.rect()))
+            .fold(Rect::NOTHING, |a, b| a.union(b))
+    });
+    snapshot_of(&mut rig, 2.0, menus.expand(4.0)).save(dir.join("symmetry_menu.png")).unwrap();
+    let mut rig = Rig::new(Win::SymmetryAxis);
+    rig.state.symmetry.left_right = true;
+    rig.state.symmetry.radial_on = true;
+    rig.state.symmetry.radial = 6;
+    rig.state.symmetry.angle = 0.2;
+    rig.state.symmetry.centre = Some([800.0, 500.0]);
+    snapshot_of(&mut rig, 1.0, SCREEN).save(dir.join("symmetry_axis.png")).unwrap();
+    rig.state.symmetry = Default::default();
+    rig.state.show_symmetrize = true;
+    snapshot_of(&mut rig, 1.0, SCREEN).save(dir.join("symmetrize_axis.png")).unwrap();
     let mut rig = Rig::new(Win::Panel(PanelId::Brush));
     rig.state.palette = vec![[250, 200, 40], [10, 10, 10], [24, 32, 30], [30, 52, 40], [230, 215, 190], [90, 90, 90], [245, 240, 230]];
     rig.state.set_brush_color([83, 63, 4]);

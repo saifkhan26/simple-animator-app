@@ -604,6 +604,15 @@ pub struct KritaStroke {
     queued: i32,
     pending: Vec<DabRequest>,
     cache: Option<CachedDab>,
+    /// Symmetry: the copies each dab is also painted through, in the
+    /// cell's pixels. A copy's dab is the same request moved and turned,
+    /// so scatter and every sensor match on both sides; only the tip is
+    /// turned rather than flipped, which a round or near-round tip does
+    /// not show.
+    copies: Vec<crate::tools::symmetry::Affine>,
+    /// Each copy's own last mask, as `cache` is the stroke's: copies are
+    /// turned differently, so sharing one would remake it every dab.
+    copy_caches: Vec<Option<CachedDab>>,
 }
 
 /// `KisPaintInformation::mix(t, pi1, pi2)`: pressure, tilt, tangential
@@ -684,6 +693,30 @@ impl KritaStroke {
             queued: 0,
             pending: Vec::new(),
             cache: None,
+            copies: Vec::new(),
+            copy_caches: Vec::new(),
+        }
+    }
+
+    /// Paint every dab through each of `copies` as well (cell space).
+    pub fn set_copies(&mut self, copies: Vec<crate::tools::symmetry::Affine>) {
+        self.copy_caches = copies.iter().map(|_| None).collect();
+        self.copies = copies;
+    }
+
+    /// The request `req` makes through copy `k` (0 is the stroke itself).
+    fn through(&self, req: &DabRequest, k: usize) -> DabRequest {
+        if k == 0 {
+            return *req;
+        }
+        let m = &self.copies[k - 1];
+        let (x, y) = m.apply((req.x as f32, req.y as f32));
+        let rotation = m.angle(req.shape.rotation as f32) as f64;
+        DabRequest {
+            x: x as f64,
+            y: y as f64,
+            shape: DabShape { rotation, ..req.shape },
+            ..*req
         }
     }
 
@@ -803,7 +836,7 @@ impl KritaStroke {
     }
 
     /// `KisBrushOp::paintAt`: decide the dab at `s` and the spacing to the
-    /// next one. The dab is painted by the next [`drain`](Self::drain).
+    /// next one. The dab is painted by the next [`drain_into`](Self::drain_into).
     pub fn paint_at(&mut self, s: &PointerSample) {
         // KisPaintOpUtils::paintLine: with a drawing-angle rotation, a sharp
         // turn since the last dab is first filled with a fan of dabs.
@@ -949,32 +982,58 @@ impl KritaStroke {
     /// Paint every dab decided since the last drain onto `canvas`. A wash
     /// stroke builds them up in `ws`'s buffer and merges the buffer over
     /// `pre`, the layer as it was before the stroke.
-    pub fn drain(&mut self, canvas: &mut Canvas, ws: &mut StrokeWorkspace, pre: &[u8]) -> Option<DirtyRect> {
-        let mut acc: Option<DirtyRect> = None;
+    ///
+    /// What the stroke and each copy changed goes into its place in
+    /// `acc`, the stroke itself first.
+    pub fn drain_into(
+        &mut self,
+        canvas: &mut Canvas,
+        ws: &mut StrokeWorkspace,
+        pre: &[u8],
+        acc: &mut [Option<DirtyRect>],
+    ) {
+        use crate::tools::ribbon::union_rect;
         let pending = std::mem::take(&mut self.pending);
+        let maps = self.copies.len() + 1;
         if !self.brush.wash {
             let clip = ws.clip().cloned();
             for req in pending {
-                if let Some(r) = self.render(req, canvas, clip.as_ref(), ws.alpha_lock()) {
-                    acc = Some(crate::tools::ribbon::union_rect(acc, r));
+                for (k, slot) in acc.iter_mut().enumerate().take(maps) {
+                    let r = self.through(&req, k);
+                    if let Some(r) = self.render(r, k, canvas, clip.as_ref(), ws.alpha_lock()) {
+                        *slot = Some(union_rect(*slot, r));
+                    }
                 }
             }
-            return acc;
+            return;
         }
         // The app's rule: the eraser does nothing on an alpha-locked layer.
         if self.erase && ws.alpha_lock() {
-            return None;
+            return;
         }
+        let mut fresh: Vec<Option<DirtyRect>> = vec![None; maps];
         for req in pending {
-            if let Some(r) = self.darken(req, ws) {
-                acc = Some(crate::tools::ribbon::union_rect(acc, r));
+            // KisDabRenderingQueue::takeReadyDabs, once a dab: its copies
+            // are the same dab.
+            self.average_opacity = composite::blend_average_opacity(req.opacity, self.average_opacity);
+            let p = composite::Darken::new(req.opacity as f32, req.flow as f32, self.average_opacity as f32);
+            for (k, slot) in fresh.iter_mut().enumerate() {
+                let r = self.through(&req, k);
+                if let Some(r) = self.darken(r, k, &p, ws) {
+                    *slot = Some(union_rect(*slot, r));
+                }
             }
         }
-        acc.map(|r| self.merge(canvas, ws, pre, r))
+        for (k, r) in fresh.into_iter().enumerate() {
+            if let Some(r) = r {
+                let m = self.merge(canvas, ws, pre, r);
+                acc[k] = Some(union_rect(acc[k], m));
+            }
+        }
     }
 
     /// The dab's alpha, textured, and where it lands: `(alpha, x, y, w, h)`.
-    fn dab(&mut self, req: &DabRequest) -> Option<(Vec<u8>, i32, i32, usize, usize)> {
+    fn dab(&mut self, req: &DabRequest, slot: usize) -> Option<(Vec<u8>, i32, i32, usize, usize)> {
         let b = self.brush.clone();
         // The cell this dab picked; geometry and mask come from it.
         self.pipe.current = req.cell;
@@ -994,21 +1053,24 @@ impl KritaStroke {
             index: req.cell as i32,
         };
         let precision = b.precision.for_dab(w.min(h));
-        let reuse = self.supports_caching()
-            && self
-                .cache
-                .as_ref()
-                .is_some_and(|c| params.matches(&c.params, precision));
+        let held = if slot == 0 { &self.cache } else { &self.copy_caches[slot - 1] };
+        let reuse = self.supports_caching() && held.as_ref().is_some_and(|c| params.matches(&c.params, precision));
         if !reuse {
             let (alpha, mw, mh) = self.tip_mask(req.shape, sub_x, sub_y, req.softness);
-            self.cache = Some(CachedDab {
+            let made = Some(CachedDab {
                 params,
                 alpha,
                 w: mw,
                 h: mh,
             });
+            if slot == 0 {
+                self.cache = made;
+            } else {
+                self.copy_caches[slot - 1] = made;
+            }
         }
-        let cached = self.cache.as_ref()?;
+        let cached = if slot == 0 { &self.cache } else { &self.copy_caches[slot - 1] };
+        let cached = cached.as_ref()?;
         let (dw, dh) = (cached.w, cached.h);
         let mut alpha = cached.alpha.clone();
         if let Some(tex) = &b.texture {
@@ -1024,11 +1086,8 @@ impl KritaStroke {
 
     /// Wash: alpha-darken one dab into the stroke buffer, in the order
     /// Krita's dab queue hands them over. Returns the buffer rect touched.
-    fn darken(&mut self, req: DabRequest, ws: &mut StrokeWorkspace) -> Option<DirtyRect> {
-        let (alpha, ox, oy, dw, dh) = self.dab(&req)?;
-        // KisDabRenderingQueue::takeReadyDabs.
-        self.average_opacity = composite::blend_average_opacity(req.opacity, self.average_opacity);
-        let p = composite::Darken::new(req.opacity as f32, req.flow as f32, self.average_opacity as f32);
+    fn darken(&mut self, req: DabRequest, slot: usize, p: &composite::Darken, ws: &mut StrokeWorkspace) -> Option<DirtyRect> {
+        let (alpha, ox, oy, dw, dh) = self.dab(&req, slot)?;
         let (buf, stride) = ws.wash();
         let (cw, ch) = (stride as i32, (buf.len() / stride.max(1) as usize) as i32);
         let (x0, y0) = (ox.max(0), oy.max(0));
@@ -1053,7 +1112,7 @@ impl KritaStroke {
                     *d = if (0..cw).contains(&cx) { buf[row + cx as usize] } else { 0 };
                 }
                 let src = &src_row[(x - ox) as usize..(end - ox) as usize];
-                composite::darken_run(&mut dst[..n], src, x, &p);
+                composite::darken_run(&mut dst[..n], src, x, p);
                 for (i, &d) in dst[..n].iter().enumerate() {
                     let cx = x + i as i32;
                     if (0..cw).contains(&cx) {
@@ -1107,8 +1166,15 @@ impl KritaStroke {
     }
 
     /// Build-up: one dab straight onto the layer.
-    fn render(&mut self, req: DabRequest, canvas: &mut Canvas, clip: Option<&Arc<Mask>>, alpha_lock: bool) -> Option<DirtyRect> {
-        let (alpha, ox, oy, dw, dh) = self.dab(&req)?;
+    fn render(
+        &mut self,
+        req: DabRequest,
+        slot: usize,
+        canvas: &mut Canvas,
+        clip: Option<&Arc<Mask>>,
+        alpha_lock: bool,
+    ) -> Option<DirtyRect> {
+        let (alpha, ox, oy, dw, dh) = self.dab(&req, slot)?;
         let (cw, ch) = (canvas.width as i32, canvas.height as i32);
         let x0 = ox.max(0);
         let y0 = oy.max(0);

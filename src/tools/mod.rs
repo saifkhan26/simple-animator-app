@@ -20,6 +20,7 @@ pub mod selection;
 pub mod shape;
 pub mod stabilizer;
 pub mod stroke;
+pub mod symmetry;
 pub mod tap_lasso;
 pub mod wand;
 

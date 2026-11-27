@@ -65,6 +65,26 @@ impl Mask {
         Some(Mask { x: x0, y: y0, w, h, cov })
     }
 
+    /// Where either mask covers, each pixel the more of the two: a lasso
+    /// and its symmetry copies as one shape.
+    pub fn union(&self, other: &Mask) -> Mask {
+        let (x0, y0) = (self.x.min(other.x), self.y.min(other.y));
+        let x1 = (self.x + self.w).max(other.x + other.w);
+        let y1 = (self.y + self.h).max(other.y + other.h);
+        let (w, h) = (x1 - x0, y1 - y0);
+        let mut cov = vec![0u8; (w * h) as usize];
+        for m in [self, other] {
+            for y in 0..m.h {
+                let row = ((m.y - y0 + y) * w + (m.x - x0)) as usize;
+                let src = &m.cov[(y * m.w) as usize..((y + 1) * m.w) as usize];
+                for (d, &v) in cov[row..row + m.w as usize].iter_mut().zip(src) {
+                    *d = (*d).max(v);
+                }
+            }
+        }
+        Mask { x: x0, y: y0, w, h, cov }
+    }
+
     /// Every pixel all in or all out, split at half: the edge without its
     /// anti-aliasing, for an aliased fill.
     pub fn harden(&mut self) {
