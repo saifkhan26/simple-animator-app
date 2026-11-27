@@ -2791,7 +2791,9 @@ impl AppState {
     /// Delete frame: the step size's worth of frames from the playhead on,
     /// on the selected layers ([`AppState::frame_scope`]). There the later
     /// drawings and transform keys slide up, and the timeline keeps its
-    /// length. With every layer selected the frames leave the whole scene —
+    /// length — but a delete starting on a layer's last drawing takes that
+    /// drawing out ([`Project::remove_layer_frames_at`]). With every layer
+    /// selected the frames leave the whole scene —
     /// camera and grid keys with them — and the timeline is that much
     /// shorter; the only frame left is cleared instead. One undo step.
     pub fn delete_frames(&mut self) {
@@ -13721,6 +13723,24 @@ mod inbetween_tests {
         // on past it, so it is keyed again where the cut was.
         assert_eq!(keys(&st, 2), [0, 1, 6], "the later drawing slid up");
         assert_eq!(st.project.frame_count, 12, "deleting keeps the length");
+    }
+
+    /// The active layer alone, on its last drawing: Delete takes the drawing
+    /// out (its open hold would only refill), the others keep theirs, and
+    /// one undo brings it back with its pixels.
+    #[test]
+    fn delete_on_the_active_layer_s_last_drawing_takes_it_out() {
+        let mut st = three_layers();
+        st.frame_step = 2;
+        let cell = st.project.layers[2].exposures[4];
+        st.project.goto(4);
+        st.dispatch(Action::FrameDelete);
+        assert_eq!(keys(&st, 2), [0], "the drawing on 4 went; 0 holds to the end");
+        assert_eq!((keys(&st, 0), keys(&st, 1)), (vec![0, 4], vec![0, 4]));
+        assert_eq!(st.project.frame_count, 8);
+        st.undo();
+        assert_eq!(keys(&st, 2), [0, 4]);
+        assert_eq!(st.project.layers[2].exposures[4], cell, "the same drawing back");
     }
 
     #[test]
