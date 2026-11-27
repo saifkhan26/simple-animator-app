@@ -4334,11 +4334,22 @@ fn layers_content(state: &mut AppState, ui: &mut egui::Ui) {
                                     let editing = matches!(rename.as_ref(), Some(r) if r.index == i);
                                     if editing {
                                         let r = rename.as_mut().unwrap();
-                                        let te = ui.add(
-                                            egui::TextEdit::singleline(&mut r.buf).desired_width(110.0),
-                                        );
+                                        let mut out = egui::TextEdit::singleline(&mut r.buf)
+                                            .desired_width(110.0)
+                                            .show(ui);
+                                        let te = out.response.clone();
                                         if !r.focused {
+                                            // The whole name picked, so typing
+                                            // replaces it, as F2 does in
+                                            // Explorer; and the row in view,
+                                            // since F2 starts it off-list too.
                                             te.request_focus();
+                                            let end = egui::text::CCursor::new(r.buf.chars().count());
+                                            out.state.cursor.set_char_range(Some(
+                                                egui::text::CCursorRange::two(egui::text::CCursor::new(0), end),
+                                            ));
+                                            out.state.store(ui.ctx(), te.id);
+                                            te.scroll_to_me(None);
                                             r.focused = true;
                                         }
                                         if ui.input(|inp| inp.key_pressed(egui::Key::Escape)) {
@@ -13972,6 +13983,45 @@ mod layers_panel_tests {
             state.layer_rename.as_ref().is_some_and(|r| r.index == 0),
             "double-click opens the rename box"
         );
+    }
+
+    /// F2 through the real key handling: the hidden panel comes back, the
+    /// whole name is picked, and what is typed replaces it.
+    #[test]
+    fn f2_renames_the_active_layer_typing_over_its_name() {
+        let (mut state, ctx, _) = setup();
+        state.project.current_layer = 1;
+        state.set_panel_shown(PanelId::Layers, false);
+        let keyed = |state: &mut AppState, events: Vec<egui::Event>| {
+            let raw = egui::RawInput {
+                screen_rect: Some(SCREEN),
+                events,
+                ..Default::default()
+            };
+            let _ = ctx.run(raw, |ctx| {
+                state.handle_keys(ctx);
+                draw(state, ctx);
+            });
+        };
+        let key = |key| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        keyed(&mut state, vec![key(egui::Key::F2)]);
+        assert!(state.panel_shown(PanelId::Layers));
+        for _ in 0..3 {
+            keyed(&mut state, vec![]);
+        }
+        keyed(&mut state, vec![egui::Event::Text("Zulu".into())]);
+        keyed(&mut state, vec![key(egui::Key::Enter)]);
+        keyed(&mut state, vec![]);
+        assert_eq!(names(&state), ["Alpha", "Zulu", "Charlie"]);
+        assert!(state.layer_rename.is_none());
+        state.undo();
+        assert_eq!(names(&state), NAMES, "one undo step");
     }
 
     /// Every text painted anywhere containing `text`, top first.

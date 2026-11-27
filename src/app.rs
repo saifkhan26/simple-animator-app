@@ -4080,6 +4080,21 @@ impl AppState {
         !self.hidden_panels.contains(&id)
     }
 
+    /// Rename the active layer in the Layers panel, as a double-click on
+    /// its name does: the panel shown if it was hidden, the layer's group
+    /// unfolded if it was folded away.
+    pub fn start_layer_rename(&mut self) {
+        let i = self.project.current_layer;
+        let Some(name) = self.project.layers.get(i).map(|l| l.name.clone()) else {
+            return;
+        };
+        if let Some(g) = self.project.group_of(i) {
+            self.project.layers[g].collapsed = false;
+        }
+        self.set_panel_shown(PanelId::Layers, true);
+        self.layer_rename = Some(LayerRename { index: i, buf: name, focused: false });
+    }
+
     pub fn set_panel_shown(&mut self, id: PanelId, shown: bool) {
         self.hidden_panels.retain(|&p| p != id);
         if !shown {
@@ -7317,6 +7332,7 @@ impl AppState {
             Action::WheelPinToggle => self.set_wheel_pinned(!self.wheel_pinned),
             Action::LayerClipToggle => self.toggle_selected_clip(),
             Action::LayerAlphaLockToggle => self.toggle_selected_alpha_lock(),
+            Action::LayerRename => self.start_layer_rename(),
             Action::LayerKeyLinkBelow => {
                 self.project.toggle_key_link_below(self.project.current_layer);
             }
@@ -9051,6 +9067,28 @@ mod tests {
         assert!(l.clip && l.alpha_lock);
         st.dispatch(Action::LayerClipToggle);
         assert!(!st.project.layers[st.project.current_layer].clip);
+    }
+
+    /// The rename key opens the active layer's name for editing, bringing
+    /// back the Layers panel and unfolding the group it is in.
+    #[test]
+    fn the_rename_key_shows_the_layer_s_row() {
+        let mut st = AppState::for_test();
+        st.project.add_layer();
+        st.project.add_layer();
+        let g = st.project.group_layers(&[0, 1]).unwrap();
+        st.project.layers[g].collapsed = true;
+        st.project.current_layer = 0;
+        st.set_panel_shown(PanelId::Layers, false);
+        st.dispatch(Action::LayerRename);
+        assert!(st.panel_shown(PanelId::Layers));
+        assert!(!st.project.layers[g].collapsed);
+        let r = st.layer_rename.as_ref().expect("renaming");
+        assert_eq!((r.index, r.buf.as_str()), (0, st.project.layers[0].name.as_str()));
+        assert_eq!(
+            crate::input::shortcuts::ShortcutMap::default().get(Action::LayerRename),
+            Some(crate::input::shortcuts::KeyCombo::plain(egui::Key::F2))
+        );
     }
 
     #[test]

@@ -94,6 +94,9 @@ pub enum Action {
     WheelPinToggle,
     LayerClipToggle,
     LayerAlphaLockToggle,
+    /// Rename the active layer in the Layers panel, as a double-click on its
+    /// name does.
+    LayerRename,
     /// Link the active layer's key jumps to the nearest drawing layer below
     /// it, or unlink when it already is. Unbound by default.
     LayerKeyLinkBelow,
@@ -262,6 +265,7 @@ impl Action {
         Action::WheelPinToggle,
         Action::LayerClipToggle,
         Action::LayerAlphaLockToggle,
+        Action::LayerRename,
         Action::LayerKeyLinkBelow,
         Action::KeyBlank,
         Action::KeyCopy,
@@ -396,6 +400,7 @@ impl Action {
             Action::WheelPinToggle => "Pin the colour wheel (one colour for every tool)",
             Action::LayerClipToggle => "Clip layer to the one below",
             Action::LayerAlphaLockToggle => "Lock layer alpha",
+            Action::LayerRename => "Rename layer",
             Action::LayerKeyLinkBelow => "Toggle key link to layer below",
             Action::KeyBlank => "Insert blank key",
             Action::KeyCopy => "Insert duplicate key",
@@ -1232,6 +1237,8 @@ impl Default for ShortcutMap {
             },
         );
         b.insert(Action::LayerAlphaLockToggle, KeyCombo::plain(K::Slash));
+        // Windows' rename key.
+        b.insert(Action::LayerRename, KeyCombo::plain(K::F2));
         // X-sheet keys: 1 / 2 / 3 / 4 (numeric row, left side).
         b.insert(Action::KeyBlank, KeyCombo::plain(K::Num1));
         b.insert(Action::KeyCopy, KeyCombo::plain(K::Num2));
