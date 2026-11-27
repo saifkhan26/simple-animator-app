@@ -159,6 +159,7 @@ Each link opens that file's page. The page links to the source itself.
 | [`src/io/legacy.rs`](src/io/legacy.md) | frozen layouts of old `.anim` versions |
 | [`src/io/mod.rs`](src/io/mod.md) | the list of file-format modules |
 | [`src/io/mp4_export.rs`](src/io/mp4_export.md) | MP4 export through ffmpeg |
+| [`src/io/passes.rs`](src/io/passes.md) | Exporting layers as separate passes |
 | [`src/io/png_import.rs`](src/io/png_import.md) | importing a PNG sequence as a layer |
 | [`src/io/png_save.rs`](src/io/png_save.md) | saving one frame as PNG, or copying it |
 | [`src/io/png_seq.rs`](src/io/png_seq.md) | PNG sequence export |
@@ -204,4 +205,4 @@ Each link opens that file's page. The page links to the source itself.
 | [`src/platform.rs`](src/platform.md) | rounded corners and a border for the frameless window (Windows) |
 | [`src/undo.rs`](src/undo.md) | undo and redo history |
 
-_123 pages._
+_124 pages._
