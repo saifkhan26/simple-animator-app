@@ -1,6 +1,6 @@
 # `src/tools/shape.rs` — the Shape tool's lines, rectangles and ellipses
 
-> **Source:** [src/tools/shape.rs](../../../src/tools/shape.rs) · **Module:** `crate::tools::shape` · **Size:** 348 lines · Line links as of commit `08b7aef`
+> **Source:** [src/tools/shape.rs](../../../src/tools/shape.rs) · **Module:** `crate::tools::shape` · **Size:** 349 lines · Line links as of commit `249fb64`
 
 ## What this file is for
 
@@ -115,7 +115,7 @@ pub fn rasterize(
     pre: &[u8],
     spine: &[(f32, f32)],
     brush: &BrushSettings,
-)
+) -> Option<DirtyRect>
 ```
 
 Paints the spine polyline into the canvas with the brush, compositing over the pre-drag snapshot `pre` (so
@@ -129,17 +129,17 @@ Run with `cargo test tools::shape::tests` · 7 tests
 
 | Test | What it checks |
 |---|---|
-| [`a_square_on_grid_draws_the_flat_rect`](../../../src/tools/shape.rs#L232) | A square on grid draws the flat rect. |
-| [`a_rect_on_a_floor_runs_its_sides_to_the_vanishing_point`](../../../src/tools/shape.rs#L244) | A rect on a floor runs its sides to the vanishing point. |
-| [`square_means_as_many_cells_deep_as_wide`](../../../src/tools/shape.rs#L267) | Square means as many cells deep as wide. |
-| [`a_circle_on_the_floor_has_its_far_half_foreshortened`](../../../src/tools/shape.rs#L280) | A circle on the floor has its far half foreshortened. |
-| [`a_centred_box_on_the_grid_has_the_press_for_its_middle`](../../../src/tools/shape.rs#L302) | A centred box on the grid has the press for its middle. |
-| [`a_slide_keeps_the_anchor_where_it_was_on_the_floor`](../../../src/tools/shape.rs#L322) | A slide keeps the anchor where it was on the floor. |
-| [`a_box_past_the_horizon_is_not_on_the_plane`](../../../src/tools/shape.rs#L338) | A box past the horizon is not on the plane. |
+| [`a_square_on_grid_draws_the_flat_rect`](../../../src/tools/shape.rs#L233) | A square on grid draws the flat rect. |
+| [`a_rect_on_a_floor_runs_its_sides_to_the_vanishing_point`](../../../src/tools/shape.rs#L245) | A rect on a floor runs its sides to the vanishing point. |
+| [`square_means_as_many_cells_deep_as_wide`](../../../src/tools/shape.rs#L268) | Square means as many cells deep as wide. |
+| [`a_circle_on_the_floor_has_its_far_half_foreshortened`](../../../src/tools/shape.rs#L281) | A circle on the floor has its far half foreshortened. |
+| [`a_centred_box_on_the_grid_has_the_press_for_its_middle`](../../../src/tools/shape.rs#L303) | A centred box on the grid has the press for its middle. |
+| [`a_slide_keeps_the_anchor_where_it_was_on_the_floor`](../../../src/tools/shape.rs#L323) | A slide keeps the anchor where it was on the floor. |
+| [`a_box_past_the_horizon_is_not_on_the_plane`](../../../src/tools/shape.rs#L339) | A box past the horizon is not on the plane. |
 
 **Test helpers** (used only by the tests above):
 
-- [`close`](../../../src/tools/shape.rs#L216) — Close.
-- [`plane`](../../../src/tools/shape.rs#L220) — Plane.
+- [`close`](../../../src/tools/shape.rs#L217) — Close.
+- [`plane`](../../../src/tools/shape.rs#L221) — Plane.
 
-**Test-only types and constants:** [`TRAP`](../../../src/tools/shape.rs#L229)
+**Test-only types and constants:** [`TRAP`](../../../src/tools/shape.rs#L230)

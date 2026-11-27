@@ -43,6 +43,7 @@ Each link opens that file's page. The page links to the source itself.
 | [`src/app/recolor.rs`](src/app/recolor.md) | the Replace color command |
 | [`src/app/select.rs`](src/app/select.md) | the selection: mask, gestures and floating pixels |
 | [`src/app/substitute.rs`](src/app/substitute.md) | reusing drawings across keys |
+| [`src/app/symmetry.rs`](src/app/symmetry.md) | symmetry drawing and Symmetrize |
 | [`src/main.rs`](src/main.md) | where the program starts |
 
 ### Document model (`src/doc/`)
@@ -83,6 +84,7 @@ Each link opens that file's page. The page links to the source itself.
 | [`src/tools/shape.rs`](src/tools/shape.md) | the Shape tool's lines, rectangles and ellipses |
 | [`src/tools/stabilizer.rs`](src/tools/stabilizer.md) | Krita's Stabilizer smoothing |
 | [`src/tools/stroke.rs`](src/tools/stroke.md) | building a stroke from pen samples |
+| [`src/tools/symmetry.rs`](src/tools/symmetry.md) | the maths of symmetry copies |
 | [`src/tools/tap_lasso.rs`](src/tools/tap_lasso.md) | the lasso outline (drag or tap corners) |
 | [`src/tools/wand.rs`](src/tools/wand.md) | magic select (the wand) |
 
@@ -205,4 +207,4 @@ Each link opens that file's page. The page links to the source itself.
 | [`src/platform.rs`](src/platform.md) | rounded corners and a border for the frameless window (Windows) |
 | [`src/undo.rs`](src/undo.md) | undo and redo history |
 
-_124 pages._
+_126 pages._

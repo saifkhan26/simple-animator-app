@@ -1,6 +1,6 @@
 # `src/app.rs` — the app's central state (`AppState`)
 
-> **Source:** [src/app.rs](../../src/app.rs) · **Module:** `crate::app` · **Size:** 14004 lines · Line links as of commit `08b7aef`
+> **Source:** [src/app.rs](../../src/app.rs) · **Module:** `crate::app` · **Size:** 14173 lines · Line links as of commit `249fb64`
 
 ## What this file is for
 
@@ -14,7 +14,7 @@ the live link to Krita and every workspace preference. If you think of the app a
 
 The app uses **egui**, an *immediate-mode* GUI: there is no retained DOM. Every frame (up to
 ~60 times a second) eframe calls `AppState::update` (in the `impl eframe::App for AppState`
-block near [line 7795](../../src/app.rs#L7795)). `update` does the per-frame housekeeping —
+block near [line 7964](../../src/app.rs#L7964)). `update` does the per-frame housekeeping —
 polls the pen tablet, reads keys and runs shortcuts, advances playback, keeps the
 transform/camera/grid edit buffers in step with the current frame, polls background jobs
 (imports, exports, saves, the Krita link), frees unreachable drawings, packs idle cells,
@@ -264,7 +264,7 @@ More: [Enums and match](../rust-primer.md#enums-and-match)
 ## Types
 
 ### `struct NewProjectConfig`
-[src/app.rs:65](../../src/app.rs#L65)
+[src/app.rs:66](../../src/app.rs#L66)
 
 What the **New project** dialog is editing: the size and frame rate the new project will get,
 plus the dialog's own preset-editing state. Lives in `AppState::new_project_cfg`.
@@ -279,7 +279,7 @@ plus the dialog's own preset-editing state. Lives in `AppState::new_project_cfg`
 | `clipboard` | `crate::io::image_import::ClipboardWatch` | Watches the size of the image on the system clipboard, for the "Clipboard" size preset. See [io/image_import.rs](io/image_import.md). |
 
 ### `struct ProjectPreset`
-[src/app.rs:82](../../src/app.rs#L82)
+[src/app.rs:83](../../src/app.rs#L83)
 
 One saved New-project size. It is a **workspace preference**, not project data: the list is
 saved with the app's preferences (`UiPrefs::project_presets`), so it follows the artist from
@@ -297,7 +297,7 @@ file to file. Derives `Clone, Debug, PartialEq, Serialize, Deserialize` and has
 | `is_default` | `bool` | The "starred" preset New project opens on. At most one preset has it set. |
 
 ### `const MP4_PRESETS`
-[src/app.rs:104](../../src/app.rs#L104)
+[src/app.rs:105](../../src/app.rs#L105)
 
 ```rust
 pub const MP4_PRESETS: &[&str] = &["ultrafast", "fast", "medium", "slow", "veryslow"];
@@ -308,7 +308,7 @@ slowest (smallest file). `&[&str]` is a borrowed list of string slices — a con
 strings. Used by `start_export` and the export dialog in [ui/shell.rs](ui/shell.md).
 
 ### `struct Mp4ExportConfig`
-[src/app.rs:108](../../src/app.rs#L108)
+[src/app.rs:109](../../src/app.rs#L109)
 
 Encoder settings for the MP4 export.
 
@@ -318,7 +318,7 @@ Encoder settings for the MP4 export.
 | `preset_idx` | `usize` | Index into [`MP4_PRESETS`](#const-mp4_presets). |
 
 ### `enum ExportKind`
-[src/app.rs:127](../../src/app.rs#L127)
+[src/app.rs:128](../../src/app.rs#L128)
 
 Which file the shared export dialog is about to write. `Copy` + `PartialEq`, so it can be
 passed by value and compared with `==`.
@@ -332,7 +332,7 @@ passed by value and compared with `==`.
 | `SpriteSheet` | All frames tiled into one image. |
 
 ### `struct ExportConfig`
-[src/app.rs:161](../../src/app.rs#L161)
+[src/app.rs:162](../../src/app.rs#L162)
 
 Everything the shared export dialog edits. One struct serves every format: the frame range
 applies to all of them, and the format-specific parts are small. Lives in
@@ -356,7 +356,7 @@ applies to all of them, and the format-specific parts are small. Lives in
 | `with_flat` | `bool` | A separate export writes the flat one too, under the name picked. |
 
 ### `struct ShapeDrag`
-[src/app.rs:224](../../src/app.rs#L224)
+[src/app.rs:225](../../src/app.rs#L225)
 
 A Shape-tool drag in progress. It is only a preview until the pointer lifts; then the shape is
 rasterised (turned into pixels) into the target cell. Lives in `AppState::shape_drag`.
@@ -369,7 +369,7 @@ rasterised (turned into pixels) into the target cell. Lives in `AppState::shape_
 | `plane` | `Option<GridPlane>` | The perspective-grid plane the shape lies on, in the target cell's pixels, taken at press — so toggling snap mid-drag can't change the shape. `None` = flat. See [tools/shape.rs](tools/shape.md). |
 
 ### `struct FillDrag`
-[src/app.rs:236](../../src/app.rs#L236)
+[src/app.rs:237](../../src/app.rs#L237)
 
 A Fill press still under the pen. The bucket fills at pen-down; dragging before the pen lifts
 re-runs the fill with a new **gap** (drag sideways: how big a hole in the line art the fill
@@ -379,12 +379,13 @@ press becomes one undo step on release. Lives in `AppState::fill_drag`.
 | Field | Type | Meaning |
 |---|---|---|
 | `session` | `crate::tools::fill::FillSession` | The fill being re-run (see [tools/fill.rs](tools/fill.md)). |
+| `copies` | `Vec<crate::tools::fill::FillSession>` | Symmetry's copies of the press, each at its own seed. |
 | `anchor` | `Option<egui::Pos2>` | Where the press landed, in screen points; drags are measured from here. (private) |
 | `base_gap` | `u8` | The gap slider value at the press. (private) |
 | `base_expand` | `u8` | The expand slider value at the press. (private) |
 
 ### `struct GridDrag`
-[src/app.rs:254](../../src/app.rs#L254)
+[src/app.rs:257](../../src/app.rs#L257)
 
 A drag on a perspective grid. Like `SelDrag`, every frame of the drag is solved against the
 grid's corners *as they were at the press* (in document space) rather than adding up small
@@ -402,7 +403,7 @@ moves, so nothing drifts. (The doc comment just above it in the source, about th
 | `space` | `perspective::Space` | Where the grid's coordinates land in the document at the press; the camera or layer the grid follows doesn't move mid-drag. |
 
 ### `const HORIZON_DETACH_PX`
-[src/app.rs:268](../../src/app.rs#L268)
+[src/app.rs:271](../../src/app.rs#L271)
 
 ```rust
 const HORIZON_DETACH_PX: f32 = 40.0;
@@ -413,7 +414,7 @@ pulled off it before it lets go, and how close a free one must come to stick bac
 [app/grids.rs](app/grids.md).
 
 ### `const HORIZON_ATTACH_PX`
-[src/app.rs:269](../../src/app.rs#L269)
+[src/app.rs:272](../../src/app.rs#L272)
 
 ```rust
 const HORIZON_ATTACH_PX: f32 = 10.0;
@@ -424,7 +425,7 @@ pulled off it before it lets go, and how close a free one must come to stick bac
 [app/grids.rs](app/grids.md).
 
 ### `const SNAP_CAPTURE_PX`
-[src/app.rs:273](../../src/app.rs#L273)
+[src/app.rs:276](../../src/app.rs#L276)
 
 ```rust
 pub const SNAP_CAPTURE_PX: f32 = 14.0;
@@ -433,7 +434,7 @@ pub const SNAP_CAPTURE_PX: f32 = 14.0;
 Screen points from a ruler or an ellipse a press has to land within to take it — see `AppState::snap_begin`.
 
 ### `struct SnapLock`
-[src/app.rs:279](../../src/app.rs#L279)
+[src/app.rs:282](../../src/app.rs#L282)
 
 Perspective-snap state for one stroke. Lives in `AppState::snap_lock`.
 
@@ -444,7 +445,7 @@ Perspective-snap state for one stroke. Lives in `AppState::snap_lock`.
 | `apply` | `bool` | Points are pulled onto the curve. Off — snap off, cursor guides on — the curve is still picked, to show the way, but the stroke stays the hand's. |
 
 ### `struct MidKey`
-[src/app.rs:293](../../src/app.rs#L293)
+[src/app.rs:296](../../src/app.rs#L296)
 
 A key held **partway through a drag** — the "move" key (slides a shape or box along) and the
 "centre" key (grows it from its middle). Sampled once a frame, like Shift. If the key was
@@ -458,7 +459,7 @@ brush adjust), so it only counts once let go and pressed again — the same rule
 | `stale` | `bool` | The key has been down since before the current drag began, so it does not count yet. |
 
 ### `struct StrokeAxis`
-[src/app.rs:317](../../src/app.rs#L317)
+[src/app.rs:320](../../src/app.rs#L320)
 
 A stroke held to an axis by Shift. Lives in `AppState::stroke_axis`.
 
@@ -468,7 +469,7 @@ A stroke held to an axis by Shift. Lives in `AppState::stroke_axis`.
 | `angle` | `Option<f32>` | The angle of the axis it keeps to, once the pointer has moved far enough to tell. |
 
 ### `struct SelDrag`
-[src/app.rs:323](../../src/app.rs#L323)
+[src/app.rs:326](../../src/app.rs#L326)
 
 A drag in progress on the floating selection's transform box (move / scale / rotate handles).
 `pose` is the selection's pose at the moment the handle was pressed; a scale or rotation is
@@ -483,7 +484,7 @@ long drag. Used in [app/select.rs](app/select.md).
 | `pose` | `Pose` | The selection's position/scale/rotation at the press. (private) |
 
 ### `struct View`
-[src/app.rs:338](../../src/app.rs#L338)
+[src/app.rs:341](../../src/app.rs#L341)
 
 The canvas **view** transform, applied on top of the "fit to window" base scale. It only
 changes how the canvas is shown: export never reads `View`, so a flipped view can never reach
@@ -498,7 +499,7 @@ a file. Each part can be reset on its own. Lives in `AppState::view`.
 | `flip_y` | `bool` | Mirror the view top–bottom. |
 
 ### `struct SelTint`
-[src/app.rs:359](../../src/app.rs#L359)
+[src/app.rs:362](../../src/app.rs#L362)
 
 The dimming wash drawn over everything **outside** the selection (when `tint_outside` is on).
 Lives in `AppState::sel_tint`; built in [app/select.rs](app/select.md).
@@ -510,7 +511,7 @@ Lives in `AppState::sel_tint`; built in [app/select.rs](app/select.md).
 | `tex` | `TextureHandle` | The GPU texture of the wash. |
 
 ### `enum NavKind`
-[src/app.rs:369](../../src/app.rs#L369)
+[src/app.rs:372](../../src/app.rs#L372)
 
 Which non-drawing canvas gesture the current drag is doing. Stored in `AppState::nav_drag`;
 read by [ui/shell.rs](ui/shell.md).
@@ -522,7 +523,7 @@ read by [ui/shell.rs](ui/shell.md).
 | `Rotate` | Rotate. |
 
 ### `const DEFAULT_BG_COLOR`
-[src/app.rs:376](../../src/app.rs#L376)
+[src/app.rs:379](../../src/app.rs#L379)
 
 ```rust
 const DEFAULT_BG_COLOR: [f32; 3] = [0.12, 0.12, 0.13];
@@ -531,7 +532,7 @@ const DEFAULT_BG_COLOR: [f32; 3] = [0.12, 0.12, 0.13];
 `[0.12, 0.12, 0.13]` — the dark grey canvas backdrop (RGB, 0..1) before the artist picks one.
 
 ### `const MAX_CAMERA_SIDE`
-[src/app.rs:379](../../src/app.rs#L379)
+[src/app.rs:382](../../src/app.rs#L382)
 
 ```rust
 const MAX_CAMERA_SIDE: u32 = 16384;
@@ -540,7 +541,7 @@ const MAX_CAMERA_SIDE: u32 = 16384;
 `16384` — the longest side a camera frame may have (also a canvas's limit).
 
 ### `const DEFAULT_PANEL_PADDING`
-[src/app.rs:381](../../src/app.rs#L381)
+[src/app.rs:384](../../src/app.rs#L384)
 
 ```rust
 pub const DEFAULT_PANEL_PADDING: u8 = 8;
@@ -551,7 +552,7 @@ edges) as it starts, and the most it offers. `MAX_PANEL_PADDING` is used by the 
 [ui/shell.rs](ui/shell.md).
 
 ### `const MAX_PANEL_PADDING`
-[src/app.rs:383](../../src/app.rs#L383)
+[src/app.rs:386](../../src/app.rs#L386)
 
 ```rust
 pub const MAX_PANEL_PADDING: u8 = 48;
@@ -562,7 +563,7 @@ edges) as it starts, and the most it offers. `MAX_PANEL_PADDING` is used by the 
 [ui/shell.rs](ui/shell.md).
 
 ### `const MIN_FREE_CAMERA_SIDE`
-[src/app.rs:387](../../src/app.rs#L387)
+[src/app.rs:390](../../src/app.rs#L390)
 
 ```rust
 pub const MIN_FREE_CAMERA_SIDE: u32 = 16;
@@ -572,7 +573,7 @@ pub const MIN_FREE_CAMERA_SIDE: u32 = 16;
 doesn't leave it a sliver.
 
 ### `struct CamDrag`
-[src/app.rs:393](../../src/app.rs#L393)
+[src/app.rs:396](../../src/app.rs#L396)
 
 The camera's frame held by one of its handles: what was grabbed, where, and the camera as it
 was. Every step of the drag is solved from that, so nothing drifts. Lives in
@@ -585,7 +586,7 @@ was. Every step of the drag is solved from that, so nothing drifts. Lives in
 | `start` | `Camera` | The camera at the press. |
 
 ### `const CAMERA_TAP_PX`
-[src/app.rs:401](../../src/app.rs#L401)
+[src/app.rs:404](../../src/app.rs#L404)
 
 ```rust
 const CAMERA_TAP_PX: f32 = 3.0;
@@ -595,7 +596,7 @@ const CAMERA_TAP_PX: f32 = 3.0;
 (the same allowance as the selection lasso).
 
 ### `struct CamBox`
-[src/app.rs:407](../../src/app.rs#L407)
+[src/app.rs:410](../../src/app.rs#L410)
 
 A box being dragged out in **Draw camera** mode, in document space. Lives in
 `AppState::cam_box`.
@@ -607,7 +608,7 @@ A box being dragged out in **Draw camera** mode, in document space. Lives in
 | `moved` | `bool` | Whether the drag has ever gone past a tap. |
 
 ### `struct CamKeyDrag`
-[src/app.rs:416](../../src/app.rs#L416)
+[src/app.rs:419](../../src/app.rs#L419)
 
 A camera key picked up off the timeline ruler. Lives in `AppState::cam_key_drag`; created by
 [ui/tracks.rs](ui/tracks.md).
@@ -618,7 +619,7 @@ A camera key picked up off the timeline ruler. Lives in `AppState::cam_key_drag`
 | `to` | `usize` | The frame the drag has reached. |
 
 ### `enum CameraFraming`
-[src/app.rs:423](../../src/app.rs#L423)
+[src/app.rs:426](../../src/app.rs#L426)
 
 One-click ways to frame the canvas with the camera (Camera panel buttons in
 [ui/shell.rs](ui/shell.md); applied by `frame_camera`).
@@ -631,7 +632,7 @@ One-click ways to frame the canvas with the camera (Camera panel buttons in
 | `Centre` | Back over the middle of the canvas, zoom unchanged. |
 
 ### `const UI_PREFS_KEY`
-[src/app.rs:435](../../src/app.rs#L435)
+[src/app.rs:438](../../src/app.rs#L438)
 
 ```rust
 const UI_PREFS_KEY: &str = "ui_prefs";
@@ -640,13 +641,13 @@ const UI_PREFS_KEY: &str = "ui_prefs";
 `"ui_prefs"` — the key under which `UiPrefs` is stored in eframe's persistent storage.
 
 ### `struct UiPrefs`
-[src/app.rs:447](../../src/app.rs#L447)
+[src/app.rs:450](../../src/app.rs#L450)
 
 The **workspace preferences** that outlive a run but that egui's own memory doesn't cover.
 (Panel positions, sizes and collapse state are saved by egui/eframe automatically; these are
 plain `AppState` fields, so they are saved by hand.) `AppState::new` reads it from eframe
 storage under `UI_PREFS_KEY`; `eframe::App::save` (near
-[line 7813](../../src/app.rs#L7813)) writes it back on exit and every 30 s.
+[line 7982](../../src/app.rs#L7982)) writes it back on exit and every 30 s.
 `#[serde(default)]` is what keeps a prefs blob from an older build loadable after a field is
 added: without it, one missing key would fail the whole struct and silently reset every other
 preference too. Most fields copy straight into the `AppState` field of the same name.
@@ -700,7 +701,7 @@ preference too. Most fields copy straight into the `AppState` field of the same 
 | `autosave_minutes` | `u32` | Minutes between autosaves; 0 = off. See `autosave::Autosave`. |
 
 ### `struct FadeOthers`
-[src/app.rs:571](../../src/app.rs#L571)
+[src/app.rs:574](../../src/app.rs#L574)
 
 Opacity multipliers for the layers around the active one while **"fade other layers"** is on.
 View-only: layer opacity, export and the `.anim` file never see it. Above and below differ
@@ -714,7 +715,7 @@ and [input/shortcuts.rs](input/shortcuts.md).
 | `below` | `f32` | Opacity factor for layers below it. |
 
 ### `const TOOL_COUNT`
-[src/app.rs:587](../../src/app.rs#L587)
+[src/app.rs:590](../../src/app.rs#L590)
 
 ```rust
 const TOOL_COUNT: usize = 9;
@@ -726,7 +727,7 @@ The app itself keeps the pens in `pens` and the others in `tool_brushes`; this l
 reading and writing the prefs, so an older build still understands them.
 
 ### `const LEGACY_PENS`
-[src/app.rs:589](../../src/app.rs#L589)
+[src/app.rs:592](../../src/app.rs#L592)
 
 ```rust
 const LEGACY_PENS: usize = 2;
@@ -735,7 +736,7 @@ const LEGACY_PENS: usize = 2;
 The pens at the head of that array, now the first two pen slots.
 
 ### `const OTHER_TOOLS`
-[src/app.rs:592](../../src/app.rs#L592)
+[src/app.rs:595](../../src/app.rs#L595)
 
 ```rust
 const OTHER_TOOLS: usize = ActiveTool::OTHERS.len();
@@ -744,7 +745,7 @@ const OTHER_TOOLS: usize = ActiveTool::OTHERS.len();
 The tools that are not pens, each with its own brush in `AppState::tool_brushes`.
 
 ### `const _`
-[src/app.rs:593](../../src/app.rs#L593)
+[src/app.rs:596](../../src/app.rs#L596)
 
 ```rust
 const _: () = assert!(LEGACY_PENS + OTHER_TOOLS == TOOL_COUNT);
@@ -755,7 +756,7 @@ tools ever stop adding up to the prefs' list length. `const _` is an unnamed con
 way to write such a compile-time assertion.
 
 ### `const LEGACY_SMOOTHING`
-[src/app.rs:639](../../src/app.rs#L639)
+[src/app.rs:642](../../src/app.rs#L642)
 
 ```rust
 const LEGACY_SMOOTHING: usize = 3;
@@ -764,7 +765,7 @@ const LEGACY_SMOOTHING: usize = 3;
 The freehand tools from before the pen slots, in `pen_smoothing` order: the pencil, the ink and the eraser.
 
 ### `const ERASER_SMOOTHING`
-[src/app.rs:641](../../src/app.rs#L641)
+[src/app.rs:644](../../src/app.rs#L644)
 
 ```rust
 const ERASER_SMOOTHING: usize = 2;
@@ -773,7 +774,7 @@ const ERASER_SMOOTHING: usize = 2;
 The eraser's place in `pen_smoothing`.
 
 ### `enum Dirty`
-[src/app.rs:712](../../src/app.rs#L712)
+[src/app.rs:715](../../src/app.rs#L715)
 
 What a cell's GPU texture is missing. A rectangle rather than a yes/no flag: on a layer widened
 to 3× a 4K frame each cell is ~100 MB, and re-uploading all of it after a stroke that touched a
@@ -786,7 +787,7 @@ few hundred pixels was the hitch at pen-up. Stored per cell in `AppState::cell_d
 | `Full` | Upload the whole cell. |
 
 ### `const TEXTURE_BUDGET`
-[src/app.rs:734](../../src/app.rs#L734)
+[src/app.rs:737](../../src/app.rs#L737)
 
 ```rust
 const TEXTURE_BUDGET: usize = 1536 * 1024 * 1024;
@@ -797,7 +798,7 @@ before the least recently shown are dropped. Without a cap, long playback of a b
 every cell on the GPU until the driver started paging. Used by `enforce_texture_budget`.
 
 ### `const GHOST_MAX_SIDE`
-[src/app.rs:739](../../src/app.rs#L739)
+[src/app.rs:742](../../src/app.rs#L742)
 
 ```rust
 const GHOST_MAX_SIDE: u32 = 2048;
@@ -807,7 +808,7 @@ const GHOST_MAX_SIDE: u32 = 2048;
 texture doesn't show, and on a 3×-wide 4K layer it is ~30× less to build and upload.
 
 ### `const PACK_BUDGET`
-[src/app.rs:742](../../src/app.rs#L742)
+[src/app.rs:745](../../src/app.rs#L745)
 
 ```rust
 const PACK_BUDGET: Duration = Duration::from_millis(4);
@@ -817,7 +818,7 @@ const PACK_BUDGET: Duration = Duration::from_millis(4);
 back to just their drawing.
 
 ### `const GHOST_REST`
-[src/app.rs:745](../../src/app.rs#L745)
+[src/app.rs:748](../../src/app.rs#L748)
 
 ```rust
 const GHOST_REST: f64 = 0.12;
@@ -827,7 +828,7 @@ const GHOST_REST: f64 = 0.12;
 built, so scrubbing past many frames doesn't build one for each.
 
 ### `const WARM_REST`
-[src/app.rs:749](../../src/app.rs#L749)
+[src/app.rs:752](../../src/app.rs#L752)
 
 ```rust
 const WARM_REST: f64 = GHOST_REST;
@@ -837,7 +838,7 @@ Same as `GHOST_REST`: seconds a drawing must stay the one the pen would land on 
 stroke snapshot is taken ahead of time (see `warm_pre`).
 
 ### `struct TexEntry`
-[src/app.rs:753](../../src/app.rs#L753)
+[src/app.rs:756](../../src/app.rs#L756)
 
 One texture currently on the GPU, as the texture budget sees it.
 
@@ -849,7 +850,7 @@ One texture currently on the GPU, as the texture budget sees it.
 | `bytes` | `usize` | Its size in GPU memory. |
 
 ### `enum TexKind`
-[src/app.rs:765](../../src/app.rs#L765)
+[src/app.rs:768](../../src/app.rs#L768)
 
 Which texture map a `TexEntry` is in. (The doc comment above it in the source starts with a
 stray line that belongs to the `evictions` function.)
@@ -862,7 +863,7 @@ stray line that belongs to the `evictions` function.)
 | `Group(groups::GroupKey)` | A group drawn as one image, or a group's mask; `id` is unused. |
 
 ### `struct ClipPair`
-[src/app.rs:776](../../src/app.rs#L776)
+[src/app.rs:779](../../src/app.rs#L779)
 
 A **clipped layer** (a layer that only shows where the layer under it — its *base* — has paint)
 as it shows on the current frame. Built by `clip_pair`; also used in
@@ -876,7 +877,7 @@ as it shows on the current frame. Built by `clip_pair`; also used in
 | `at` | `crate::doc::clip::Placement` | Where the two drawings sit relative to each other (see [doc/clip.rs](doc/clip.md)). |
 
 ### `struct CellTex`
-[src/app.rs:788](../../src/app.rs#L788)
+[src/app.rs:791](../../src/app.rs#L791)
 
 A cell's GPU texture. It holds only `rect` of the cell — the drawing plus a thin transparent
 rim — not the whole canvas: drawings rarely fill their cell, and a loop of full 2160×2880
@@ -890,7 +891,7 @@ Stored in `AppState::cell_textures`; read by [ui/shell.rs](ui/shell.md).
 | `cell` | `[u32; 2]` | The cell's size when the texture was made; a resized cell starts over. (private) |
 
 ### `const TEX_RIM`
-[src/app.rs:800](../../src/app.rs#L800)
+[src/app.rs:803](../../src/app.rs#L803)
 
 ```rust
 const TEX_RIM: u32 = 2;
@@ -900,7 +901,7 @@ const TEX_RIM: u32 = 2;
 filtering at the drawing's edge blends into clear exactly as it would over the whole cell.
 
 ### `enum PenTex`
-[src/app.rs:861](../../src/app.rs#L861)
+[src/app.rs:864](../../src/app.rs#L864)
 
 What the drawing the pen would paint needs on the GPU so a stroke never re-makes its texture partway: a texture holding the whole cell. A stroke that reached past a cropped one re-sent the whole drawing in one frame — 32 MB at 2160×3840, ~20 ms, the pen running on ahead of the ink. Readied while the pen rests instead. See `AppState::sync_pen_tex`.
 
@@ -910,7 +911,7 @@ What the drawing the pen would paint needs on the GPU so a stroke never re-makes
 | `Blank([u32; 2])` | A clear texture of this size, for the new drawing a press would make. |
 
 ### `enum TexPlan`
-[src/app.rs:870](../../src/app.rs#L870)
+[src/app.rs:873](../../src/app.rs#L873)
 
 How a cropped texture catches up with its cell; the answer `plan_upload` gives.
 
@@ -921,7 +922,7 @@ How a cropped texture catches up with its cell; the answer `plan_upload` gives.
 | `Rebuild(DirtyRect)` | Make the texture anew, holding this rect of the cell. |
 
 ### `const STROKE_ROOM`
-[src/app.rs:880](../../src/app.rs#L880)
+[src/app.rs:883](../../src/app.rs#L883)
 
 ```rust
 const STROKE_ROOM: u32 = 512;
@@ -930,7 +931,7 @@ const STROKE_ROOM: u32 = 512;
 `512` — least room (pixels) a live stroke's texture gets on each side of what it must hold.
 
 ### `struct ClipTex`
-[src/app.rs:1002](../../src/app.rs#L1002)
+[src/app.rs:1005](../../src/app.rs#L1005)
 
 A clipped drawing's texture as the canvas shows it: already cut to its base. Stored in
 `AppState::clip_textures`, keyed by (clipped cell, base).
@@ -945,7 +946,7 @@ A clipped drawing's texture as the canvas shows it: already cut to its base. Sto
 | `pending` | `Dirty` | What changed in either drawing since. |
 
 ### `enum PanelId`
-[src/app.rs:1048](../../src/app.rs#L1048)
+[src/app.rs:1051](../../src/app.rs#L1051)
 
 The floating tool panels. Serialised in snake_case (`"tools"`, `"xsheet"`…) as part of
 `UiPrefs::hidden_panels`. Derives `Hash` so it can be a map key. Used by
@@ -963,7 +964,7 @@ The floating tool panels. Serialised in snake_case (`"tools"`, `"xsheet"`…) as
 | `Color` | Retired: its wheel moved into the Brush panel. Kept only so old prefs that hid it still load; never drawn or listed. |
 
 ### `const PanelId::ALL`
-[src/app.rs:1065](../../src/app.rs#L1065)
+[src/app.rs:1068](../../src/app.rs#L1068)
 
 ```rust
 pub const ALL: [PanelId; 7] = [
@@ -980,7 +981,7 @@ Every live panel in Panels-menu order: left column (Tools, Brush, Layers, Onion)
 menu, panel docking).
 
 ### `enum ImportSource`
-[src/app.rs:1090](../../src/app.rs#L1090)
+[src/app.rs:1093](../../src/app.rs#L1093)
 
 Where a start/end frame-range import is reading from.
 
@@ -990,7 +991,7 @@ Where a start/end frame-range import is reading from.
 | `Frames { frames: Vec<Canvas>, format: &'static str }` | An animated image (GIF, WebP) already decoded to full-size canvases; `format` names it. |
 
 ### `struct ImportRangeState`
-[src/app.rs:1100](../../src/app.rs#L1100)
+[src/app.rs:1103](../../src/app.rs#L1103)
 
 Backing state for the frame-range import dialog (video / GIF / WebP). Lives in
 `AppState::import_range`.
@@ -1003,7 +1004,7 @@ Backing state for the frame-range import dialog (video / GIF / WebP). Lives in
 | `end` | `usize` | Last frame to import (inclusive). |
 
 ### `type PreviewFrame`
-[src/app.rs:1109](../../src/app.rs#L1109)
+[src/app.rs:1112](../../src/app.rs#L1112)
 
 ```rust
 pub type PreviewFrame = (u32, u32, Vec<u8>);
@@ -1013,7 +1014,7 @@ A decoded preview frame for the range dialog: width, height and RGBA8 bytes. A `
 just a short name for a longer type (like a TypeScript `type` alias).
 
 ### `enum BgJob`
-[src/app.rs:1113](../../src/app.rs#L1113)
+[src/app.rs:1116](../../src/app.rs#L1116)
 
 A long-running import/export step on a worker thread. Each variant holds the `Receiver` end of a
 channel the worker will send its result on; `poll_bg_jobs` checks it every frame so the UI never
@@ -1029,7 +1030,7 @@ shows (`AppState::bg_label`).
 | `KraImport(Receiver<Result<KraDoc>>)` | Reading a `.kra` for File ▸ Import .kra. |
 
 ### `enum FrameScope`
-[src/app.rs:1137](../../src/app.rs#L1137)
+[src/app.rs:1140](../../src/app.rs#L1140)
 
 What a frame add or remove acts on (`AppState::frame_scope`).
 
@@ -1039,7 +1040,7 @@ What a frame add or remove acts on (`AppState::frame_scope`).
 | `Layers(Vec<usize>)` | These layers alone. |
 
 ### `struct SaveJob`
-[src/app.rs:1150](../../src/app.rs#L1150)
+[src/app.rs:1153](../../src/app.rs#L1153)
 
 A project save running on a worker thread. Deliberately *not* a `BgJob`: those raise the modal
 busy overlay, and a save that blocks the window is exactly what this avoids — you can keep
@@ -1053,7 +1054,7 @@ drawing while it writes.
 | `key` | `u64` | Content key of the snapshot being written: what counts as saved once it lands (see `app::autosave`). |
 
 ### `struct KritaSend`
-[src/app.rs:1162](../../src/app.rs#L1162)
+[src/app.rs:1165](../../src/app.rs#L1165)
 
 The worker writing the `.kra` for **Edit in Krita**.
 
@@ -1064,7 +1065,7 @@ The worker writing the `.kra` for **Edit in Krita**.
 | `kept_out` | `Vec<String>` | Names of layers left out of the send (reference layers, `-x` layers), listed in the toast. |
 
 ### `struct LayerRename`
-[src/app.rs:1173](../../src/app.rs#L1173)
+[src/app.rs:1176](../../src/app.rs#L1176)
 
 An inline rename in progress (used for layers, and reused for New-project presets).
 
@@ -1075,7 +1076,7 @@ An inline rename in progress (used for layers, and reused for New-project preset
 | `focused` | `bool` | Whether the text box has been given keyboard focus yet (done on the first frame only). |
 
 ### `struct AppState`
-[src/app.rs:1179](../../src/app.rs#L1179)
+[src/app.rs:1182](../../src/app.rs#L1182)
 
 **The whole running app in one value.** `AppState` holds the open project, every tool
 setting, the stroke being drawn, the selection, the camera, the view, the undo history, every
@@ -1256,6 +1257,10 @@ copied into [`UiPrefs`](#struct-uiprefs) by `save`.
 | `stroke_base` | `Option<DirtyRect>` | Under a stroke, where the target cell held anything before the stroke began (`None`: blank). With the stroke's own `Canvas::dirty` it bounds the drawing, so the texture can grow without a scan. |
 | `stroke_ws` | `StrokeWorkspace` | Reusable per-stroke coverage workspace for the ribbon rasterizer. |
 | `preview_upload_rect` | `Option<DirtyRect>` | Canvas region updated by stroke flushes since the last texture sync; uploaded to the GPU via a partial texture update each frame. |
+| `split_dirty` | `HashMap<CellId, Vec<DirtyRect>>` | Regions a symmetric edit changed, per cell, waiting to go up to the GPU each on its own: one box round copies far apart would send all the space between. See `AppState::mark_regions`. |
+| `symmetry` | `crate::tools::symmetry::Symmetry` | Symmetry drawing: the mirrors, radial copies and their axis. For this session only, and reset by a new or opened document. |
+| `sym_drag` | `Option<symmetry::SymDrag>` | A drag on one of the axis's handles. |
+| `show_symmetrize` | `bool` | The Symmetrize window is open. It shows the axis, mirrors or not. |
 | `shortcuts` | `ShortcutMap` | The key bindings in use, loaded from `shortcuts.toml`. See [input/shortcuts.rs](input/shortcuts.md). |
 | `rebinding` | `Option<Action>` | While `Some(action)`, the next key press from the user becomes the new binding for that action. |
 | `hold_capture` | `shortcuts::HoldCapture` | Capture state while `rebinding` is a hold binding: bare modifiers are only known once they come back up. |
@@ -1325,7 +1330,7 @@ copied into [`UiPrefs`](#struct-uiprefs) by `save`.
 | `screen_pick_tex` | `Option<TextureHandle>` | Live zoom-loupe texture, refreshed each frame while picking. Held here so the handle outlives the frame's paint list. |
 
 ### `enum Act`
-[src/app.rs:4573](../../src/app.rs#L4573)
+[src/app.rs:4632](../../src/app.rs#L4632)
 
 A tiny enum declared *inside* `AppState::request_preview`. Rust lets you define a type inside a
 function body when only that function needs it. It records the decision ("already have an
@@ -1340,7 +1345,7 @@ a common way of keeping the borrow checker happy.
 | `Nothing` | A texture exists already, or a fetch is already running. |
 
 ### `const AppState::BLANK_SCANS_PER_FRAME`
-[src/app.rs:6038](../../src/app.rs#L6038)
+[src/app.rs:6199](../../src/app.rs#L6199)
 
 ```rust
 const BLANK_SCANS_PER_FRAME: u32 = 1;
@@ -1351,7 +1356,7 @@ a 3×-wide 4K layer one cell is about 100 MB. A `const` inside an `impl` block b
 (like a static class field in JS). More: [Constants and statics](../rust-primer.md#constants-and-statics)
 
 ### `const AppState::MAX_SWATCHES`
-[src/app.rs:6631](../../src/app.rs#L6631)
+[src/app.rs:6792](../../src/app.rs#L6792)
 
 ```rust
 pub const MAX_SWATCHES: usize = 32;
@@ -1362,7 +1367,7 @@ two rows. A `const` inside an `impl` is reached as `AppState::MAX_SWATCHES` (lik
 field in JS). Used by `pin_rgb` and `swatch_strip` in [ui/shell.rs](ui/shell.md).
 
 ### `const AppState::TOAST_TTL`
-[src/app.rs:7457](../../src/app.rs#L7457)
+[src/app.rs:7623](../../src/app.rs#L7623)
 
 ```rust
 const TOAST_TTL: Duration = Duration::from_millis(2200);
@@ -1371,7 +1376,7 @@ const TOAST_TTL: Duration = Duration::from_millis(2200);
 How long a "saved" toast stays up.
 
 ### `const AppState::KRITA_NOTE`
-[src/app.rs:8190](../../src/app.rs#L8190)
+[src/app.rs:8359](../../src/app.rs#L8359)
 
 ```rust
 const KRITA_NOTE: Duration = Duration::from_secs(4);
@@ -1380,7 +1385,7 @@ const KRITA_NOTE: Duration = Duration::from_secs(4);
 How long a Krita message stays up. Warnings name what was dropped, so they get long enough to read.
 
 ### `const AppState::KRITA_WARN`
-[src/app.rs:8191](../../src/app.rs#L8191)
+[src/app.rs:8360](../../src/app.rs#L8360)
 
 ```rust
 const KRITA_WARN: Duration = Duration::from_secs(9);
@@ -1391,7 +1396,7 @@ shorter `KRITA_NOTE`. `Duration` is Rust's time-span type (like a number of mill
 units attached).
 
 ### `struct Imported`
-[src/app.rs:8629](../../src/app.rs#L8629)
+[src/app.rs:8798](../../src/app.rs#L8798)
 
 A struct declared inside `on_kra_imported`: one Krita layer converted to this app's terms,
 waiting to be inserted as a layer. Collecting everything first and inserting afterwards means a
@@ -1413,7 +1418,7 @@ failure part-way leaves the project untouched.
 ## `impl Default for ProjectPreset`
 
 ### `ProjectPreset::default`
-[src/app.rs:92](../../src/app.rs#L92)
+[src/app.rs:93](../../src/app.rs#L93)
 
 ```rust
 fn default() -> Self
@@ -1424,7 +1429,7 @@ An unnamed 1920 × 1080, 24 fps preset that is not starred.
 ## `impl Default for Mp4ExportConfig`
 
 ### `Mp4ExportConfig::default`
-[src/app.rs:116](../../src/app.rs#L116)
+[src/app.rs:117](../../src/app.rs#L117)
 
 ```rust
 fn default() -> Self
@@ -1435,7 +1440,7 @@ fn default() -> Self
 ## `impl ExportKind`
 
 ### `ExportKind::title`
-[src/app.rs:136](../../src/app.rs#L136)
+[src/app.rs:137](../../src/app.rs#L137)
 
 ```rust
 pub fn title(self) -> &'static str
@@ -1448,7 +1453,7 @@ string literal baked into the program, which lives forever (the `'static` lifeti
 [ui/shell.rs](ui/shell.md), and [ui/sweep_tests.rs](ui/sweep_tests.md).
 
 ### `ExportKind::busy`
-[src/app.rs:147](../../src/app.rs#L147)
+[src/app.rs:148](../../src/app.rs#L148)
 
 ```rust
 fn busy(self) -> &'static str
@@ -1460,7 +1465,7 @@ The present-tense label for the "busy" overlay while the export runs, e.g.
 ## `impl ExportConfig`
 
 ### `ExportConfig::playback`
-[src/app.rs:191](../../src/app.rs#L191)
+[src/app.rs:192](../../src/app.rs#L192)
 
 ```rust
 pub fn playback(&self, kind: ExportKind) -> crate::io::frame_order::Playback
@@ -1477,7 +1482,7 @@ kind except a sprite sheet, and the loop length only for MP4 and PNG sequences (
 ## `impl Default for ExportConfig`
 
 ### `ExportConfig::default`
-[src/app.rs:201](../../src/app.rs#L201)
+[src/app.rs:202](../../src/app.rs#L202)
 
 ```rust
 fn default() -> Self
@@ -1489,7 +1494,7 @@ ping-pong, looping off with a 10-second target, WebP looping forever (plays = 1 
 ## `impl MidKey`
 
 ### `MidKey::on`
-[src/app.rs:299](../../src/app.rs#L299)
+[src/app.rs:302](../../src/app.rs#L302)
 
 ```rust
 fn on(self) -> bool
@@ -1498,7 +1503,7 @@ fn on(self) -> bool
 True when the key is held *and* not stale. **Used by:** `move_on`, `centre_on`.
 
 ### `MidKey::read`
-[src/app.rs:303](../../src/app.rs#L303)
+[src/app.rs:306](../../src/app.rs#L306)
 
 ```rust
 fn read(&mut self, held: bool)
@@ -1509,7 +1514,7 @@ stays down — releasing it clears staleness for good. **Used by:** `read_input`
 `hold_mid_keys`.
 
 ### `MidKey::began`
-[src/app.rs:308](../../src/app.rs#L308)
+[src/app.rs:311](../../src/app.rs#L311)
 
 ```rust
 fn began(&mut self)
@@ -1531,7 +1536,7 @@ k.held = true;  k.stale &&= true;   // read(true):  on() = true
 ## `impl Default for View`
 
 ### `View::default`
-[src/app.rs:347](../../src/app.rs#L347)
+[src/app.rs:350](../../src/app.rs#L350)
 
 ```rust
 fn default() -> Self
@@ -1542,7 +1547,7 @@ Zoom 1, no pan, no rotation, no flips. Used by `with_prefs` and `reset_with`.
 ## `impl Default for FadeOthers`
 
 ### `FadeOthers::default`
-[src/app.rs:577](../../src/app.rs#L577)
+[src/app.rs:580](../../src/app.rs#L580)
 
 ```rust
 fn default() -> Self
@@ -1553,7 +1558,7 @@ fn default() -> Self
 ## Free functions
 
 ### `default_tool_brushes`
-[src/app.rs:596](../../src/app.rs#L596)
+[src/app.rs:599](../../src/app.rs#L599)
 
 ```rust
 fn default_tool_brushes() -> [BrushSettings; TOOL_COUNT]
@@ -1564,7 +1569,7 @@ Builds the factory brush for every tool, in the prefs' layout: a fixed-size arra
 type includes its length, so the compiler guarantees there is exactly one brush per place.
 
 ### `restore_tool_brushes`
-[src/app.rs:618](../../src/app.rs#L618)
+[src/app.rs:621](../../src/app.rs#L621)
 
 ```rust
 fn restore_tool_brushes(saved: Option<Vec<BrushSettings>>) -> [BrushSettings; TOOL_COUNT]
@@ -1578,7 +1583,7 @@ before the last-added tools (Perspective, then Liquify) still lines up for the o
 those are kept and only the new tools get defaults.
 
 ### `other_brushes`
-[src/app.rs:633](../../src/app.rs#L633)
+[src/app.rs:636](../../src/app.rs#L636)
 
 ```rust
 fn other_brushes(legacy: &[BrushSettings; TOOL_COUNT]) -> [BrushSettings; OTHER_TOOLS]
@@ -1587,7 +1592,7 @@ fn other_brushes(legacy: &[BrushSettings; TOOL_COUNT]) -> [BrushSettings; OTHER_
 The brushes of the tools that aren't pens, out of the prefs' layout.
 
 ### `restore_pen_smoothing`
-[src/app.rs:646](../../src/app.rs#L646)
+[src/app.rs:649](../../src/app.rs#L649)
 
 ```rust
 fn restore_pen_smoothing(prefs: &UiPrefs) -> [SmoothingOptions; LEGACY_SMOOTHING]
@@ -1603,7 +1608,7 @@ sequences side by side, like looping over two arrays with one index.
 ## `impl Default for UiPrefs`
 
 ### `UiPrefs::default`
-[src/app.rs:655](../../src/app.rs#L655)
+[src/app.rs:658](../../src/app.rs#L658)
 
 ```rust
 fn default() -> Self
@@ -1619,7 +1624,7 @@ everything else off / empty / that type's own default. Used when there is no sto
 ## `impl Dirty`
 
 ### `Dirty::with`
-[src/app.rs:722](../../src/app.rs#L722)
+[src/app.rs:725](../../src/app.rs#L725)
 
 ```rust
 pub fn with(self, more: Dirty) -> Dirty
@@ -1634,7 +1639,7 @@ nothing, and two rects become their bounding union (via `union_rect` from
 ## Free functions
 
 ### `tex_rect`
-[src/app.rs:804](../../src/app.rs#L804)
+[src/app.rs:807](../../src/app.rs#L807)
 
 ```rust
 fn tex_rect(content: Option<DirtyRect>, cw: u32, ch: u32) -> DirtyRect
@@ -1645,7 +1650,7 @@ Decides which part of a drawing its GPU texture should cover: the drawing's pain
 empty rectangle. Uploading only the painted area keeps GPU memory small for mostly-empty cells.
 
 ### `whole_rect`
-[src/app.rs:822](../../src/app.rs#L822)
+[src/app.rs:825](../../src/app.rs#L825)
 
 ```rust
 fn whole_rect(cw: u32, ch: u32) -> DirtyRect
@@ -1654,7 +1659,7 @@ fn whole_rect(cw: u32, ch: u32) -> DirtyRect
 The rectangle covering an entire `cw`×`ch` cell, from (0,0) to (cw,ch).
 
 ### `rect_within`
-[src/app.rs:832](../../src/app.rs#L832)
+[src/app.rs:835](../../src/app.rs#L835)
 
 ```rust
 fn rect_within(r: DirtyRect, outer: DirtyRect) -> bool
@@ -1663,7 +1668,7 @@ fn rect_within(r: DirtyRect, outer: DirtyRect) -> bool
 True when rectangle `r` lies completely inside `outer`.
 
 ### `rect_meet`
-[src/app.rs:837](../../src/app.rs#L837)
+[src/app.rs:840](../../src/app.rs#L840)
 
 ```rust
 fn rect_meet(a: DirtyRect, b: DirtyRect) -> Option<DirtyRect>
@@ -1673,7 +1678,7 @@ The overlap of two rectangles, or `None` if they don't overlap. `bool.then_some(
 Rust idiom: it gives `Some(r)` when the condition is true and `None` otherwise.
 
 ### `tex_dims`
-[src/app.rs:848](../../src/app.rs#L848)
+[src/app.rs:851](../../src/app.rs#L851)
 
 ```rust
 fn tex_dims(rect: DirtyRect) -> [usize; 2]
@@ -1683,7 +1688,7 @@ The width and height in texels a texture needs for `rect`; never less than 1×1,
 texture can't be empty.
 
 ### `stroke_room`
-[src/app.rs:887](../../src/app.rs#L887)
+[src/app.rs:890](../../src/app.rs#L890)
 
 ```rust
 fn stroke_room(need: Option<DirtyRect>, cw: u32, ch: u32) -> DirtyRect
@@ -1696,7 +1701,7 @@ every frame. Once the padded area is most of the cell it just uses the whole cel
 needs re-making.
 
 ### `rect_join`
-[src/app.rs:913](../../src/app.rs#L913)
+[src/app.rs:916](../../src/app.rs#L916)
 
 ```rust
 fn rect_join(a: Option<DirtyRect>, b: Option<DirtyRect>) -> Option<DirtyRect>
@@ -1706,7 +1711,7 @@ The smallest rectangle containing both `a` and `b`, where either may be missing 
 local closure `some` filters out empty rectangles before the `match` combines them.
 
 ### `plan_upload`
-[src/app.rs:931](../../src/app.rs#L931)
+[src/app.rs:934](../../src/app.rs#L934)
 
 ```rust
 fn plan_upload(c: &Canvas, have: Option<DirtyRect>, dirty: Dirty, stroke: Option<Option<DirtyRect>>) -> TexPlan
@@ -1727,7 +1732,7 @@ Nothing scans pixels: the drawing's extent is computed from what was there befor
 edit touched (`Canvas::dirty`). This matters on huge (8K) canvases where a scan is slow.
 
 ### `crop_image`
-[src/app.rs:969](../../src/app.rs#L969)
+[src/app.rs:972](../../src/app.rs#L972)
 
 ```rust
 fn crop_image(rect: DirtyRect, straight: impl FnOnce() -> Vec<u8>) -> ColorImage
@@ -1739,7 +1744,7 @@ Makes an egui `ColorImage` for `rect`, premultiplying the straight-alpha pixels 
 empty rectangle gets a single transparent texel without reading anything.
 
 ### `cell_image`
-[src/app.rs:981](../../src/app.rs#L981)
+[src/app.rs:984](../../src/app.rs#L984)
 
 ```rust
 fn cell_image(c: &Canvas, rect: DirtyRect) -> ColorImage
@@ -1750,7 +1755,7 @@ intermediate copy, and splits the work across several threads when the area is b
 is 33 million pixels). An empty rectangle gets one clear texel.
 
 ### `evictions`
-[src/app.rs:1024](../../src/app.rs#L1024)
+[src/app.rs:1027](../../src/app.rs#L1027)
 
 ```rust
 fn evictions(entries: &[TexEntry], budget: usize, now: u64, playing: bool) -> Vec<TexEntry>
@@ -1765,7 +1770,7 @@ the newest instead keeps most of the loop resident.
 ## `impl Default for NewProjectConfig`
 
 ### `NewProjectConfig::default`
-[src/app.rs:1077](../../src/app.rs#L1077)
+[src/app.rs:1080](../../src/app.rs#L1080)
 
 ```rust
 fn default() -> Self
@@ -1778,7 +1783,7 @@ fn default() -> Self
 ## `impl AppState`
 
 ### `AppState::new`
-[src/app.rs:1824](../../src/app.rs#L1824)
+[src/app.rs:1838](../../src/app.rs#L1838)
 
 ```rust
 pub fn new(cc: &CreationContext<'_>) -> Self
@@ -1800,7 +1805,7 @@ The chain `cc.storage.and_then(|s| eframe::get_value(s, KEY)).unwrap_or_default(
 "if there is storage, try to read the key; if anything is missing, use the default prefs".
 
 ### `AppState::for_test`
-[src/app.rs:1851](../../src/app.rs#L1851)
+[src/app.rs:1865](../../src/app.rs#L1865)
 
 ```rust
 pub fn for_test() -> Self
@@ -1811,7 +1816,7 @@ brush folder — no window, GPU or user files involved. Tests across the app use
 `AppState` headlessly.
 
 ### `AppState::with_prefs`
-[src/app.rs:1857](../../src/app.rs#L1857)
+[src/app.rs:1871](../../src/app.rs#L1871)
 
 ```rust
 fn with_prefs(prefs: UiPrefs, max_tex: u32, brush_root: Option<PathBuf>) -> Self
@@ -1825,7 +1830,7 @@ upload, restores per-tool brushes and smoothing from `prefs`, and then fills in 
 given a value when a struct is built.
 
 ### `AppState::reset`
-[src/app.rs:2115](../../src/app.rs#L2115)
+[src/app.rs:2133](../../src/app.rs#L2133)
 
 ```rust
 pub fn reset(&mut self)
@@ -1834,7 +1839,7 @@ pub fn reset(&mut self)
 File → New with the default size: calls `reset_with(1280, 720, 24.0)`.
 
 ### `AppState::reset_with`
-[src/app.rs:2119](../../src/app.rs#L2119)
+[src/app.rs:2137](../../src/app.rs#L2137)
 
 ```rust
 pub fn reset_with(&mut self, width: u32, height: u32, fps: f32)
@@ -1856,7 +1861,7 @@ Starts a fresh project of the given size and frame rate while keeping the user's
 Comments in the code note which fields are *deliberately* not reset (workspace preferences).
 
 ### `AppState::open_new_project`
-[src/app.rs:2219](../../src/app.rs#L2219)
+[src/app.rs:2240](../../src/app.rs#L2240)
 
 ```rust
 pub fn open_new_project(&mut self)
@@ -1866,7 +1871,7 @@ Opens the New project dialog. It pre-fills the starred preset if there is one, o
 current project's size and frame rate.
 
 ### `AppState::preset_named`
-[src/app.rs:2234](../../src/app.rs#L2234)
+[src/app.rs:2255](../../src/app.rs#L2255)
 
 ```rust
 pub fn preset_named(&self, name: &str) -> Option<usize>
@@ -1877,7 +1882,7 @@ its index, or `None`. `.iter().position(...)` is Rust's `findIndex`, returning a
 instead of `-1`.
 
 ### `AppState::save_preset`
-[src/app.rs:2244](../../src/app.rs#L2244)
+[src/app.rs:2265](../../src/app.rs#L2265)
 
 ```rust
 pub fn save_preset(&mut self) -> bool
@@ -1888,7 +1893,7 @@ with that name exists it is replaced in place (keeping its position and its star
 `false` for a blank name.
 
 ### `AppState::apply_preset`
-[src/app.rs:2270](../../src/app.rs#L2270)
+[src/app.rs:2291](../../src/app.rs#L2291)
 
 ```rust
 pub fn apply_preset(&mut self, i: usize)
@@ -1900,7 +1905,7 @@ saved preset keeps the orientation it was saved with). The tuple assignment
 destructuring assignment.
 
 ### `AppState::rename_preset`
-[src/app.rs:2279](../../src/app.rs#L2279)
+[src/app.rs:2300](../../src/app.rs#L2300)
 
 ```rust
 pub fn rename_preset(&mut self, i: usize, name: &str) -> bool
@@ -1910,7 +1915,7 @@ Renames preset `i`. Refuses (returns `false`) a blank name or one already used b
 changing only the capitalisation of its own name is allowed.
 
 ### `AppState::delete_preset`
-[src/app.rs:2291](../../src/app.rs#L2291)
+[src/app.rs:2312](../../src/app.rs#L2312)
 
 ```rust
 pub fn delete_preset(&mut self, i: usize)
@@ -1920,7 +1925,7 @@ Removes preset `i` (if the index is valid) and cancels any rename in progress, s
 index might now point at a different preset.
 
 ### `AppState::toggle_default_preset`
-[src/app.rs:2301](../../src/app.rs#L2301)
+[src/app.rs:2322](../../src/app.rs#L2322)
 
 ```rust
 pub fn toggle_default_preset(&mut self, i: usize)
@@ -1931,7 +1936,7 @@ one clears the star. `let Some(on) = … else { return; }` is *let-else*: bind t
 the function early.
 
 ### `AppState::make_sample`
-[src/app.rs:2314](../../src/app.rs#L2314)
+[src/app.rs:2335](../../src/app.rs#L2335)
 
 ```rust
 pub fn make_sample(&self, x: f32, y: f32, t: f32) -> PointerSample
@@ -1943,7 +1948,7 @@ point of a stroke; real tablet packets go through `make_pen_sample`, since each 
 pressure and tilt.
 
 ### `AppState::make_pen_sample`
-[src/app.rs:2336](../../src/app.rs#L2336)
+[src/app.rs:2357](../../src/app.rs#L2357)
 
 ```rust
 pub fn make_pen_sample(&self, x: f32, y: f32, t: f32, p: &PenPacket) -> PointerSample
@@ -1954,7 +1959,7 @@ pixels. Walking every packet in the queue (instead of sampling the pen once per 
 gives strokes smooth pressure changes.
 
 ### `AppState::cell_screen_orientation`
-[src/app.rs:2357](../../src/app.rs#L2357)
+[src/app.rs:2378](../../src/app.rs#L2378)
 
 ```rust
 pub fn cell_screen_orientation(&self) -> (f64, (bool, bool))
@@ -1965,7 +1970,7 @@ removed) and whether the view is mirrored horizontally/vertically. Krita brushes
 ("canvas rotation") because their tilt sensors measure the pen relative to the screen.
 
 ### `AppState::cell_view_scale`
-[src/app.rs:2375](../../src/app.rs#L2375)
+[src/app.rs:2396](../../src/app.rs#L2396)
 
 ```rust
 pub fn cell_view_scale(&self) -> f32
@@ -1976,7 +1981,7 @@ scale (strokes are painted in the drawing's own pixel grid). Never returns 0 (`m
 is safe to divide by.
 
 ### `AppState::krita_brush`
-[src/app.rs:2382](../../src/app.rs#L2382)
+[src/app.rs:2403](../../src/app.rs#L2403)
 
 ```rust
 pub fn krita_brush(&self) -> Arc<crate::tools::krita::PixelBrush>
@@ -1988,7 +1993,7 @@ otherwise the built-in preset. It returns an `Arc` — a shared, reference-count
 callers share one brush instead of copying it.
 
 ### `AppState::tick_stroke`
-[src/app.rs:2395](../../src/app.rs#L2395)
+[src/app.rs:2416](../../src/app.rs#L2416)
 
 ```rust
 pub fn tick_stroke(&mut self) -> bool
@@ -1999,7 +2004,7 @@ up" to the pen). Called every frame from `update`: if a stabilized stroke is run
 the stroke's clock, paints what it adds, and returns `true` so `update` keeps requesting frames.
 
 ### `AppState::open_krita_import`
-[src/app.rs:2405](../../src/app.rs#L2405)
+[src/app.rs:2426](../../src/app.rs#L2426)
 
 ```rust
 pub fn open_krita_import(&mut self)
@@ -2009,7 +2014,7 @@ Opens the "Import Krita brushes" window and starts reading Krita's installed pre
 background (finding Krita first). Does nothing if the window is already open.
 
 ### `AppState::close_krita_import`
-[src/app.rs:2418](../../src/app.rs#L2418)
+[src/app.rs:2439](../../src/app.rs#L2439)
 
 ```rust
 pub fn close_krita_import(&mut self)
@@ -2020,7 +2025,7 @@ are moved to `retired_textures` (freed next frame) instead of being dropped now 
 the GPU is about to draw crashes wgpu.
 
 ### `AppState::rescan_brushes`
-[src/app.rs:2426](../../src/app.rs#L2426)
+[src/app.rs:2447](../../src/app.rs#L2447)
 
 ```rust
 pub fn rescan_brushes(&mut self)
@@ -2029,7 +2034,7 @@ pub fn rescan_brushes(&mut self)
 Re-reads the imported brushes after an import and forgets their old thumbnails.
 
 ### `AppState::forget_user_brush_thumbs`
-[src/app.rs:2435](../../src/app.rs#L2435)
+[src/app.rs:2456](../../src/app.rs#L2456)
 
 ```rust
 pub fn forget_user_brush_thumbs(&mut self)
@@ -2040,7 +2045,7 @@ parked in `retired_textures` rather than dropped, for the same "might be on scre
 reason as `close_krita_import`.
 
 ### `AppState::effective_radius`
-[src/app.rs:2447](../../src/app.rs#L2447)
+[src/app.rs:2468](../../src/app.rs#L2468)
 
 ```rust
 pub fn effective_radius(&self) -> f32
@@ -2051,7 +2056,7 @@ The brush radius in active-drawing pixels. With "lock brush to view" on, the sto
 zoom. Clamped to 0.1–4096.
 
 ### `AppState::mark_dirty`
-[src/app.rs:2459](../../src/app.rs#L2459)
+[src/app.rs:2480](../../src/app.rs#L2480)
 
 ```rust
 pub fn mark_dirty(&mut self, id: CellId)
@@ -2061,8 +2066,26 @@ Records that cell `id`'s pixels changed so its texture gets re-uploaded. The cha
 from the canvas itself (`Canvas::dirty`, grown by every pixel write); a canvas without one is
 treated as changed everywhere (`Dirty::Full`).
 
+### `AppState::mark_regions`
+[src/app.rs:2493](../../src/app.rs#L2493)
+
+```rust
+pub(crate) fn mark_regions(&mut self, id: CellId, rects: &[DirtyRect])
+```
+
+Note that each of `rects` of cell `id` changed, to go up to the GPU one by one rather than in one box round them all: a symmetric edit's copies lie far apart. Everything else a change touches (clipped drawings, group images, ghosts) hears of each as `mark_region` tells it.
+
+### `AppState::upload_split`
+[src/app.rs:2514](../../src/app.rs#L2514)
+
+```rust
+fn upload_split(&mut self, ctx: &egui::Context, id: CellId, dirty: Dirty)
+```
+
+Send cell `id`'s waiting per-copy regions up, unless `dirty`, just sent, was the whole cell.
+
 ### `AppState::mark_region`
-[src/app.rs:2468](../../src/app.rs#L2468)
+[src/app.rs:2527](../../src/app.rs#L2527)
 
 ```rust
 fn mark_region(&mut self, id: CellId, region: Dirty)
@@ -2072,7 +2095,7 @@ Records that `region` of cell `id` changed: merges it into `cell_dirty`, drops t
 cell blank?" answer, and flags any ghost, clip or group texture built from the cell as stale.
 
 ### `AppState::collect_cells`
-[src/app.rs:2506](../../src/app.rs#L2506)
+[src/app.rs:2565](../../src/app.rs#L2565)
 
 ```rust
 fn collect_cells(&mut self)
@@ -2103,7 +2126,7 @@ removed, so no other cell's index (`CellId`) shifts.
 **Used by:** `AppState::update` (once a frame, in this file).
 
 ### `AppState::pack_idle_cells`
-[src/app.rs:2566](../../src/app.rs#L2566)
+[src/app.rs:2625](../../src/app.rs#L2625)
 
 ```rust
 fn pack_idle_cells(&mut self)
@@ -2126,7 +2149,7 @@ unpacked dozens of cells is packed back over a few frames instead of in one hitc
 **Used by:** `AppState::update` (once a frame, in this file).
 
 ### `AppState::retire_ghost`
-[src/app.rs:2588](../../src/app.rs#L2588)
+[src/app.rs:2647](../../src/app.rs#L2647)
 
 ```rust
 fn retire_ghost(&mut self, id: CellId)
@@ -2141,7 +2164,7 @@ stale.
 **Used by:** `collect_cells`, `sync_ghosts`, `enforce_texture_budget` (all in this file).
 
 ### `AppState::retire_cell_textures`
-[src/app.rs:2598](../../src/app.rs#L2598)
+[src/app.rs:2657](../../src/app.rs#L2657)
 
 ```rust
 fn retire_cell_textures(&mut self)
@@ -2155,7 +2178,7 @@ already been painted, so they need this delayed release.
 **Used by:** `reset_with` and `load_project` (in this file).
 
 ### `AppState::retire_all_ghosts`
-[src/app.rs:2611](../../src/app.rs#L2611)
+[src/app.rs:2670](../../src/app.rs#L2670)
 
 ```rust
 fn retire_all_ghosts(&mut self)
@@ -2167,7 +2190,7 @@ fn retire_all_ghosts(&mut self)
 **Used by:** `reset_with` and `load_project` (in this file).
 
 ### `AppState::apply_touched`
-[src/app.rs:2620](../../src/app.rs#L2620)
+[src/app.rs:2679](../../src/app.rs#L2679)
 
 ```rust
 fn apply_touched(&mut self, touched: Option<undo::Touched>)
@@ -2194,7 +2217,7 @@ that only moved the timeline changed no pixels and so re-uploads nothing.
 **Used by:** `AppState::undo` and `AppState::redo` (in this file).
 
 ### `AppState::frame_step_count`
-[src/app.rs:2644](../../src/app.rs#L2644)
+[src/app.rs:2703](../../src/app.rs#L2703)
 
 ```rust
 pub fn frame_step_count(&self) -> usize
@@ -2209,7 +2232,7 @@ file); the timeline panel in [ui/shell.rs](ui/shell.md); the track context menu 
 [ui/tracks.rs](ui/tracks.md).
 
 ### `AppState::frame_step_delta`
-[src/app.rs:2649](../../src/app.rs#L2649)
+[src/app.rs:2708](../../src/app.rs#L2708)
 
 ```rust
 pub fn frame_step_delta(&self) -> isize
@@ -2224,7 +2247,7 @@ pub fn frame_step_delta(&self) -> isize
 timeline panel's ◀ / ▶ buttons and the mini timeline in [ui/shell.rs](ui/shell.md).
 
 ### `AppState::structural_edit`
-[src/app.rs:2659](../../src/app.rs#L2659)
+[src/app.rs:2718](../../src/app.rs#L2718)
 
 ```rust
 pub fn structural_edit(&mut self, capture_cells: bool, edit: impl FnOnce(&mut Project))
@@ -2261,7 +2284,7 @@ self.structural_edit(false, |p| {
 (`orient_cells`) and the Layers panel and x-sheet in [ui/shell.rs](ui/shell.md).
 
 ### `AppState::structural_command`
-[src/app.rs:2666](../../src/app.rs#L2666)
+[src/app.rs:2725](../../src/app.rs#L2725)
 
 ```rust
 fn structural_command(&mut self, capture_cells: bool, edit: impl FnOnce(&mut Project)) -> undo::Command
@@ -2289,7 +2312,7 @@ before/after buffers for any cell the edit changed (only collected when `capture
 **Used by:** `structural_edit`, `frame_edit`, `edit_cell_on` (in this file).
 
 ### `AppState::frame_edit`
-[src/app.rs:2715](../../src/app.rs#L2715)
+[src/app.rs:2774](../../src/app.rs#L2774)
 
 ```rust
 fn frame_edit(
@@ -2320,7 +2343,7 @@ project), so their keys are moved by the separate `grids` closure, in the same u
 **Used by:** `add_frames`, `duplicate_frames`, `delete_frames`, `insert_frames_before` — when [`frame_scope`](#appstateframe_scope) says the whole scene (every layer selected).
 
 ### `AppState::frame_scope`
-[src/app.rs:2742](../../src/app.rs#L2742)
+[src/app.rs:2801](../../src/app.rs#L2801)
 
 ```rust
 fn frame_scope(&self) -> Option<FrameScope>
@@ -2329,7 +2352,7 @@ fn frame_scope(&self) -> Option<FrameScope>
 What a frame add or remove acts on — the one rule every frame command follows: the selected layers (a picked group stands for its layers; the active layer alone when none are picked), less locked and reference ones. When every layer is selected it is the whole scene instead. `None` when nothing selected may be edited.
 
 ### `AppState::add_frames`
-[src/app.rs:2755](../../src/app.rs#L2755)
+[src/app.rs:2814](../../src/app.rs#L2814)
 
 ```rust
 pub fn add_frames(&mut self)
@@ -2343,7 +2366,7 @@ that point on move along with them (`keys_insert_frames`).
 [ui/shell.rs](ui/shell.md).
 
 ### `AppState::duplicate_frames`
-[src/app.rs:2774](../../src/app.rs#L2774)
+[src/app.rs:2833](../../src/app.rs#L2833)
 
 ```rust
 pub fn duplicate_frames(&mut self)
@@ -2356,7 +2379,7 @@ pub fn duplicate_frames(&mut self)
 [ui/shell.rs](ui/shell.md).
 
 ### `AppState::delete_frames`
-[src/app.rs:2799](../../src/app.rs#L2799)
+[src/app.rs:2858](../../src/app.rs#L2858)
 
 ```rust
 pub fn delete_frames(&mut self)
@@ -2365,7 +2388,7 @@ pub fn delete_frames(&mut self)
 Delete frame: the step size's worth of frames from the playhead on, on the selected layers (`AppState::frame_scope`). There the later drawings and transform keys slide up, and the timeline keeps its length. With every layer selected the frames leave the whole scene — camera and grid keys with them — and the timeline is that much shorter; the only frame left is cleared instead. One undo step.
 
 ### `AppState::insert_frames_before`
-[src/app.rs:2834](../../src/app.rs#L2834)
+[src/app.rs:2893](../../src/app.rs#L2893)
 
 ```rust
 pub fn insert_frames_before(&mut self)
@@ -2381,7 +2404,7 @@ step.
 [ui/shell.rs](ui/shell.md); the track context menu in [ui/tracks.rs](ui/tracks.md).
 
 ### `AppState::import_cells_as_layer`
-[src/app.rs:2856](../../src/app.rs#L2856)
+[src/app.rs:2915](../../src/app.rs#L2915)
 
 ```rust
 pub fn import_cells_as_layer(
@@ -2414,7 +2437,7 @@ empty list.
 **Used by:** `import_image`, `confirm_import_range`, `on_video_extracted` (in this file).
 
 ### `AppState::can_merge_down`
-[src/app.rs:2895](../../src/app.rs#L2895)
+[src/app.rs:2954](../../src/app.rs#L2954)
 
 ```rust
 pub fn can_merge_down(&self) -> bool
@@ -2428,7 +2451,7 @@ not a group header), and both must be in the same group (or both in none).
 to enable or grey out the Merge Down button.
 
 ### `AppState::merge_layer_down`
-[src/app.rs:2913](../../src/app.rs#L2913)
+[src/app.rs:2972](../../src/app.rs#L2972)
 
 ```rust
 pub fn merge_layer_down(&mut self)
@@ -2463,7 +2486,7 @@ leaves the new cells unused, for `collect_cells` to free later).
 **Used by:** the Layers panel's Merge Down button in [ui/shell.rs](ui/shell.md).
 
 ### `AppState::merge_group`
-[src/app.rs:3033](../../src/app.rs#L3033)
+[src/app.rs:3092](../../src/app.rs#L3092)
 
 ```rust
 pub fn merge_group(&mut self, g: usize)
@@ -2498,7 +2521,7 @@ below the merged one. One undo step.
 **Used by:** the Layers panel's row menu (`RowCmd::MergeGroup`) in [ui/shell.rs](ui/shell.md).
 
 ### `AppState::fit_transform`
-[src/app.rs:3128](../../src/app.rs#L3128)
+[src/app.rs:3187](../../src/app.rs#L3187)
 
 ```rust
 fn fit_transform(&self, cw: f32, ch: f32) -> Transform
@@ -2511,7 +2534,7 @@ no offset, no rotation. The user can scale up from there to crop.
 **Used by:** `import_cells_as_layer`, `paste_image_as_background`.
 
 ### `AppState::import_image`
-[src/app.rs:3141](../../src/app.rs#L3141)
+[src/app.rs:3200](../../src/app.rs#L3200)
 
 ```rust
 pub fn import_image(&mut self)
@@ -2524,7 +2547,7 @@ does nothing; a decoding error is logged.
 **Used by:** the title-bar File menu in [ui/shell.rs](ui/shell.md).
 
 ### `AppState::paste_image_as_background`
-[src/app.rs:3154](../../src/app.rs#L3154)
+[src/app.rs:3213](../../src/app.rs#L3213)
 
 ```rust
 pub fn paste_image_as_background(&mut self)
@@ -2540,7 +2563,7 @@ and fits it with `fit_transform`, in one undoable edit.
 [ui/shell.rs](ui/shell.md).
 
 ### `AppState::copy_frame`
-[src/app.rs:3181](../../src/app.rs#L3181)
+[src/app.rs:3240](../../src/app.rs#L3240)
 
 ```rust
 pub fn copy_frame(&mut self)
@@ -2556,7 +2579,7 @@ a warning message through `krita_notice`.
 [ui/shell.rs](ui/shell.md).
 
 ### `AppState::clipboard_frame`
-[src/app.rs:3199](../../src/app.rs#L3199)
+[src/app.rs:3258](../../src/app.rs#L3258)
 
 ```rust
 fn clipboard_frame(&self) -> Canvas
@@ -2572,7 +2595,7 @@ instead. Uses `io::composite::flatten_through`.
 **Used by:** `copy_frame` (and tests).
 
 ### `AppState::open_video_import`
-[src/app.rs:3207](../../src/app.rs#L3207)
+[src/app.rs:3266](../../src/app.rs#L3266)
 
 ```rust
 pub fn open_video_import(&mut self)
@@ -2587,7 +2610,7 @@ opens once `poll_bg_jobs` sees the probe result.
 **Used by:** the title-bar File menu in [ui/shell.rs](ui/shell.md).
 
 ### `AppState::open_gif_import`
-[src/app.rs:3226](../../src/app.rs#L3226)
+[src/app.rs:3285](../../src/app.rs#L3285)
 
 ```rust
 pub fn open_gif_import(&mut self)
@@ -2600,7 +2623,7 @@ dialog opens.
 **Used by:** the title-bar File menu in [ui/shell.rs](ui/shell.md).
 
 ### `AppState::open_webp_import`
-[src/app.rs:3232](../../src/app.rs#L3232)
+[src/app.rs:3291](../../src/app.rs#L3291)
 
 ```rust
 pub fn open_webp_import(&mut self)
@@ -2612,7 +2635,7 @@ pub fn open_webp_import(&mut self)
 **Used by:** the title-bar File menu in [ui/shell.rs](ui/shell.md).
 
 ### `AppState::open_frames_import`
-[src/app.rs:3236](../../src/app.rs#L3236)
+[src/app.rs:3295](../../src/app.rs#L3295)
 
 ```rust
 fn open_frames_import(
@@ -2641,7 +2664,7 @@ job without copying. See [Lifetimes](../rust-primer.md#lifetimes).
 **Used by:** `open_gif_import`, `open_webp_import`.
 
 ### `AppState::start_export`
-[src/app.rs:3265](../../src/app.rs#L3265)
+[src/app.rs:3324](../../src/app.rs#L3324)
 
 ```rust
 pub fn start_export(&mut self)
@@ -2671,7 +2694,7 @@ one place where success and failure reach the user. Called when the export dialo
 **Used by:** the export dialog in [ui/shell.rs](ui/shell.md).
 
 ### `AppState::confirm_import_range`
-[src/app.rs:3360](../../src/app.rs#L3360)
+[src/app.rs:3419](../../src/app.rs#L3419)
 
 ```rust
 pub fn confirm_import_range(&mut self)
@@ -2693,7 +2716,7 @@ frames with ffmpeg (`io::video_import::extract_frames`), stored as `BgJob::Video
 **Used by:** the import range dialog in [ui/shell.rs](ui/shell.md).
 
 ### `AppState::cancel_import_range`
-[src/app.rs:3395](../../src/app.rs#L3395)
+[src/app.rs:3454](../../src/app.rs#L3454)
 
 ```rust
 pub fn cancel_import_range(&mut self)
@@ -2706,7 +2729,7 @@ to the next frame.
 **Used by:** the import range dialog in [ui/shell.rs](ui/shell.md).
 
 ### `AppState::display_transform`
-[src/app.rs:3409](../../src/app.rs#L3409)
+[src/app.rs:3468](../../src/app.rs#L3468)
 
 ```rust
 pub fn display_transform(&self, layer_idx: usize, frame: usize) -> Transform
@@ -2717,7 +2740,7 @@ frame it returns the live edit buffer (so a drag shows immediately); everywhere 
 the value from the layer's transform keys.
 
 ### `AppState::sync_active_transform_buffer`
-[src/app.rs:3426](../../src/app.rs#L3426)
+[src/app.rs:3485](../../src/app.rs#L3485)
 
 ```rust
 fn sync_active_transform_buffer(&mut self)
@@ -2729,7 +2752,7 @@ actually changed — otherwise it would overwrite edits being made — and skips
 (their buffer *is* the value) and drags in progress.
 
 ### `AppState::reset_active_layer_transform`
-[src/app.rs:3444](../../src/app.rs#L3444)
+[src/app.rs:3503](../../src/app.rs#L3503)
 
 ```rust
 pub fn reset_active_layer_transform(&mut self)
@@ -2738,7 +2761,7 @@ pub fn reset_active_layer_transform(&mut self)
 Resets the active layer's transform to "no move, no scale, no rotation", as one undoable step.
 
 ### `AppState::begin_layer_xform`
-[src/app.rs:3457](../../src/app.rs#L3457)
+[src/app.rs:3516](../../src/app.rs#L3516)
 
 ```rust
 pub fn begin_layer_xform(&mut self)
@@ -2748,7 +2771,7 @@ Takes a snapshot of the timeline when a layer-transform drag starts, so the whol
 undone in one step (`commit_layer_xform` pushes it).
 
 ### `AppState::transform_group`
-[src/app.rs:3477](../../src/app.rs#L3477)
+[src/app.rs:3536](../../src/app.rs#L3536)
 
 ```rust
 fn transform_group(&mut self, f: impl Fn(Transform) -> Transform)
@@ -2760,7 +2783,7 @@ on their own stay put. `f: impl Fn(Transform) -> Transform` means "any function 
 a transform".
 
 ### `AppState::about_group_pivot`
-[src/app.rs:3506](../../src/app.rs#L3506)
+[src/app.rs:3565](../../src/app.rs#L3565)
 
 ```rust
 fn about_group_pivot(&self, k: f32, rot: f32) -> impl Fn(Transform) -> Transform
@@ -2772,7 +2795,7 @@ copies of its inputs (`move`), so it can be passed on freely — like returning 
 from a JS function.
 
 ### `AppState::commit_layer_xform`
-[src/app.rs:3523](../../src/app.rs#L3523)
+[src/app.rs:3582](../../src/app.rs#L3582)
 
 ```rust
 pub fn commit_layer_xform(&mut self)
@@ -2782,7 +2805,7 @@ Ends a layer-transform drag: compares the snapshot from `begin_layer_xform` with
 single undo entry.
 
 ### `AppState::active_layer_locked`
-[src/app.rs:3546](../../src/app.rs#L3546)
+[src/app.rs:3605](../../src/app.rs#L3605)
 
 ```rust
 fn active_layer_locked(&self) -> bool
@@ -2792,7 +2815,7 @@ True if the active layer can't be edited: locked itself, locked through its grou
 header (which has no drawings).
 
 ### `AppState::apply_layer_pan`
-[src/app.rs:3552](../../src/app.rs#L3552)
+[src/app.rs:3611](../../src/app.rs#L3611)
 
 ```rust
 pub fn apply_layer_pan(&mut self, dx: f32, dy: f32)
@@ -2802,7 +2825,7 @@ Moves the active layer (or its whole group) by `(dx, dy)` document pixels, unles
 auto-key on, writes a key.
 
 ### `AppState::apply_layer_scale`
-[src/app.rs:3571](../../src/app.rs#L3571)
+[src/app.rs:3630](../../src/app.rs#L3630)
 
 ```rust
 pub fn apply_layer_scale(&mut self, factor: f32)
@@ -2811,7 +2834,7 @@ pub fn apply_layer_scale(&mut self, factor: f32)
 Scales the active layer (or group) by `factor`, multiplicatively (1.1 = 10% bigger).
 
 ### `AppState::apply_layer_rotate`
-[src/app.rs:3586](../../src/app.rs#L3586)
+[src/app.rs:3645](../../src/app.rs#L3645)
 
 ```rust
 pub fn apply_layer_rotate(&mut self, d: f32)
@@ -2820,7 +2843,7 @@ pub fn apply_layer_rotate(&mut self, d: f32)
 Rotates the active layer (or group) by `d` radians.
 
 ### `AppState::add_transform_key`
-[src/app.rs:3602](../../src/app.rs#L3602)
+[src/app.rs:3661](../../src/app.rs#L3661)
 
 ```rust
 pub fn add_transform_key(&mut self)
@@ -2830,7 +2853,7 @@ Adds (or replaces) a transform key on the current frame from the active layer's 
 Undoable.
 
 ### `AppState::set_transform_key_ease`
-[src/app.rs:3618](../../src/app.rs#L3618)
+[src/app.rs:3677](../../src/app.rs#L3677)
 
 ```rust
 pub fn set_transform_key_ease(&mut self, ease: Ease)
@@ -2840,7 +2863,7 @@ Sets the easing (how motion speeds up/slows down into the key) of the active lay
 current frame. Undoable.
 
 ### `AppState::delete_transform_key`
-[src/app.rs:3631](../../src/app.rs#L3631)
+[src/app.rs:3690](../../src/app.rs#L3690)
 
 ```rust
 pub fn delete_transform_key(&mut self)
@@ -2849,7 +2872,7 @@ pub fn delete_transform_key(&mut self)
 Deletes the active layer's transform key on the current frame, if there is one. Undoable.
 
 ### `AppState::display_camera`
-[src/app.rs:3658](../../src/app.rs#L3658)
+[src/app.rs:3717](../../src/app.rs#L3717)
 
 ```rust
 pub fn display_camera(&self, frame: usize) -> Camera
@@ -2859,7 +2882,7 @@ The camera to draw for `frame`: the live edit buffer on the current frame, other
 the camera keys. Mirrors `display_transform`.
 
 ### `AppState::advance_playback`
-[src/app.rs:3671](../../src/app.rs#L3671)
+[src/app.rs:3730](../../src/app.rs#L3730)
 
 ```rust
 fn advance_playback(&mut self, now: f64) -> bool
@@ -2870,7 +2893,7 @@ the frame rate and returns whether the displayed frame changed (so the caller re
 A camera move "stretched over loops" keeps its own position meanwhile.
 
 ### `AppState::play_pause`
-[src/app.rs:3692](../../src/app.rs#L3692)
+[src/app.rs:3751](../../src/app.rs#L3751)
 
 ```rust
 pub fn play_pause(&mut self, now: Option<f64>)
@@ -2880,7 +2903,7 @@ The Play button / shortcut: starts playback, or stops it and returns to the fram
 on. `now` is the egui clock when a button supplies it; a shortcut passes `None`.
 
 ### `AppState::play_pause_here`
-[src/app.rs:3707](../../src/app.rs#L3707)
+[src/app.rs:3766](../../src/app.rs#L3766)
 
 ```rust
 pub fn play_pause_here(&mut self, now: Option<f64>)
@@ -2890,7 +2913,7 @@ Alternative play/pause: stopping leaves the playhead on the frame it reached, fo
 drawing to fix mid-playback.
 
 ### `AppState::return_to_play_start`
-[src/app.rs:3717](../../src/app.rs#L3717)
+[src/app.rs:3776](../../src/app.rs#L3776)
 
 ```rust
 fn return_to_play_start(&mut self) -> bool
@@ -2900,7 +2923,7 @@ Puts the playhead back on the frame playback started from. Returns whether the f
 `self.play_from.take()` moves the value out of the `Option` and leaves `None` behind.
 
 ### `AppState::follow_stretched_camera`
-[src/app.rs:3732](../../src/app.rs#L3732)
+[src/app.rs:3791](../../src/app.rs#L3791)
 
 ```rust
 fn follow_stretched_camera(&mut self, stretched: bool)
@@ -2910,7 +2933,7 @@ While a camera move that lasts several loops of the animation plays, records whe
 got to. When playback stops, moves the playhead to the frame the camera reached.
 
 ### `AppState::camera_stretched`
-[src/app.rs:3743](../../src/app.rs#L3743)
+[src/app.rs:3802](../../src/app.rs#L3802)
 
 ```rust
 fn camera_stretched(&self, kind: ExportKind) -> bool
@@ -2920,7 +2943,7 @@ Whether an export of this kind has a camera move that outlasts the drawings (the
 spans more than one loop). Sprite sheets never do.
 
 ### `AppState::export_passes`
-[src/app.rs:3750](../../src/app.rs#L3750)
+[src/app.rs:3809](../../src/app.rs#L3809)
 
 ```rust
 pub fn export_passes(&self) -> Vec<(usize, String)>
@@ -2929,7 +2952,7 @@ pub fn export_passes(&self) -> Vec<(usize, String)>
 The rows a separate export writes, top first, each with the name its files take: `crate::io::passes::rows` less the ones unticked in the dialog. Named over every row, so unticking one renames no other.
 
 ### `AppState::export_info`
-[src/app.rs:3760](../../src/app.rs#L3760)
+[src/app.rs:3819](../../src/app.rs#L3819)
 
 ```rust
 pub fn export_info(&self, kind: ExportKind) -> crate::io::frame_order::OrderInfo
@@ -2939,7 +2962,7 @@ Summarises what the export dialog's current settings will produce for `kind` (fr
 whether the camera stretches) for the dialog to display. See [io/frame_order.rs](io/frame_order.md).
 
 ### `AppState::export_order`
-[src/app.rs:3776](../../src/app.rs#L3776)
+[src/app.rs:3835](../../src/app.rs#L3835)
 
 ```rust
 fn export_order(&self, kind: ExportKind, range: (usize, usize)) -> (Vec<usize>, Option<Vec<Camera>>)
@@ -2949,7 +2972,7 @@ Computes, for an export, which timeline frame each output frame shows and — wh
 stretched over loops — which camera each output frame is seen through.
 
 ### `AppState::sync_camera_buffer`
-[src/app.rs:3793](../../src/app.rs#L3793)
+[src/app.rs:3852](../../src/app.rs#L3852)
 
 ```rust
 fn sync_camera_buffer(&mut self)
@@ -2959,7 +2982,7 @@ Keeps the camera's live edit buffer in step with its keys when the frame changes
 `sync_active_transform_buffer`: only on real changes, never mid-drag, not when there are no keys).
 
 ### `AppState::begin_camera_drag`
-[src/app.rs:3815](../../src/app.rs#L3815)
+[src/app.rs:3874](../../src/app.rs#L3874)
 
 ```rust
 pub fn begin_camera_drag(&mut self)
@@ -2968,7 +2991,7 @@ pub fn begin_camera_drag(&mut self)
 Snapshots the timeline when a camera drag starts, for a one-step undo.
 
 ### `AppState::commit_camera_drag`
-[src/app.rs:3820](../../src/app.rs#L3820)
+[src/app.rs:3879](../../src/app.rs#L3879)
 
 ```rust
 pub fn commit_camera_drag(&mut self)
@@ -2977,7 +3000,7 @@ pub fn commit_camera_drag(&mut self)
 Ends a camera drag: pushes one `Structural` undo command holding the before/after timeline states.
 
 ### `AppState::look_through_camera`
-[src/app.rs:3835](../../src/app.rs#L3835)
+[src/app.rs:3894](../../src/app.rs#L3894)
 
 ```rust
 pub fn look_through_camera(&self) -> Camera
@@ -2988,7 +3011,7 @@ is being dragged — the camera as it was when the drag began, so the view holds
 running away from the cursor.
 
 ### `AppState::camera_frame_down`
-[src/app.rs:3846](../../src/app.rs#L3846)
+[src/app.rs:3905](../../src/app.rs#L3905)
 
 ```rust
 pub fn camera_frame_down(&mut self, p: (f32, f32)) -> bool
@@ -2999,7 +3022,7 @@ corner = zoom, just outside a corner = roll). Returns `false` and changes nothin
 or the press missed, letting the active tool have the press.
 
 ### `AppState::camera_frame_move`
-[src/app.rs:3866](../../src/app.rs#L3866)
+[src/app.rs:3925](../../src/app.rs#L3925)
 
 ```rust
 pub fn camera_frame_move(&mut self, p: (f32, f32))
@@ -3009,7 +3032,7 @@ Continues a camera-frame drag to point `p`. Shift pressed part-way locks a move 
 vertical.
 
 ### `AppState::camera_frame_up`
-[src/app.rs:3881](../../src/app.rs#L3881)
+[src/app.rs:3940](../../src/app.rs#L3940)
 
 ```rust
 pub fn camera_frame_up(&mut self)
@@ -3018,7 +3041,7 @@ pub fn camera_frame_up(&mut self)
 Releases the camera frame: one undo step for the whole drag, none if nothing moved.
 
 ### `AppState::set_camera_box`
-[src/app.rs:3894](../../src/app.rs#L3894)
+[src/app.rs:3953](../../src/app.rs#L3953)
 
 ```rust
 pub fn set_camera_box(&mut self, on: bool)
@@ -3028,7 +3051,7 @@ Turns Draw-camera mode on/off. Turning it on switches camera-edit mode off, beca
 plain drag gesture.
 
 ### `AppState::camera_box_down`
-[src/app.rs:3904](../../src/app.rs#L3904)
+[src/app.rs:3963](../../src/app.rs#L3963)
 
 ```rust
 pub fn camera_box_down(&mut self, p: (f32, f32)) -> bool
@@ -3038,7 +3061,7 @@ A press in Draw-camera mode: starts dragging out a new camera box at `p`. Return
 mode is off or playback is running (no still frame to key).
 
 ### `AppState::camera_box_move`
-[src/app.rs:3918](../../src/app.rs#L3918)
+[src/app.rs:3977](../../src/app.rs#L3977)
 
 ```rust
 pub fn camera_box_move(&mut self, p: (f32, f32))
@@ -3047,7 +3070,7 @@ pub fn camera_box_move(&mut self, p: (f32, f32))
 Continues dragging the camera box to `p`; the move key slides the whole box instead.
 
 ### `AppState::camera_box_camera`
-[src/app.rs:3934](../../src/app.rs#L3934)
+[src/app.rs:3993](../../src/app.rs#L3993)
 
 ```rust
 pub fn camera_box_camera(&self) -> Option<Camera>
@@ -3058,7 +3081,7 @@ while it is still just a tap. `?` and `.map` on `Option` are used to pass the "n
 through.
 
 ### `AppState::camera_box_frame`
-[src/app.rs:3942](../../src/app.rs#L3942)
+[src/app.rs:4001](../../src/app.rs#L4001)
 
 ```rust
 pub fn camera_box_frame(&self) -> Option<(Camera, (u32, u32))>
@@ -3069,7 +3092,7 @@ for a free-shaped box the box's size at zoom 1 (rounded to even pixels, at least
 `MIN_FREE_CAMERA_SIDE`). With the centre key held the press point is the box's middle.
 
 ### `AppState::camera_box_up`
-[src/app.rs:3994](../../src/app.rs#L3994)
+[src/app.rs:4053](../../src/app.rs#L4053)
 
 ```rust
 pub fn camera_box_up(&mut self)
@@ -3079,7 +3102,7 @@ Releases the camera box and keys its camera on this frame. A tap keys the camera
 where you tapped; a box dragged back to nothing keys nothing.
 
 ### `AppState::key_drawn_camera`
-[src/app.rs:4019](../../src/app.rs#L4019)
+[src/app.rs:4078](../../src/app.rs#L4078)
 
 ```rust
 fn key_drawn_camera(&mut self, cam: Camera)
@@ -3090,7 +3113,7 @@ camera had no keys at all, it first keys the old camera on frame 0, so there is 
 key. One undo step.
 
 ### `AppState::camera_ghost`
-[src/app.rs:4041](../../src/app.rs#L4041)
+[src/app.rs:4100](../../src/app.rs#L4100)
 
 ```rust
 pub fn camera_ghost(&self) -> Option<Camera>
@@ -3100,7 +3123,7 @@ For Draw-camera mode's faint "where it came from" frame: the camera at the last 
 frame, if any. The `?` after `prev_camera_key()` returns `None` early when there is no earlier key.
 
 ### `AppState::canvas_size`
-[src/app.rs:4046](../../src/app.rs#L4046)
+[src/app.rs:4105](../../src/app.rs#L4105)
 
 ```rust
 fn canvas_size(&self) -> (f32, f32)
@@ -3109,7 +3132,7 @@ fn canvas_size(&self) -> (f32, f32)
 The project's canvas width and height as floats.
 
 ### `AppState::camera_frame_size`
-[src/app.rs:4050](../../src/app.rs#L4050)
+[src/app.rs:4109](../../src/app.rs#L4109)
 
 ```rust
 fn camera_frame_size(&self) -> (f32, f32)
@@ -3118,7 +3141,7 @@ fn camera_frame_size(&self) -> (f32, f32)
 The camera frame's (output) size as floats — the size exports come out at.
 
 ### `AppState::apply_camera_pan`
-[src/app.rs:4057](../../src/app.rs#L4057)
+[src/app.rs:4116](../../src/app.rs#L4116)
 
 ```rust
 pub fn apply_camera_pan(&mut self, dx: f32, dy: f32)
@@ -3127,7 +3150,7 @@ pub fn apply_camera_pan(&mut self, dx: f32, dy: f32)
 Moves the camera by `(dx, dy)` document pixels and keeps it inside the canvas if that option is on.
 
 ### `AppState::apply_camera_zoom`
-[src/app.rs:4064](../../src/app.rs#L4064)
+[src/app.rs:4123](../../src/app.rs#L4123)
 
 ```rust
 pub fn apply_camera_zoom(&mut self, factor: f32)
@@ -3136,7 +3159,7 @@ pub fn apply_camera_zoom(&mut self, factor: f32)
 Zooms the camera by `factor` (multiplicative), clamped to the camera's zoom limits.
 
 ### `AppState::apply_camera_rotate`
-[src/app.rs:4071](../../src/app.rs#L4071)
+[src/app.rs:4130](../../src/app.rs#L4130)
 
 ```rust
 pub fn apply_camera_rotate(&mut self, d: f32)
@@ -3145,7 +3168,7 @@ pub fn apply_camera_rotate(&mut self, d: f32)
 Rolls the camera by `d` radians.
 
 ### `AppState::apply_scheme`
-[src/app.rs:4077](../../src/app.rs#L4077)
+[src/app.rs:4136](../../src/app.rs#L4136)
 
 ```rust
 pub fn apply_scheme(&self, ctx: &egui::Context)
@@ -3155,7 +3178,7 @@ Applies the chosen colour scheme (Graphite, Midnight, Paper or Custom) to egui; 
 from the next frame. See [ui/theme.rs](ui/theme.md).
 
 ### `AppState::panel_shown`
-[src/app.rs:4081](../../src/app.rs#L4081)
+[src/app.rs:4140](../../src/app.rs#L4140)
 
 ```rust
 pub fn panel_shown(&self, id: PanelId) -> bool
@@ -3168,7 +3191,7 @@ pub fn panel_shown(&self, id: PanelId) -> bool
 checkboxes, docking neighbours).
 
 ### `AppState::start_layer_rename`
-[src/app.rs:4088](../../src/app.rs#L4088)
+[src/app.rs:4147](../../src/app.rs#L4147)
 
 ```rust
 pub fn start_layer_rename(&mut self)
@@ -3177,7 +3200,7 @@ pub fn start_layer_rename(&mut self)
 Rename the active layer in the Layers panel, as a double-click on its name does: the panel shown if it was hidden, the layer's group unfolded if it was folded away.
 
 ### `AppState::set_panel_shown`
-[src/app.rs:4100](../../src/app.rs#L4100)
+[src/app.rs:4159](../../src/app.rs#L4159)
 
 ```rust
 pub fn set_panel_shown(&mut self, id: PanelId, shown: bool)
@@ -3190,7 +3213,7 @@ back if `shown` is false.
 **Used by:** [ui/shell.rs](ui/shell.md) (the × in a panel's title bar and the Panels menu).
 
 ### `AppState::reset_panel_layout`
-[src/app.rs:4110](../../src/app.rs#L4110)
+[src/app.rs:4169](../../src/app.rs#L4169)
 
 ```rust
 pub fn reset_panel_layout(&mut self)
@@ -3205,7 +3228,7 @@ never lands on 0, which is reserved for the original ids.
 **Used by:** [ui/shell.rs](ui/shell.md) (Panels menu "Reset panel layout").
 
 ### `AppState::reset_camera`
-[src/app.rs:4117](../../src/app.rs#L4117)
+[src/app.rs:4176](../../src/app.rs#L4176)
 
 ```rust
 pub fn reset_camera(&mut self)
@@ -3219,7 +3242,7 @@ undone. The camera is the rectangle that decides what an export shows (see
 **Used by:** [ui/shell.rs](ui/shell.md) (camera panel Reset button).
 
 ### `AppState::set_camera_size`
-[src/app.rs:4128](../../src/app.rs#L4128)
+[src/app.rs:4187](../../src/app.rs#L4187)
 
 ```rust
 pub fn set_camera_size(&mut self, size: Option<(u32, u32)>)
@@ -3244,7 +3267,7 @@ a stroke never changes the export size.
 (camera size fields).
 
 ### `AppState::camera_opts_changed`
-[src/app.rs:4142](../../src/app.rs#L4142)
+[src/app.rs:4201](../../src/app.rs#L4201)
 
 ```rust
 pub fn camera_opts_changed(&mut self)
@@ -3257,7 +3280,7 @@ frame recomputes the live camera from the keys, exactly as a frame change would.
 **Used by:** [ui/shell.rs](ui/shell.md) (camera panel option toggles).
 
 ### `AppState::hold_camera_inside`
-[src/app.rs:4148](../../src/app.rs#L4148)
+[src/app.rs:4207](../../src/app.rs#L4207)
 
 ```rust
 pub fn hold_camera_inside(&mut self)
@@ -3271,7 +3294,7 @@ back inside; otherwise (or when it is already inside) nothing changes. The real 
 another camera path later in `AppState`.
 
 ### `AppState::frame_camera`
-[src/app.rs:4153](../../src/app.rs#L4153)
+[src/app.rs:4212](../../src/app.rs#L4212)
 
 ```rust
 pub fn frame_camera(&mut self, how: CameraFraming)
@@ -3294,7 +3317,7 @@ pub fn frame_camera(&mut self, how: CameraFraming)
 **Used by:** [ui/shell.rs](ui/shell.md) (camera panel framing buttons).
 
 ### `AppState::add_camera_key`
-[src/app.rs:4175](../../src/app.rs#L4175)
+[src/app.rs:4234](../../src/app.rs#L4234)
 
 ```rust
 pub fn add_camera_key(&mut self)
@@ -3307,7 +3330,7 @@ as an undo step. A *key* is a saved value on one frame; frames between keys are 
 (camera panel), tests.
 
 ### `AppState::delete_camera_key`
-[src/app.rs:4184](../../src/app.rs#L4184)
+[src/app.rs:4243](../../src/app.rs#L4243)
 
 ```rust
 pub fn delete_camera_key(&mut self)
@@ -3320,7 +3343,7 @@ remaining keys so the canvas shows the right value.
 **Used by:** the `CameraKeyDelete` shortcut action in `AppState`, [ui/shell.rs](ui/shell.md).
 
 ### `AppState::move_camera_key`
-[src/app.rs:4198](../../src/app.rs#L4198)
+[src/app.rs:4257](../../src/app.rs#L4257)
 
 ```rust
 pub fn move_camera_key(&mut self, from: usize, to: usize, copy: bool)
@@ -3334,7 +3357,7 @@ live camera is re-resolved afterwards. The key logic itself is `Project::move_ca
 **Used by:** [ui/tracks.rs](ui/tracks.md) (dragging a camera key along the timeline ruler).
 
 ### `AppState::set_camera_key_ease`
-[src/app.rs:4210](../../src/app.rs#L4210)
+[src/app.rs:4269](../../src/app.rs#L4269)
 
 ```rust
 pub fn set_camera_key_ease(&mut self, ease: Ease)
@@ -3347,7 +3370,7 @@ records no change.
 **Used by:** [ui/shell.rs](ui/shell.md) (camera panel ease picker), tests.
 
 ### `AppState::active_layer_cell_size`
-[src/app.rs:4221](../../src/app.rs#L4221)
+[src/app.rs:4280](../../src/app.rs#L4280)
 
 ```rust
 pub fn active_layer_cell_size(&self) -> (u32, u32)
@@ -3361,7 +3384,7 @@ project size if the layer index is out of range.
 canvas" fields).
 
 ### `AppState::active_layer_cell_count`
-[src/app.rs:4229](../../src/app.rs#L4229)
+[src/app.rs:4288](../../src/app.rs#L4288)
 
 ```rust
 pub fn active_layer_cell_count(&self) -> usize
@@ -3373,7 +3396,7 @@ next to the size so the memory cost of a resize is visible.
 **Used by:** [ui/shell.rs](ui/shell.md).
 
 ### `AppState::expand_active_layer_canvas`
-[src/app.rs:4235](../../src/app.rs#L4235)
+[src/app.rs:4294](../../src/app.rs#L4294)
 
 ```rust
 pub fn expand_active_layer_canvas(&mut self, w: u32, h: u32)
@@ -3399,7 +3422,7 @@ pub fn expand_active_layer_canvas(&mut self, w: u32, h: u32)
 **Used by:** [ui/shell.rs](ui/shell.md) (Layers panel "expand canvas").
 
 ### `AppState::tracker_click`
-[src/app.rs:4279](../../src/app.rs#L4279)
+[src/app.rs:4338](../../src/app.rs#L4338)
 
 ```rust
 pub fn tracker_click(&mut self, doc: (f32, f32))
@@ -3424,7 +3447,7 @@ frame to fix a miss.
 **Used by:** [ui/shell.rs](ui/shell.md) (canvas click while the tracker tool is on).
 
 ### `AppState::tracked_point_count`
-[src/app.rs:4313](../../src/app.rs#L4313)
+[src/app.rs:4372](../../src/app.rs#L4372)
 
 ```rust
 pub fn tracked_point_count(&self) -> usize
@@ -3436,7 +3459,7 @@ layer index.
 **Used by:** `clear_track_points`, [ui/shell.rs](ui/shell.md) (tracker panel readout).
 
 ### `AppState::clear_track_points`
-[src/app.rs:4322](../../src/app.rs#L4322)
+[src/app.rs:4381](../../src/app.rs#L4381)
 
 ```rust
 pub fn clear_track_points(&mut self)
@@ -3448,7 +3471,7 @@ forgets any pending second click. Returns early (no undo step) when there are no
 **Used by:** [ui/shell.rs](ui/shell.md) (tracker panel Clear button).
 
 ### `AppState::stabilize_active_layer`
-[src/app.rs:4339](../../src/app.rs#L4339)
+[src/app.rs:4398](../../src/app.rs#L4398)
 
 ```rust
 pub fn stabilize_active_layer(&mut self)
@@ -3485,7 +3508,7 @@ const key = { ...base, tx: base.tx + (ra[0] - pa[0]), ty: base.ty + (ra[1] - pa[
 **Used by:** [ui/shell.rs](ui/shell.md) (tracker panel Stabilize button).
 
 ### `AppState::poll_bg_jobs`
-[src/app.rs:4436](../../src/app.rs#L4436)
+[src/app.rs:4495](../../src/app.rs#L4495)
 
 ```rust
 fn poll_bg_jobs(&mut self)
@@ -3509,7 +3532,7 @@ hands the result to the right handler and clears the busy overlay label (`bg_lab
 **Used by:** `AppState::update` (the per-frame `eframe::App` method later in this file).
 
 ### `AppState::on_frames_decoded`
-[src/app.rs:4523](../../src/app.rs#L4523)
+[src/app.rs:4582](../../src/app.rs#L4582)
 
 ```rust
 fn on_frames_decoded(&mut self, res: Result<Vec<Canvas>>, format: &'static str)
@@ -3523,7 +3546,7 @@ messages (`&'static str` is a string literal baked into the program).
 **Used by:** `poll_bg_jobs`.
 
 ### `AppState::on_video_probed`
-[src/app.rs:4542](../../src/app.rs#L4542)
+[src/app.rs:4601](../../src/app.rs#L4601)
 
 ```rust
 fn on_video_probed(&mut self, res: Result<(usize, f64)>, path: PathBuf)
@@ -3536,7 +3559,7 @@ hints that ffmpeg may be missing).
 **Used by:** `poll_bg_jobs`.
 
 ### `AppState::on_video_extracted`
-[src/app.rs:4560](../../src/app.rs#L4560)
+[src/app.rs:4619](../../src/app.rs#L4619)
 
 ```rust
 fn on_video_extracted(&mut self, res: Result<Vec<Canvas>>, name: String)
@@ -3548,7 +3571,7 @@ fn on_video_extracted(&mut self, res: Result<Vec<Canvas>>, name: String)
 **Used by:** `poll_bg_jobs`.
 
 ### `AppState::request_preview`
-[src/app.rs:4570](../../src/app.rs#L4570)
+[src/app.rs:4629](../../src/app.rs#L4629)
 
 ```rust
 pub fn request_preview(&mut self, ctx: &egui::Context, idx: usize)
@@ -3574,7 +3597,7 @@ extracted on a worker thread, one at a time.
 **Used by:** [ui/shell.rs](ui/shell.md) (import range dialog, for the start and end frames).
 
 ### `AppState::poll_preview`
-[src/app.rs:4609](../../src/app.rs#L4609)
+[src/app.rs:4668](../../src/app.rs#L4668)
 
 ```rust
 fn poll_preview(&mut self, ctx: &egui::Context)
@@ -3587,7 +3610,7 @@ running the receiver is put back.
 **Used by:** `AppState::update`.
 
 ### `AppState::ensure_cell_tracking`
-[src/app.rs:4627](../../src/app.rs#L4627)
+[src/app.rs:4686](../../src/app.rs#L4686)
 
 ```rust
 fn ensure_cell_tracking(&mut self)
@@ -3600,7 +3623,7 @@ fn ensure_cell_tracking(&mut self)
 **Used by:** `sync_textures`, a test.
 
 ### `AppState::sync_textures`
-[src/app.rs:4641](../../src/app.rs#L4641)
+[src/app.rs:4700](../../src/app.rs#L4700)
 
 ```rust
 pub fn sync_textures(&mut self, ctx: &egui::Context)
@@ -3633,7 +3656,7 @@ once per frame just before the UI is drawn.
 `app.rs` and [app/groups.rs](app/groups.md).
 
 ### `AppState::stream_stroke`
-[src/app.rs:4760](../../src/app.rs#L4760)
+[src/app.rs:4820](../../src/app.rs#L4820)
 
 ```rust
 pub fn stream_stroke(&mut self, ctx: &egui::Context) -> bool
@@ -3646,7 +3669,7 @@ Returns `false` (leaving it to the normal `sync_textures`) when it can't stream:
 shown through a clip or group texture instead of its own, or the drawing has no texture yet.
 
 ### `AppState::paints_through_clip`
-[src/app.rs:4785](../../src/app.rs#L4785)
+[src/app.rs:4846](../../src/app.rs#L4846)
 
 ```rust
 fn paints_through_clip(&self) -> bool
@@ -3656,7 +3679,7 @@ Whether the active layer is displayed through some texture other than its own dr
 clipped, something is clipped to it, or it is inside a group drawn as one image.
 
 ### `AppState::whole_tex`
-[src/app.rs:4793](../../src/app.rs#L4793)
+[src/app.rs:4854](../../src/app.rs#L4854)
 
 ```rust
 fn whole_tex(&self, id: CellId) -> bool
@@ -3667,7 +3690,7 @@ which case it returns `true` so nobody waits for one). `is_some_and(|t| …)` is
 value and the value passes this test".
 
 ### `AppState::pen_tex_ready`
-[src/app.rs:4803](../../src/app.rs#L4803)
+[src/app.rs:4864](../../src/app.rs#L4864)
 
 ```rust
 fn pen_tex_ready(&self, want: PenTex) -> bool
@@ -3677,7 +3700,7 @@ Whether the texture `warm_pre` asked for (see `PenTex`) has been requested and a
 the GPU.
 
 ### `AppState::sync_pen_tex`
-[src/app.rs:4822](../../src/app.rs#L4822)
+[src/app.rs:4883](../../src/app.rs#L4883)
 
 ```rust
 fn sync_pen_tex(&mut self, ctx: &egui::Context)
@@ -3689,7 +3712,7 @@ create. Only one drawing is kept whole at a time — the previous one is cropped
 whole-cell texture for every drawing blew the texture budget during playback.
 
 ### `AppState::adopt_spare_tex`
-[src/app.rs:4881](../../src/app.rs#L4881)
+[src/app.rs:4942](../../src/app.rs#L4942)
 
 ```rust
 fn adopt_spare_tex(&mut self, target: CellId)
@@ -3700,7 +3723,7 @@ advance (`spare_tex`), so its very first stroke streams as patches instead of ou
 sized to its first dab.
 
 ### `AppState::clip_pair`
-[src/app.rs:4906](../../src/app.rs#L4906)
+[src/app.rs:4967](../../src/app.rs#L4967)
 
 ```rust
 fn clip_pair(&self, li: usize, b: usize) -> Option<ClipPair>
@@ -3722,7 +3745,7 @@ The `?` after an `Option` returns `None` early (see [Option and Result](../rust-
 **Used by:** `sync_textures`, `layer_texture`.
 
 ### `AppState::layer_texture`
-[src/app.rs:4951](../../src/app.rs#L4951)
+[src/app.rs:5012](../../src/app.rs#L5012)
 
 ```rust
 pub fn layer_texture(&self, li: usize) -> Option<(CellId, &TextureHandle, DirtyRect)>
@@ -3738,7 +3761,7 @@ cell the texture covers. `None` means draw nothing.
 [app/groups.rs](app/groups.md).
 
 ### `AppState::sync_clip_textures`
-[src/app.rs:4971](../../src/app.rs#L4971)
+[src/app.rs:5032](../../src/app.rs#L5032)
 
 ```rust
 fn sync_clip_textures(&mut self, ctx: &egui::Context, now: u64, pairs: &[ClipPair])
@@ -3765,7 +3788,7 @@ get here with any pairs.
 **Used by:** `sync_textures`.
 
 ### `AppState::upload_cell`
-[src/app.rs:5028](../../src/app.rs#L5028)
+[src/app.rs:5089](../../src/app.rs#L5089)
 
 ```rust
 fn upload_cell(&mut self, ctx: &egui::Context, id: CellId, dirty: Dirty)
@@ -3790,7 +3813,7 @@ fn upload_cell(&mut self, ctx: &egui::Context, id: CellId, dirty: Dirty)
 **Used by:** `sync_textures`.
 
 ### `AppState::sync_ghosts`
-[src/app.rs:5081](../../src/app.rs#L5081)
+[src/app.rs:5142](../../src/app.rs#L5142)
 
 ```rust
 fn sync_ghosts(&mut self, ctx: &egui::Context, now: u64)
@@ -3818,7 +3841,7 @@ not build a hundred ghosts.
 **Used by:** `sync_textures`.
 
 ### `AppState::enforce_texture_budget`
-[src/app.rs:5149](../../src/app.rs#L5149)
+[src/app.rs:5210](../../src/app.rs#L5210)
 
 ```rust
 fn enforce_texture_budget(&mut self)
@@ -3838,7 +3861,7 @@ cell re-uploads in full next time it shows.
 **Used by:** `sync_textures`.
 
 ### `AppState::onion_layers`
-[src/app.rs:5211](../../src/app.rs#L5211)
+[src/app.rs:5272](../../src/app.rs#L5272)
 
 ```rust
 pub fn onion_layers(&self) -> Vec<usize>
@@ -3852,7 +3875,7 @@ loop) or when onion skin is off.
 **Used by:** `sync_ghosts`, [ui/shell.rs](ui/shell.md) (canvas ghost drawing).
 
 ### `AppState::onion_steps`
-[src/app.rs:5229](../../src/app.rs#L5229)
+[src/app.rs:5290](../../src/app.rs#L5290)
 
 ```rust
 pub fn onion_steps(&self, li: usize, dir: OnionDirection) -> Vec<OnionStep>
@@ -3866,7 +3889,7 @@ cached tint.
 **Used by:** `sync_ghosts`, [ui/shell.rs](ui/shell.md).
 
 ### `AppState::onion_pin_ghosts`
-[src/app.rs:5252](../../src/app.rs#L5252)
+[src/app.rs:5313](../../src/app.rs#L5313)
 
 ```rust
 pub fn onion_pin_ghosts(&self, li: usize) -> Vec<(OnionPin, CellId)>
@@ -3879,7 +3902,7 @@ with its own tint), from `timeline::onion::pin_ghosts` in
 **Used by:** `sync_ghosts`, `onion_steps`, [ui/shell.rs](ui/shell.md).
 
 ### `AppState::layer_view_alpha`
-[src/app.rs:5275](../../src/app.rs#L5275)
+[src/app.rs:5336](../../src/app.rs#L5336)
 
 ```rust
 pub fn layer_view_alpha(&self, li: usize) -> f32
@@ -3895,7 +3918,7 @@ boundaries from, which must stay readable).
 **Used by:** [ui/shell.rs](ui/shell.md) (canvas drawing).
 
 ### `AppState::begin_edit_cell`
-[src/app.rs:5293](../../src/app.rs#L5293)
+[src/app.rs:5354](../../src/app.rs#L5354)
 
 ```rust
 fn begin_edit_cell(&mut self) -> Option<CellId>
@@ -3908,7 +3931,7 @@ reference). If auto-key had to add a key first, that key's undo step is pushed n
 **Used by:** `pointer_down`, [app/lasso_fill.rs](app/lasso_fill.md).
 
 ### `AppState::edit_cell_on`
-[src/app.rs:5303](../../src/app.rs#L5303)
+[src/app.rs:5364](../../src/app.rs#L5364)
 
 ```rust
 fn edit_cell_on(&mut self, li: usize) -> Option<(CellId, Option<undo::Command>)>
@@ -3932,7 +3955,7 @@ auto-added key is handed back instead of recorded, so the caller can fold it int
 layers).
 
 ### `AppState::pointer_down`
-[src/app.rs:5331](../../src/app.rs#L5331)
+[src/app.rs:5392](../../src/app.rs#L5392)
 
 ```rust
 pub fn pointer_down(&mut self, sample: PointerSample)
@@ -3970,7 +3993,7 @@ a shape, or a freehand stroke, depending on the active tool.
 [tools/golden_tests.rs](tools/golden_tests.md), `app/*` test modules).
 
 ### `AppState::flush_stroke`
-[src/app.rs:5452](../../src/app.rs#L5452)
+[src/app.rs:5533](../../src/app.rs#L5533)
 
 ```rust
 fn flush_stroke(&mut self, target: CellId)
@@ -3992,7 +4015,7 @@ everything already streamed).
 **Used by:** `pointer_down`, `pointer_move`, `tick_stroke` (earlier in `AppState`).
 
 ### `AppState::pointer_move`
-[src/app.rs:5471](../../src/app.rs#L5471)
+[src/app.rs:5559](../../src/app.rs#L5559)
 
 ```rust
 pub fn pointer_move(&mut self, sample: PointerSample)
@@ -4010,7 +4033,7 @@ pub fn pointer_move(&mut self, sample: PointerSample)
 **Used by:** [ui/shell.rs](ui/shell.md), tests.
 
 ### `AppState::pointer_up`
-[src/app.rs:5493](../../src/app.rs#L5493)
+[src/app.rs:5581](../../src/app.rs#L5581)
 
 ```rust
 pub fn pointer_up(&mut self)
@@ -4035,7 +4058,7 @@ pub fn pointer_up(&mut self)
 **Used by:** [ui/shell.rs](ui/shell.md), tests.
 
 ### `AppState::fill_anchor`
-[src/app.rs:5569](../../src/app.rs#L5569)
+[src/app.rs:5682](../../src/app.rs#L5682)
 
 ```rust
 pub fn fill_anchor(&mut self, at: egui::Pos2)
@@ -4047,7 +4070,7 @@ adjusts the fill (see `fill_drag_to`).
 **Used by:** [ui/shell.rs](ui/shell.md), tests.
 
 ### `AppState::fill_drag_to`
-[src/app.rs:5584](../../src/app.rs#L5584)
+[src/app.rs:5697](../../src/app.rs#L5697)
 
 ```rust
 pub fn fill_drag_to(&mut self, at: egui::Pos2)
@@ -4074,7 +4097,7 @@ canvas follows, and the new values stay in the sliders.
 **Used by:** [ui/shell.rs](ui/shell.md), tests.
 
 ### `AppState::active_alpha_lock`
-[src/app.rs:5617](../../src/app.rs#L5617)
+[src/app.rs:5737](../../src/app.rs#L5737)
 
 ```rust
 pub fn active_alpha_lock(&self) -> bool
@@ -4088,7 +4111,7 @@ and the test passes".
 [app/lasso_fill.rs](app/lasso_fill.md).
 
 ### `AppState::fill_dragging`
-[src/app.rs:5625](../../src/app.rs#L5625)
+[src/app.rs:5745](../../src/app.rs#L5745)
 
 ```rust
 pub fn fill_dragging(&self) -> bool
@@ -4099,7 +4122,7 @@ pub fn fill_dragging(&self) -> bool
 **Used by:** [ui/shell.rs](ui/shell.md) (routing drags to `fill_drag_to`), tests.
 
 ### `AppState::finish_fill`
-[src/app.rs:5631](../../src/app.rs#L5631)
+[src/app.rs:5751](../../src/app.rs#L5751)
 
 ```rust
 fn finish_fill(&mut self) -> bool
@@ -4114,7 +4137,7 @@ step changed anything.
 **Used by:** `pointer_up`.
 
 ### `AppState::cancel_fill`
-[src/app.rs:5651](../../src/app.rs#L5651)
+[src/app.rs:5780](../../src/app.rs#L5780)
 
 ```rust
 pub fn cancel_fill(&mut self) -> bool
@@ -4129,7 +4152,7 @@ back from the snapshot, and no undo step is left.
 press first), tests.
 
 ### `AppState::snapshot_pre`
-[src/app.rs:5677](../../src/app.rs#L5677)
+[src/app.rs:5810](../../src/app.rs#L5810)
 
 ```rust
 fn snapshot_pre(&mut self, cell: CellId)
@@ -4153,7 +4176,7 @@ stroke compositor and for undo, and marks it live (`stroke_pre_live`).
 [app/liquify.rs](app/liquify.md), [app/lasso_fill.rs](app/lasso_fill.md).
 
 ### `AppState::clear_pre`
-[src/app.rs:5711](../../src/app.rs#L5711)
+[src/app.rs:5844](../../src/app.rs#L5844)
 
 ```rust
 fn clear_pre(&mut self)
@@ -4166,7 +4189,7 @@ snapshot of a blank cell.
 **Used by:** `snapshot_pre`, `warm_pre`.
 
 ### `AppState::pen_cell`
-[src/app.rs:5728](../../src/app.rs#L5728)
+[src/app.rs:5861](../../src/app.rs#L5861)
 
 ```rust
 fn pen_cell(&self) -> Option<Option<CellId>>
@@ -4188,7 +4211,7 @@ fn pen_cell(&self) -> Option<Option<CellId>>
 **Used by:** `warm_pre`.
 
 ### `AppState::held_for_auto_key`
-[src/app.rs:5743](../../src/app.rs#L5743)
+[src/app.rs:5876](../../src/app.rs#L5876)
 
 ```rust
 fn held_for_auto_key(&self) -> Option<CellId>
@@ -4201,7 +4224,7 @@ starts a new one here. `None` otherwise.
 **Used by:** `pen_cell`, `ghost_ahead`.
 
 ### `AppState::ghost_ahead`
-[src/app.rs:5758](../../src/app.rs#L5758)
+[src/app.rs:5891](../../src/app.rs#L5891)
 
 ```rust
 fn ghost_ahead(&self) -> Option<(CellId, [u8; 3])>
@@ -4216,7 +4239,7 @@ first previous step is shown, and nothing is playing.
 **Used by:** `sync_ghosts`.
 
 ### `AppState::warm_pre`
-[src/app.rs:5774](../../src/app.rs#L5774)
+[src/app.rs:5907](../../src/app.rs#L5907)
 
 ```rust
 fn warm_pre(&mut self, ctx: &egui::Context)
@@ -4242,7 +4265,7 @@ coverage. For a new blank drawing it just clears the snapshot.
 **Used by:** `AppState::update` (each frame, before `sync_textures`), tests.
 
 ### `AppState::pre_replaced`
-[src/app.rs:5855](../../src/app.rs#L5855)
+[src/app.rs:5988](../../src/app.rs#L5988)
 
 ```rust
 pub(crate) fn pre_replaced(&mut self, cell: CellId)
@@ -4256,7 +4279,7 @@ visible anywhere in this crate (program) but not outside it.
 **Used by:** [app/select.rs](app/select.md).
 
 ### `AppState::commit_undo`
-[src/app.rs:5869](../../src/app.rs#L5869)
+[src/app.rs:6002](../../src/app.rs#L6002)
 
 ```rust
 fn commit_undo(&mut self, cell: CellId) -> bool
@@ -4269,7 +4292,7 @@ fn commit_undo(&mut self, cell: CellId) -> bool
 **Used by:** `pointer_up`, `finish_fill`, [app/lasso_fill.rs](app/lasso_fill.md).
 
 ### `AppState::take_patch`
-[src/app.rs:5881](../../src/app.rs#L5881)
+[src/app.rs:6014](../../src/app.rs#L6014)
 
 ```rust
 fn take_patch(&mut self, cell: CellId) -> Option<undo::Command>
@@ -4294,8 +4317,26 @@ live, the cell has no dirty rect, the rect is empty, or before equals after.
 
 **Used by:** `commit_undo`, [app/select.rs](app/select.md), [app/liquify.rs](app/liquify.md).
 
+### `AppState::commit_undo_rects`
+[src/app.rs:6025](../../src/app.rs#L6025)
+
+```rust
+pub(crate) fn commit_undo_rects(&mut self, cell: CellId, rects: &[DirtyRect]) -> bool
+```
+
+`commit_undo` for an edit whose changes all lie inside `rects`: one patch each, as one step. A symmetric stroke's copies lie far apart, and one box round them could be the whole cell.
+
+### `AppState::patch_rect`
+[src/app.rs:6046](../../src/app.rs#L6046)
+
+```rust
+fn patch_rect(&mut self, cell: CellId, rect: DirtyRect) -> Option<undo::Command>
+```
+
+The PixelPatch for `rect` of `cell`, from the pre-edit snapshot, which then takes the edit in. `None` when nothing in it changed.
+
 ### `AppState::begin_screen_pick`
-[src/app.rs:5950](../../src/app.rs#L5950)
+[src/app.rs:6111](../../src/app.rs#L6111)
 
 ```rust
 pub fn begin_screen_pick(&mut self)
@@ -4315,7 +4356,7 @@ see-through window) and the next tap makes it the brush colour. It is a momentar
 **Used by:** `dispatch` (the shortcut action handler later in `AppState`), tests.
 
 ### `AppState::end_screen_pick`
-[src/app.rs:5973](../../src/app.rs#L5973)
+[src/app.rs:6134](../../src/app.rs#L6134)
 
 ```rust
 pub fn end_screen_pick(&mut self)
@@ -4329,7 +4370,7 @@ mid-frame, after the loupe already drew with it, would make wgpu use a destroyed
 [ui/shell.rs](ui/shell.md) (Esc while picking).
 
 ### `AppState::cut_cell`
-[src/app.rs:5989](../../src/app.rs#L5989)
+[src/app.rs:6150](../../src/app.rs#L6150)
 
 ```rust
 pub fn cut_cell(&mut self)
@@ -4344,7 +4385,7 @@ mutably for the edit.
 [ui/tracks.rs](ui/tracks.md) (context menus).
 
 ### `AppState::paste_cell`
-[src/app.rs:6005](../../src/app.rs#L6005)
+[src/app.rs:6166](../../src/app.rs#L6166)
 
 ```rust
 pub fn paste_cell(&mut self)
@@ -4358,7 +4399,7 @@ so the cheap timeline-only undo snapshot is enough.
 [ui/tracks.rs](ui/tracks.md).
 
 ### `AppState::clear_track_state`
-[src/app.rs:6024](../../src/app.rs#L6024)
+[src/app.rs:6185](../../src/app.rs#L6185)
 
 ```rust
 fn clear_track_state(&mut self)
@@ -4370,7 +4411,7 @@ anchor, drag in progress, and the blank-cell cache. Used when the project itself
 **Used by:** `reset_with` (New project) and `load_project` (Open), elsewhere in `AppState`.
 
 ### `AppState::track_selection`
-[src/app.rs:6032](../../src/app.rs#L6032)
+[src/app.rs:6193](../../src/app.rs#L6193)
 
 ```rust
 pub fn track_selection(&self) -> Vec<(usize, usize)>
@@ -4382,7 +4423,7 @@ pub fn track_selection(&self) -> Vec<(usize, usize)>
 **Used by:** the track edit methods below, [ui/tracks.rs](ui/tracks.md).
 
 ### `AppState::cell_is_blank`
-[src/app.rs:6045](../../src/app.rs#L6045)
+[src/app.rs:6206](../../src/app.rs#L6206)
 
 ```rust
 pub fn cell_is_blank(&mut self, id: CellId) -> Option<bool>
@@ -4399,7 +4440,7 @@ counts as blank.
 **Used by:** [ui/tracks.rs](ui/tracks.md) (drawing blank blocks differently).
 
 ### `AppState::painted`
-[src/app.rs:6062](../../src/app.rs#L6062)
+[src/app.rs:6223](../../src/app.rs#L6223)
 
 ```rust
 fn painted(&mut self, id: CellId)
@@ -4412,7 +4453,7 @@ erasing or deleting, which can empty a cell; those leave the answer to a scan.
 **Used by:** `flush_stroke`, `pointer_up`, `finish_fill`.
 
 ### `AppState::layers_editable`
-[src/app.rs:6069](../../src/app.rs#L6069)
+[src/app.rs:6230](../../src/app.rs#L6230)
 
 ```rust
 fn layers_editable(&self, layers: impl IntoIterator<Item = usize>) -> bool
@@ -4425,7 +4466,7 @@ array like `[b.layer]` or a `.map(...)` iterator. More: [Generics](../rust-prime
 **Used by:** the track edit methods below.
 
 ### `AppState::track_edit`
-[src/app.rs:6074](../../src/app.rs#L6074)
+[src/app.rs:6235](../../src/app.rs#L6235)
 
 ```rust
 fn track_edit(&mut self, edit: impl FnOnce(&mut Project) -> Vec<(usize, usize)>)
@@ -4441,7 +4482,7 @@ track selection), then selects the `(layer, frame)` blocks the edit returned.
 `clear_track_selection`, `close_track_selection`, `insert_inbetween_here`.
 
 ### `AppState::move_track_selection`
-[src/app.rs:6082](../../src/app.rs#L6082)
+[src/app.rs:6243](../../src/app.rs#L6243)
 
 ```rust
 pub fn move_track_selection(&mut self, dl: isize, df: isize, copy: bool, cursor: (usize, usize))
@@ -4461,7 +4502,7 @@ inside the edit, so undo puts the cursor back too. The landed blocks become the 
 **Used by:** [ui/tracks.rs](ui/tracks.md) (dropping a block drag).
 
 ### `AppState::retime_track_block`
-[src/app.rs:6097](../../src/app.rs#L6097)
+[src/app.rs:6258](../../src/app.rs#L6258)
 
 ```rust
 pub fn retime_track_block(&mut self, b: Block, new_len: usize)
@@ -4475,7 +4516,7 @@ re-finds the block at `b.start` inside the edit and selects it afterwards.
 **Used by:** [ui/tracks.rs](ui/tracks.md) (dragging a block's edge).
 
 ### `AppState::range_edit`
-[src/app.rs:6113](../../src/app.rs#L6113)
+[src/app.rs:6274](../../src/app.rs#L6274)
 
 ```rust
 fn range_edit(&mut self, edit: impl FnOnce(&mut Project, &[(usize, usize)]) -> Vec<(usize, usize)>)
@@ -4484,7 +4525,7 @@ fn range_edit(&mut self, edit: impl FnOnce(&mut Project, &[(usize, usize)]) -> V
 Run a Range edit on the drawings selected in the timeline: one undo step, the result selected. Nothing on a locked or reference layer.
 
 ### `AppState::reverse_track_selection`
-[src/app.rs:6122](../../src/app.rs#L6122)
+[src/app.rs:6283](../../src/app.rs#L6283)
 
 ```rust
 pub fn reverse_track_selection(&mut self)
@@ -4493,7 +4534,7 @@ pub fn reverse_track_selection(&mut self)
 Range ▸ Reverse: see `Project::reverse_runs`.
 
 ### `AppState::swing_track_selection`
-[src/app.rs:6127](../../src/app.rs#L6127)
+[src/app.rs:6288](../../src/app.rs#L6288)
 
 ```rust
 pub fn swing_track_selection(&mut self)
@@ -4502,7 +4543,7 @@ pub fn swing_track_selection(&mut self)
 Range ▸ Swing: see `Project::swing_runs`.
 
 ### `AppState::repeat_track_selection`
-[src/app.rs:6132](../../src/app.rs#L6132)
+[src/app.rs:6293](../../src/app.rs#L6293)
 
 ```rust
 pub fn repeat_track_selection(&mut self, times: usize)
@@ -4511,7 +4552,7 @@ pub fn repeat_track_selection(&mut self, times: usize)
 Range ▸ Repeat ×`times`: see `Project::repeat_runs`.
 
 ### `AppState::stretch_track_selection`
-[src/app.rs:6139](../../src/app.rs#L6139)
+[src/app.rs:6300](../../src/app.rs#L6300)
 
 ```rust
 pub fn stretch_track_selection(&mut self, length: &str)
@@ -4520,7 +4561,7 @@ pub fn stretch_track_selection(&mut self, length: &str)
 Range ▸ Stretch to `length`: frames (`18`), or a change to each run's own length (`*1.5`, `/2`, `+4`) — the frame box's arithmetic. Says so and changes nothing when it doesn't read. See `Project::stretch_runs`.
 
 ### `AppState::set_track_timing`
-[src/app.rs:6156](../../src/app.rs#L6156)
+[src/app.rs:6317](../../src/app.rs#L6317)
 
 ```rust
 pub fn set_track_timing(&mut self, n: usize)
@@ -4533,7 +4574,7 @@ layers.
 **Used by:** [ui/tracks.rs](ui/tracks.md) ("On N" timing menu).
 
 ### `AppState::clear_track_selection`
-[src/app.rs:6165](../../src/app.rs#L6165)
+[src/app.rs:6326](../../src/app.rs#L6326)
 
 ```rust
 pub fn clear_track_selection(&mut self)
@@ -4545,7 +4586,7 @@ timing of other drawings is unchanged).
 **Used by:** `dispatch` (`TrackClear` action), [ui/tracks.rs](ui/tracks.md).
 
 ### `AppState::close_track_selection`
-[src/app.rs:6174](../../src/app.rs#L6174)
+[src/app.rs:6335](../../src/app.rs#L6335)
 
 ```rust
 pub fn close_track_selection(&mut self)
@@ -4557,7 +4598,7 @@ drawings slide earlier. Nothing is selected afterwards.
 **Used by:** `dispatch` (`TrackCloseGap` action), [ui/tracks.rs](ui/tracks.md).
 
 ### `AppState::insert_inbetween_here`
-[src/app.rs:6193](../../src/app.rs#L6193)
+[src/app.rs:6354](../../src/app.rs#L6354)
 
 ```rust
 pub fn insert_inbetween_here(&mut self)
@@ -4566,7 +4607,7 @@ pub fn insert_inbetween_here(&mut self)
 Insert in-between: on every selected layer (a picked group stands for its layers; the active layer alone when none are picked), a new blank drawing in the middle of the gap between the drawing at the playhead and the next one — see `Project::insert_inbetweens`. Locked and reference layers are left alone. A drawing-by-drawing edit, so it stays on the layers even with every layer selected. One undo step; the playhead lands on the active layer's new drawing (or the first one made) and the new drawings are selected in the timeline.
 
 ### `AppState::active_layer_is_reference`
-[src/app.rs:6220](../../src/app.rs#L6220)
+[src/app.rs:6381](../../src/app.rs#L6381)
 
 ```rust
 fn active_layer_is_reference(&self) -> bool
@@ -4582,7 +4623,7 @@ More: [Option and Result](../rust-primer.md#option-and-result)
 [app/liquify.rs](app/liquify.md), `paste_selection` in [app/select.rs](app/select.md).
 
 ### `AppState::frame_size`
-[src/app.rs:6228](../../src/app.rs#L6228)
+[src/app.rs:6389](../../src/app.rs#L6389)
 
 ```rust
 fn frame_size(&self) -> (f32, f32)
@@ -4595,7 +4636,7 @@ silently. More: [Numbers and casts](../rust-primer.md#numbers-and-casts)
 **Used by:** `shape_plane` (this file), `grid_space` in [app/grids.rs](app/grids.md).
 
 ### `AppState::grid_snap_on`
-[src/app.rs:6234](../../src/app.rs#L6234)
+[src/app.rs:6395](../../src/app.rs#L6395)
 
 ```rust
 fn grid_snap_on(&self) -> bool
@@ -4608,7 +4649,7 @@ on, grids are shown, and the active grid exists, is a plane, is visible and has 
 **Used by:** `shapes_on_grid`.
 
 ### `AppState::snap_sources`
-[src/app.rs:6245](../../src/app.rs#L6245)
+[src/app.rs:6406](../../src/app.rs#L6406)
 
 ```rust
 pub fn snap_sources(&self) -> Vec<usize>
@@ -4617,7 +4658,7 @@ pub fn snap_sources(&self) -> Vec<usize>
 The guides strokes can snap to: every visible one with its magnet on, the active one first.
 
 ### `AppState::guided_tool`
-[src/app.rs:6257](../../src/app.rs#L6257)
+[src/app.rs:6418](../../src/app.rs#L6418)
 
 ```rust
 fn guided_tool(&self) -> bool
@@ -4626,7 +4667,7 @@ fn guided_tool(&self) -> bool
 The tool in hand draws strokes the guides can hold: the pens, the eraser unless it is let off, and the Shape tool's line. Rectangles and ellipses lie on the plane instead (see `Self::shape_plane`).
 
 ### `AppState::snapping`
-[src/app.rs:6267](../../src/app.rs#L6267)
+[src/app.rs:6428](../../src/app.rs#L6428)
 
 ```rust
 pub fn snapping(&self) -> bool
@@ -4639,7 +4680,7 @@ hold (`guided_tool`), Snap strokes and Show are on, and at least one guide is a 
 **Used by:** `snap_begin` (this file); tests.
 
 ### `AppState::guiding`
-[src/app.rs:6276](../../src/app.rs#L6276)
+[src/app.rs:6437](../../src/app.rs#L6437)
 
 ```rust
 pub fn guiding(&self) -> bool
@@ -4648,7 +4689,7 @@ pub fn guiding(&self) -> bool
 Whether strokes go by the guides right now: snapped onto them, or — snap off, cursor guides on — just shown the way they would go.
 
 ### `AppState::snap_candidates`
-[src/app.rs:6285](../../src/app.rs#L6285)
+[src/app.rs:6446](../../src/app.rs#L6446)
 
 ```rust
 pub fn snap_candidates(&self, at: [f32; 2]) -> Vec<guides::Candidate>
@@ -4657,7 +4698,7 @@ pub fn snap_candidates(&self, at: [f32; 2]) -> Vec<guides::Candidate>
 Every way a stroke starting at document point `at` could go, from every snap source.
 
 ### `AppState::snap_curve`
-[src/app.rs:6300](../../src/app.rs#L6300)
+[src/app.rs:6461](../../src/app.rs#L6461)
 
 ```rust
 pub fn snap_curve(&self) -> Option<guides::Candidate>
@@ -4666,7 +4707,7 @@ pub fn snap_curve(&self) -> Option<guides::Candidate>
 The curve the stroke in hand keeps to, once it has picked one — for tests to see which way a stroke went (`#[cfg(test)]`: only test builds have it).
 
 ### `AppState::snap_start`
-[src/app.rs:6306](../../src/app.rs#L6306)
+[src/app.rs:6467](../../src/app.rs#L6467)
 
 ```rust
 pub fn snap_start(&self) -> Option<[f32; 2]>
@@ -4675,7 +4716,7 @@ pub fn snap_start(&self) -> Option<[f32; 2]>
 Where the stroke in hand started, while the guides are in play: the cursor guides stay pinned there until the pen lifts.
 
 ### `AppState::snap_pull`
-[src/app.rs:6311](../../src/app.rs#L6311)
+[src/app.rs:6472](../../src/app.rs#L6472)
 
 ```rust
 fn snap_pull(&self, raw: [f32; 2], to: [f32; 2]) -> [f32; 2]
@@ -4684,7 +4725,7 @@ fn snap_pull(&self, raw: [f32; 2], to: [f32; 2]) -> [f32; 2]
 `raw` pulled onto `to` as hard as the snap strength says.
 
 ### `AppState::shapes_on_grid`
-[src/app.rs:6317](../../src/app.rs#L6317)
+[src/app.rs:6478](../../src/app.rs#L6478)
 
 ```rust
 pub fn shapes_on_grid(&self) -> bool
@@ -4697,7 +4738,7 @@ show this.
 **Used by:** `shape_plane` (this file); `tools_content` in [ui/shell.rs](ui/shell.md).
 
 ### `AppState::shape_plane`
-[src/app.rs:6327](../../src/app.rs#L6327)
+[src/app.rs:6488](../../src/app.rs#L6488)
 
 ```rust
 fn shape_plane(&self, target: CellId) -> Option<GridPlane>
@@ -4726,7 +4767,7 @@ on-cell quad; `None` when shapes aren't on a grid or the homography can't be bui
 **Used by:** `pointer_down` (this file) when a Shape drag starts.
 
 ### `AppState::shape_outline`
-[src/app.rs:6354](../../src/app.rs#L6354)
+[src/app.rs:6515](../../src/app.rs#L6515)
 
 ```rust
 pub fn shape_outline(&self, drag: &ShapeDrag) -> Vec<(f32, f32)>
@@ -4759,7 +4800,7 @@ More: [Enums and match](../rust-primer.md#enums-and-match)
 [ui/shell.rs](ui/shell.md) (the preview).
 
 ### `AppState::slide_shape`
-[src/app.rs:6394](../../src/app.rs#L6394)
+[src/app.rs:6555](../../src/app.rs#L6555)
 
 ```rust
 fn slide_shape(&mut self, p: [f32; 2])
@@ -4784,7 +4825,7 @@ from where it lands.
 **Used by:** `stroke_point_doc` when the tool is Shape.
 
 ### `AppState::snap_begin`
-[src/app.rs:6427](../../src/app.rs#L6427)
+[src/app.rs:6588](../../src/app.rs#L6588)
 
 ```rust
 pub fn snap_begin(&mut self, p: [f32; 2]) -> [f32; 2]
@@ -4801,7 +4842,7 @@ pointer. Returns the (possibly moved) first point. `cond.then_some(x)` is
 **Used by:** `draw` in [ui/shell.rs](ui/shell.md), at pen-down.
 
 ### `AppState::axis_lock_on`
-[src/app.rs:6454](../../src/app.rs#L6454)
+[src/app.rs:6615](../../src/app.rs#L6615)
 
 ```rust
 pub fn axis_lock_on(&self) -> bool
@@ -4818,7 +4859,7 @@ file); `perspective_move` in [app/grids.rs](app/grids.md); `sel_drag_path` and
 [ui/tracks.rs](ui/tracks.md).
 
 ### `AppState::drag_began`
-[src/app.rs:6460](../../src/app.rs#L6460)
+[src/app.rs:6621](../../src/app.rs#L6621)
 
 ```rust
 pub fn drag_began(&mut self)
@@ -4831,7 +4872,7 @@ pressed again (`MidKey::began`).
 **Used by:** `draw` in [ui/shell.rs](ui/shell.md); `show` in [ui/tracks.rs](ui/tracks.md).
 
 ### `AppState::read_modifiers`
-[src/app.rs:6467](../../src/app.rs#L6467)
+[src/app.rs:6628](../../src/app.rs#L6628)
 
 ```rust
 pub(crate) fn read_modifiers(&mut self, m: egui::Modifiers)
@@ -4845,7 +4886,7 @@ More: [Modules and visibility](../rust-primer.md#modules-and-visibility)
 **Used by:** `read_input`.
 
 ### `AppState::read_input`
-[src/app.rs:6474](../../src/app.rs#L6474)
+[src/app.rs:6635](../../src/app.rs#L6635)
 
 ```rust
 pub(crate) fn read_input(&mut self, i: &egui::InputState)
@@ -4859,7 +4900,7 @@ why these are cached on `AppState`.
 **Used by:** `update` (inside `ctx.input(|i| self.read_input(i))`).
 
 ### `AppState::hold_mid_keys`
-[src/app.rs:6483](../../src/app.rs#L6483)
+[src/app.rs:6644](../../src/app.rs#L6644)
 
 ```rust
 pub(crate) fn hold_mid_keys(&mut self, slide: bool, centre: bool)
@@ -4872,7 +4913,7 @@ frame would read them, for tests that drive `AppState` without a real frame.
 **Used by:** tests.
 
 ### `AppState::move_on`
-[src/app.rs:6490](../../src/app.rs#L6490)
+[src/app.rs:6651](../../src/app.rs#L6651)
 
 ```rust
 pub fn move_on(&self) -> bool
@@ -4885,7 +4926,7 @@ selection box or camera box slides under the pointer instead of growing.
 [app/select.rs](app/select.md).
 
 ### `AppState::centre_on`
-[src/app.rs:6496](../../src/app.rs#L6496)
+[src/app.rs:6657](../../src/app.rs#L6657)
 
 ```rust
 pub fn centre_on(&self) -> bool
@@ -4898,7 +4939,7 @@ the shape or box grows outward from the press point as its middle.
 [app/select.rs](app/select.md).
 
 ### `AppState::mid_drag_under_way`
-[src/app.rs:6502](../../src/app.rs#L6502)
+[src/app.rs:6663](../../src/app.rs#L6663)
 
 ```rust
 fn mid_drag_under_way(&self) -> bool
@@ -4912,7 +4953,7 @@ More: [Macros](../rust-primer.md#macros)
 **Used by:** `handle_keys`, so that Space moving a shape doesn't also trigger Play.
 
 ### `AppState::lock_basis_doc`
-[src/app.rs:6511](../../src/app.rs#L6511)
+[src/app.rs:6672](../../src/app.rs#L6672)
 
 ```rust
 pub fn lock_basis_doc(&self) -> f32
@@ -4932,7 +4973,7 @@ applies them (mirror first, then turn).
 [app/select.rs](app/select.md).
 
 ### `AppState::lock_basis_cell`
-[src/app.rs:6528](../../src/app.rs#L6528)
+[src/app.rs:6689](../../src/app.rs#L6689)
 
 ```rust
 pub fn lock_basis_cell(&self) -> f32
@@ -4945,7 +4986,7 @@ pixels and takes the angle between them.
 **Used by:** `shape_outline`.
 
 ### `AppState::lock_screen_drag`
-[src/app.rs:6539](../../src/app.rs#L6539)
+[src/app.rs:6700](../../src/app.rs#L6700)
 
 ```rust
 pub fn lock_screen_drag(&self, anchor: egui::Pos2, at: egui::Pos2) -> egui::Pos2
@@ -4959,7 +5000,7 @@ through `anchor` while Shift locks; otherwise returns `at` unchanged.
 [app/button_drag.rs](app/button_drag.md); `wand_drag_to` in [app/select.rs](app/select.md).
 
 ### `AppState::stroke_point_doc`
-[src/app.rs:6558](../../src/app.rs#L6558)
+[src/app.rs:6719](../../src/app.rs#L6719)
 
 ```rust
 pub fn stroke_point_doc(&mut self, p: [f32; 2]) -> [f32; 2]
@@ -5003,7 +5044,7 @@ function lockPoint(state, p) {
 **Used by:** `snapped` in [ui/shell.rs](ui/shell.md), for every stroke point.
 
 ### `AppState::snap_doc`
-[src/app.rs:6599](../../src/app.rs#L6599)
+[src/app.rs:6760](../../src/app.rs#L6760)
 
 ```rust
 pub fn snap_doc(&mut self, p: [f32; 2]) -> [f32; 2]
@@ -5028,7 +5069,7 @@ pulled only `snap_strength` of the way (`snap_pull`).
 **Used by:** `stroke_point_doc`.
 
 ### `AppState::set_brush_color`
-[src/app.rs:6637](../../src/app.rs#L6637)
+[src/app.rs:6798](../../src/app.rs#L6798)
 
 ```rust
 pub fn set_brush_color(&mut self, rgb: [u8; 3])
@@ -5047,7 +5088,7 @@ the active tool's slot.
 `swatch_strip` in [ui/shell.rs](ui/shell.md).
 
 ### `AppState::brush_of`
-[src/app.rs:6650](../../src/app.rs#L6650)
+[src/app.rs:6811](../../src/app.rs#L6811)
 
 ```rust
 pub fn brush_of(&self, t: ActiveTool) -> &BrushSettings
@@ -5056,7 +5097,7 @@ pub fn brush_of(&self, t: ActiveTool) -> &BrushSettings
 The brush `t` keeps between tool switches: its pen slot's, or its own.
 
 ### `AppState::brush_of_mut`
-[src/app.rs:6658](../../src/app.rs#L6658)
+[src/app.rs:6819](../../src/app.rs#L6819)
 
 ```rust
 pub fn brush_of_mut(&mut self, t: ActiveTool) -> &mut BrushSettings
@@ -5066,7 +5107,7 @@ pub fn brush_of_mut(&mut self, t: ActiveTool) -> &mut BrushSettings
 `self.brush_of_mut(ActiveTool::Fill).opacity = 0.5`.
 
 ### `AppState::every_brush_mut`
-[src/app.rs:6667](../../src/app.rs#L6667)
+[src/app.rs:6828](../../src/app.rs#L6828)
 
 ```rust
 fn every_brush_mut(&mut self) -> impl Iterator<Item = &mut BrushSettings>
@@ -5075,7 +5116,7 @@ fn every_brush_mut(&mut self) -> impl Iterator<Item = &mut BrushSettings>
 Every tool's kept brush, every pen slot's among them.
 
 ### `AppState::wheel_pinned`
-[src/app.rs:6672](../../src/app.rs#L6672)
+[src/app.rs:6833](../../src/app.rs#L6833)
 
 ```rust
 pub fn wheel_pinned(&self) -> bool
@@ -5087,7 +5128,7 @@ field is private, so the UI reads it through this method.
 **Used by:** `color_panel` in [ui/color_wheel.rs](ui/color_wheel.md).
 
 ### `AppState::set_wheel_pinned`
-[src/app.rs:6679](../../src/app.rs#L6679)
+[src/app.rs:6840](../../src/app.rs#L6840)
 
 ```rust
 pub fn set_wheel_pinned(&mut self, on: bool)
@@ -5101,7 +5142,7 @@ again.
 [ui/color_wheel.rs](ui/color_wheel.md).
 
 ### `AppState::pie_colors`
-[src/app.rs:6690](../../src/app.rs#L6690)
+[src/app.rs:6851](../../src/app.rs#L6851)
 
 ```rust
 pub fn pie_colors(&self) -> (Vec<[u8; 3]>, usize)
@@ -5118,7 +5159,7 @@ inner ring.
 `draw` in [ui/shell.rs](ui/shell.md).
 
 ### `AppState::stash_brush`
-[src/app.rs:6703](../../src/app.rs#L6703)
+[src/app.rs:6864](../../src/app.rs#L6864)
 
 ```rust
 pub(crate) fn stash_brush(&mut self)
@@ -5134,7 +5175,7 @@ value. More: [Ownership and borrowing](../rust-primer.md#ownership-and-borrowing
 [app/select.rs](app/select.md).
 
 ### `AppState::smoothing_for`
-[src/app.rs:6712](../../src/app.rs#L6712)
+[src/app.rs:6873](../../src/app.rs#L6873)
 
 ```rust
 pub fn smoothing_for(&self, tool: ActiveTool) -> Option<&SmoothingOptions>
@@ -5147,7 +5188,7 @@ result is a *borrowed reference* (`&`), not a copy.
 **Used by:** `smoothing` (this file); `tool_toggle` in [ui/shell.rs](ui/shell.md).
 
 ### `AppState::smoothing`
-[src/app.rs:6721](../../src/app.rs#L6721)
+[src/app.rs:6882](../../src/app.rs#L6882)
 
 ```rust
 pub fn smoothing(&self) -> Option<&SmoothingOptions>
@@ -5159,7 +5200,7 @@ pub fn smoothing(&self) -> Option<&SmoothingOptions>
 [ui/shell.rs](ui/shell.md).
 
 ### `AppState::smoothing_mut`
-[src/app.rs:6725](../../src/app.rs#L6725)
+[src/app.rs:6886](../../src/app.rs#L6886)
 
 ```rust
 pub fn smoothing_mut(&mut self) -> Option<&mut SmoothingOptions>
@@ -5171,7 +5212,7 @@ can change the active pen's smoothing in place.
 **Used by:** `brush_settings_window` in [ui/shell.rs](ui/shell.md).
 
 ### `AppState::smoothing_and_before_mut`
-[src/app.rs:6731](../../src/app.rs#L6731)
+[src/app.rs:6892](../../src/app.rs#L6892)
 
 ```rust
 fn smoothing_and_before_mut(&mut self) -> Option<(&mut SmoothingOptions, &mut Smoothing)>
@@ -5180,7 +5221,7 @@ fn smoothing_and_before_mut(&mut self) -> Option<(&mut SmoothingOptions, &mut Sm
 The active tool's smoothing, and the kind it had before the Stabilizer key turned it on.
 
 ### `AppState::toggle_stabilizer`
-[src/app.rs:6741](../../src/app.rs#L6741)
+[src/app.rs:6902](../../src/app.rs#L6902)
 
 ```rust
 fn toggle_stabilizer(&mut self)
@@ -5194,7 +5235,7 @@ The next stroke picks up the change; a stroke under way keeps its own.
 **Used by:** `dispatch` (`Action::StabilizerToggle`).
 
 ### `AppState::cycle_smoothing`
-[src/app.rs:6753](../../src/app.rs#L6753)
+[src/app.rs:6914](../../src/app.rs#L6914)
 
 ```rust
 fn cycle_smoothing(&mut self)
@@ -5206,7 +5247,7 @@ None. Stepping onto Stabilizer records the previous kind, so `toggle_stabilizer`
 **Used by:** `dispatch` (`Action::SmoothingCycle`).
 
 ### `AppState::load_brush`
-[src/app.rs:6770](../../src/app.rs#L6770)
+[src/app.rs:6931](../../src/app.rs#L6931)
 
 ```rust
 pub(crate) fn load_brush(&mut self, t: ActiveTool)
@@ -5221,7 +5262,7 @@ rather than a size of its own.
 [app/select.rs](app/select.md).
 
 ### `AppState::pin_swatch`
-[src/app.rs:6791](../../src/app.rs#L6791)
+[src/app.rs:6952](../../src/app.rs#L6952)
 
 ```rust
 pub fn pin_swatch(&mut self)
@@ -5233,7 +5274,7 @@ already held does nothing.
 **Used by:** `swatch_strip` in [ui/shell.rs](ui/shell.md).
 
 ### `AppState::pin_rgb`
-[src/app.rs:6797](../../src/app.rs#L6797)
+[src/app.rs:6958](../../src/app.rs#L6958)
 
 ```rust
 pub fn pin_rgb(&mut self, rgb: [u8; 3])
@@ -5245,7 +5286,7 @@ the list past `MAX_SWATCHES`, drops the oldest (index 0).
 **Used by:** `pin_swatch`, `pin_set`.
 
 ### `AppState::pin_set`
-[src/app.rs:6808](../../src/app.rs#L6808)
+[src/app.rs:6969](../../src/app.rs#L6969)
 
 ```rust
 pub fn pin_set(&mut self, colors: &[[u8; 3]])
@@ -5258,7 +5299,7 @@ argument in JS). More: [Strings and slices](../rust-primer.md#strings-and-slices
 **Used by:** `color_panel` in [ui/color_wheel.rs](ui/color_wheel.md).
 
 ### `AppState::commit_screen_pick`
-[src/app.rs:6816](../../src/app.rs#L6816)
+[src/app.rs:6977](../../src/app.rs#L6977)
 
 ```rust
 pub fn commit_screen_pick(&mut self, color: [u8; 4])
@@ -5276,7 +5317,7 @@ to the drawing tool that was active before picking, and leaves pick mode.
 **Used by:** `screen_pick_live` in [ui/shell.rs](ui/shell.md).
 
 ### `AppState::apply_picked_color`
-[src/app.rs:6844](../../src/app.rs#L6844)
+[src/app.rs:7005](../../src/app.rs#L7005)
 
 ```rust
 pub fn apply_picked_color(&mut self, color: [u8; 4])
@@ -5286,7 +5327,7 @@ pub fn apply_picked_color(&mut self, color: [u8; 4])
 present; `#[allow(dead_code)]` silences the compiler's "unused function" warning.
 
 ### `AppState::fill_source`
-[src/app.rs:6855](../../src/app.rs#L6855)
+[src/app.rs:7016](../../src/app.rs#L7016)
 
 ```rust
 fn fill_source(&self, layer_idx: usize, cell_w: u32, cell_h: u32) -> Option<Canvas>
@@ -5297,7 +5338,7 @@ Which pixels a Fill press on `layer_idx` treats as walls: every visible layer (w
 drawing's own pixels".
 
 ### `AppState::visible_lines`
-[src/app.rs:6867](../../src/app.rs#L6867)
+[src/app.rs:7028](../../src/app.rs#L7028)
 
 ```rust
 fn visible_lines(&self, layer_idx: usize, cell_w: u32, cell_h: u32) -> Option<Canvas>
@@ -5308,7 +5349,7 @@ view fades), then converts it into the pixel grid of `layer_idx`'s drawing. Buil
 press.
 
 ### `AppState::fill_boundary`
-[src/app.rs:6886](../../src/app.rs#L6886)
+[src/app.rs:7047](../../src/app.rs#L7047)
 
 ```rust
 fn fill_boundary(&self, layer_idx: usize, cell_w: u32, cell_h: u32) -> Option<Canvas>
@@ -5320,7 +5361,7 @@ Returns `None` when there is no link or it can't be resolved on this frame. The 
 even when hidden: the link is an explicit choice, visibility is just display.
 
 ### `AppState::linked_lines`
-[src/app.rs:6906](../../src/app.rs#L6906)
+[src/app.rs:7067](../../src/app.rs#L7067)
 
 ```rust
 fn linked_lines(&self, layer_idx: usize, cell_w: u32, cell_h: u32) -> Option<Canvas>
@@ -5329,7 +5370,7 @@ fn linked_lines(&self, layer_idx: usize, cell_w: u32, cell_h: u32) -> Option<Can
 The layer linked from `layer_idx` via `lines_from`, rendered into the cell space of `layer_idx`'s own cell. See `AppState::fill_boundary`.
 
 ### `AppState::track_layer_change`
-[src/app.rs:6946](../../src/app.rs#L6946)
+[src/app.rs:7107](../../src/app.rs#L7107)
 
 ```rust
 fn track_layer_change(&mut self)
@@ -5341,7 +5382,7 @@ here catches all of them without touching any. Layers are remembered by unique i
 adding or deleting other layers doesn't confuse it.
 
 ### `AppState::goto_last_layer`
-[src/app.rs:6965](../../src/app.rs#L6965)
+[src/app.rs:7126](../../src/app.rs#L7126)
 
 ```rust
 pub fn goto_last_layer(&mut self)
@@ -5350,7 +5391,7 @@ pub fn goto_last_layer(&mut self)
 Jumps back to the previously active layer, if it still exists.
 
 ### `AppState::select_layer`
-[src/app.rs:6974](../../src/app.rs#L6974)
+[src/app.rs:7135](../../src/app.rs#L7135)
 
 ```rust
 fn select_layer(&mut self, i: usize)
@@ -5359,7 +5400,7 @@ fn select_layer(&mut self, i: usize)
 Makes layer `i` active; an out-of-range `i` does nothing (which stops the step keys at the ends).
 
 ### `AppState::move_active_layer`
-[src/app.rs:6985](../../src/app.rs#L6985)
+[src/app.rs:7146](../../src/app.rs#L7146)
 
 ```rust
 pub fn move_active_layer(&mut self, up: bool)
@@ -5370,7 +5411,7 @@ group (a whole group moves together). One undo step; nothing at all at the end o
 holding the key doesn't fill the history with empty steps.
 
 ### `AppState::add_cleanup_layer`
-[src/app.rs:7000](../../src/app.rs#L7000)
+[src/app.rs:7161](../../src/app.rs#L7161)
 
 ```rust
 pub fn add_cleanup_layer(&mut self, of: usize)
@@ -5380,7 +5421,7 @@ Adds a new layer above layer `of` for redrawing it cleanly, with its key jumps l
 undo step.
 
 ### `AppState::step_layer_row`
-[src/app.rs:7016](../../src/app.rs#L7016)
+[src/app.rs:7177](../../src/app.rs#L7177)
 
 ```rust
 fn step_layer_row(&mut self, delta: isize)
@@ -5390,7 +5431,7 @@ Selects the row `delta` rows down the Layers panel (negative = up), stopping at 
 folded groups aren't rows and are skipped.
 
 ### `AppState::selected_layer_indices`
-[src/app.rs:7030](../../src/app.rs#L7030)
+[src/app.rs:7191](../../src/app.rs#L7191)
 
 ```rust
 pub fn selected_layer_indices(&self) -> Vec<usize>
@@ -5400,7 +5441,7 @@ Every selected layer index, bottom first: the active layer plus any Ctrl/Shift-p
 `(0..n).filter(…).collect()` builds a `Vec` of the indexes passing the test.
 
 ### `AppState::selected_drawing_layers`
-[src/app.rs:7039](../../src/app.rs#L7039)
+[src/app.rs:7200](../../src/app.rs#L7200)
 
 ```rust
 fn selected_drawing_layers(&self) -> Vec<usize>
@@ -5410,7 +5451,7 @@ The selected layers that hold drawings; a selected group stands for all its laye
 no duplicates.
 
 ### `AppState::orient_selected_layers`
-[src/app.rs:7056](../../src/app.rs#L7056)
+[src/app.rs:7217](../../src/app.rs#L7217)
 
 ```rust
 pub fn orient_selected_layers(&mut self, o: Orient)
@@ -5420,7 +5461,7 @@ Flips or rotates every drawing of every selected layer (groups include their lay
 step. Locked and reference layers are skipped.
 
 ### `AppState::set_selected_opacity`
-[src/app.rs:7064](../../src/app.rs#L7064)
+[src/app.rs:7225](../../src/app.rs#L7225)
 
 ```rust
 pub fn set_selected_opacity(&mut self, v: f32)
@@ -5430,7 +5471,7 @@ Sets the opacity of every selected layer. The first change since the last `commi
 takes a timeline snapshot, so a whole slider drag undoes in one step.
 
 ### `AppState::set_selected_blend`
-[src/app.rs:7076](../../src/app.rs#L7076)
+[src/app.rs:7237](../../src/app.rs#L7237)
 
 ```rust
 pub fn set_selected_blend(&mut self, mode: crate::doc::blend::BlendMode)
@@ -5439,7 +5480,7 @@ pub fn set_selected_blend(&mut self, mode: crate::doc::blend::BlendMode)
 Set every selected layer's blend mode — a group's own stays Normal. One undo step; nothing when none changes. Only the look changes: the timeline selection and any lifted pixels stay as they are.
 
 ### `AppState::set_layer_opacity`
-[src/app.rs:7096](../../src/app.rs#L7096)
+[src/app.rs:7257](../../src/app.rs#L7257)
 
 ```rust
 pub fn set_layer_opacity(&mut self, i: usize, v: f32)
@@ -5448,7 +5489,7 @@ pub fn set_layer_opacity(&mut self, i: usize, v: f32)
 Sets one layer's opacity from the % on its row; same one-undo-step-per-drag behaviour.
 
 ### `AppState::commit_layer_opacity`
-[src/app.rs:7107](../../src/app.rs#L7107)
+[src/app.rs:7268](../../src/app.rs#L7268)
 
 ```rust
 pub fn commit_layer_opacity(&mut self)
@@ -5458,7 +5499,7 @@ Finishes an opacity drag: pushes the undo step opened by the first change, or no
 changed.
 
 ### `AppState::toggle_selected_clip`
-[src/app.rs:7124](../../src/app.rs#L7124)
+[src/app.rs:7285](../../src/app.rs#L7285)
 
 ```rust
 pub fn toggle_selected_clip(&mut self)
@@ -5468,7 +5509,7 @@ Toggles "clip to layer below" on the selected layers. All of them go the opposit
 layer, so a mixed selection ends up consistent. Groups can't clip and are skipped.
 
 ### `AppState::toggle_selected_alpha_lock`
-[src/app.rs:7130](../../src/app.rs#L7130)
+[src/app.rs:7291](../../src/app.rs#L7291)
 
 ```rust
 pub fn toggle_selected_alpha_lock(&mut self)
@@ -5477,7 +5518,7 @@ pub fn toggle_selected_alpha_lock(&mut self)
 Toggles alpha lock (paint only where pixels already exist) on the selected layers, the same way.
 
 ### `AppState::toggle_selected_flag`
-[src/app.rs:7134](../../src/app.rs#L7134)
+[src/app.rs:7295](../../src/app.rs#L7295)
 
 ```rust
 fn toggle_selected_flag(&mut self, flag: impl Fn(&mut crate::doc::layer::Layer) -> &mut bool)
@@ -5489,7 +5530,7 @@ layer's flag, flips it, then writes that value into every selected layer through
 a neat way to reuse one toggle for several fields. `*flag(layer) = on` writes through the reference.
 
 ### `AppState::group_selected_layers`
-[src/app.rs:7149](../../src/app.rs#L7149)
+[src/app.rs:7310](../../src/app.rs#L7310)
 
 ```rust
 pub fn group_selected_layers(&mut self)
@@ -5498,7 +5539,7 @@ pub fn group_selected_layers(&mut self)
 Puts the selected layers into a new group. One undo step.
 
 ### `AppState::ungroup_active`
-[src/app.rs:7164](../../src/app.rs#L7164)
+[src/app.rs:7325](../../src/app.rs#L7325)
 
 ```rust
 pub fn ungroup_active(&mut self)
@@ -5508,7 +5549,7 @@ Dissolves the active layer's group (or the active group itself), leaving its lay
 One undo step.
 
 ### `AppState::delete_selected_layers`
-[src/app.rs:7176](../../src/app.rs#L7176)
+[src/app.rs:7337](../../src/app.rs#L7337)
 
 ```rust
 pub fn delete_selected_layers(&mut self)
@@ -5518,7 +5559,7 @@ Deletes the selected layers (a group together with its layers). One undo step; t
 layer is never deleted.
 
 ### `AppState::fill_boundary_name`
-[src/app.rs:7195](../../src/app.rs#L7195)
+[src/app.rs:7356](../../src/app.rs#L7356)
 
 ```rust
 pub fn fill_boundary_name(&self) -> Option<&str>
@@ -5528,7 +5569,7 @@ The name of the layer that bounds the active layer's fills (its `lines_from` lin
 The chain of `?` operators returns `None` as soon as any step is missing.
 
 ### `AppState::dispatch`
-[src/app.rs:7204](../../src/app.rs#L7204)
+[src/app.rs:7365](../../src/app.rs#L7365)
 
 ```rust
 pub fn dispatch(&mut self, action: Action)
@@ -5565,7 +5606,7 @@ function dispatch(state, action) {
 **Used by:** `handle_keys` (shortcuts), [ui/shell.rs](ui/shell.md) (menus, buttons), tests.
 
 ### `AppState::save_project`
-[src/app.rs:7461](../../src/app.rs#L7461)
+[src/app.rs:7627](../../src/app.rs#L7627)
 
 ```rust
 pub fn save_project(&mut self)
@@ -5575,7 +5616,7 @@ Save (Ctrl+S): writes to the file the project came from, or asks for a file (Sav
 never been saved.
 
 ### `AppState::save_project_as`
-[src/app.rs:7469](../../src/app.rs#L7469)
+[src/app.rs:7635](../../src/app.rs#L7635)
 
 ```rust
 pub fn save_project_as(&mut self)
@@ -5585,7 +5626,7 @@ Save As: always shows the save dialog (starting at the current path) and writes 
 chosen.
 
 ### `AppState::write_project`
-[src/app.rs:7478](../../src/app.rs#L7478)
+[src/app.rs:7644](../../src/app.rs#L7644)
 
 ```rust
 fn write_project(&mut self, path: PathBuf)
@@ -5606,7 +5647,7 @@ a large project is compressed and written.
 See [walkthroughs.md](../walkthroughs.md) for the whole save path.
 
 ### `AppState::poll_save_job`
-[src/app.rs:7504](../../src/app.rs#L7504)
+[src/app.rs:7670](../../src/app.rs#L7670)
 
 ```rust
 fn poll_save_job(&mut self)
@@ -5621,7 +5662,7 @@ Called every frame by `update`. Checks the save worker's channel without blockin
 `project_path` only changes on success, so retrying a failed save targets the same file.
 
 ### `AppState::finish_pending_save`
-[src/app.rs:7539](../../src/app.rs#L7539)
+[src/app.rs:7705](../../src/app.rs#L7705)
 
 ```rust
 fn finish_pending_save(&mut self)
@@ -5631,7 +5672,7 @@ Waits (blocking, `recv()`) for an in-flight save to finish. Called before the pr
 (New, Open) and when the app exits, so a background save is never cut short.
 
 ### `AppState::load_project`
-[src/app.rs:7574](../../src/app.rs#L7574)
+[src/app.rs:7740](../../src/app.rs#L7740)
 
 ```rust
 pub fn load_project(&mut self, project: Project, path: Option<PathBuf>)
@@ -5645,7 +5686,7 @@ brushes, shortcuts, pen) stay. If the loaded camera already goes past the canvas
 inside canvas" off and says so in a toast.
 
 ### `AppState::undo`
-[src/app.rs:7634](../../src/app.rs#L7634)
+[src/app.rs:7803](../../src/app.rs#L7803)
 
 ```rust
 pub fn undo(&mut self)
@@ -5658,7 +5699,7 @@ selected pixels go back where they came from. Only if none of those applied does
 (textures, selection…). See [undo.rs](undo.md).
 
 ### `AppState::redo`
-[src/app.rs:7651](../../src/app.rs#L7651)
+[src/app.rs:7820](../../src/app.rs#L7820)
 
 ```rust
 pub fn redo(&mut self)
@@ -5668,7 +5709,7 @@ Redo. Cancels any gesture in progress; if pixels are floating or a warp is open 
 instead (a new edit, which ends the redo chain anyway); otherwise redoes the next history step.
 
 ### `AppState::reload_shortcuts_file`
-[src/app.rs:7668](../../src/app.rs#L7668)
+[src/app.rs:7837](../../src/app.rs#L7837)
 
 ```rust
 pub(crate) fn reload_shortcuts_file(&mut self)
@@ -5679,7 +5720,7 @@ parse, the bindings in use are kept and the file is left alone (loading defaults
 rebind overwrite the user's file). The result is shown in Settings.
 
 ### `AppState::handle_keys`
-[src/app.rs:7687](../../src/app.rs#L7687)
+[src/app.rs:7856](../../src/app.rs#L7856)
 
 ```rust
 pub(crate) fn handle_keys(&mut self, ctx: &egui::Context) -> bool
@@ -5691,7 +5732,7 @@ it captures the new key; otherwise it asks the shortcut map which actions fired 
 as "focus next widget", and `drop_stray_focus` undoes that after the frame is drawn.
 
 ### `AppState::drop_stray_focus`
-[src/app.rs:7836](../../src/app.rs#L7836)
+[src/app.rs:8005](../../src/app.rs#L8005)
 
 ```rust
 pub(crate) fn drop_stray_focus(&self, ctx: &egui::Context, tab_focus: bool)
@@ -5704,7 +5745,7 @@ would stop working after toggling the panels with Tab.
 ## `impl eframe::App for AppState`
 
 ### `AppState::on_exit`
-[src/app.rs:7854](../../src/app.rs#L7854)
+[src/app.rs:8023](../../src/app.rs#L8023)
 
 ```rust
 fn on_exit(&mut self)
@@ -5714,7 +5755,7 @@ Part of eframe's `App` trait: called just before the program ends. Waits for any
 to finish so closing the window can't lose work.
 
 ### `AppState::raw_input_hook`
-[src/app.rs:7861](../../src/app.rs#L7861)
+[src/app.rs:8030](../../src/app.rs#L8030)
 
 ```rust
 fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput)
@@ -5725,7 +5766,7 @@ converts Ctrl+C/X/V into clipboard events; this puts the key presses back so the
 shortcuts see them. See [input/clipboard_keys.rs](input/clipboard_keys.md).
 
 ### `AppState::save`
-[src/app.rs:7865](../../src/app.rs#L7865)
+[src/app.rs:8034](../../src/app.rs#L8034)
 
 ```rust
 fn save(&mut self, storage: &mut dyn eframe::Storage)
@@ -5738,7 +5779,7 @@ selection and fill options, colours…) and writes it into eframe's storage unde
 eframe serialises it to `ui.ron`. Panel positions are saved separately by egui itself.
 
 ### `AppState::clear_color`
-[src/app.rs:7928](../../src/app.rs#L7928)
+[src/app.rs:8097](../../src/app.rs#L8097)
 
 ```rust
 fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4]
@@ -5749,7 +5790,7 @@ background colour multiplied by `bg_opacity` (premultiplied RGBA), so lowering t
 makes the window see-through.
 
 ### `AppState::update`
-[src/app.rs:7938](../../src/app.rs#L7938)
+[src/app.rs:8107](../../src/app.rs#L8107)
 
 ```rust
 fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame)
@@ -5783,7 +5824,7 @@ See [architecture.md](../architecture.md#3-the-frame-loop) for the bigger pictur
 ## Free functions
 
 ### `sync_float_tex`
-[src/app.rs:8074](../../src/app.rs#L8074)
+[src/app.rs:8243](../../src/app.rs#L8243)
 
 ```rust
 fn sync_float_tex(
@@ -5801,7 +5842,7 @@ in place while the size is unchanged, otherwise a new texture is made and the ol
 safe way this frame.
 
 ### `premultiplied_image`
-[src/app.rs:8095](../../src/app.rs#L8095)
+[src/app.rs:8264](../../src/app.rs#L8264)
 
 ```rust
 pub(crate) fn premultiplied_image(size: [usize; 2], rgba: &[u8]) -> ColorImage
@@ -5813,7 +5854,7 @@ too bright (a white rim on light strokes) — so the project forbids it in `clip
 `rgba.chunks_exact(4)` walks the bytes four at a time (one pixel each).
 
 ### `premultiplied`
-[src/app.rs:8102](../../src/app.rs#L8102)
+[src/app.rs:8271](../../src/app.rs#L8271)
 
 ```rust
 fn premultiplied(p: &[u8]) -> Color32
@@ -5824,7 +5865,7 @@ each colour channel becomes `round(c × a / 255)`. Example: red 200 at alpha 128
 `(200×128 + 127)/255 = 100`. See [premultiplied alpha](../glossary.md).
 
 ### `ghost_step`
-[src/app.rs:8114](../../src/app.rs#L8114)
+[src/app.rs:8283](../../src/app.rs#L8283)
 
 ```rust
 fn ghost_step(w: u32, h: u32) -> usize
@@ -5834,7 +5875,7 @@ The downscale factor that makes an onion-skin ghost fit within `GHOST_MAX_SIDE` 
 side (a 4000-pixel cell with a 1024 max → step 4). `div_ceil` is integer division rounding up.
 
 ### `ghost_dims`
-[src/app.rs:8119](../../src/app.rs#L8119)
+[src/app.rs:8288](../../src/app.rs#L8288)
 
 ```rust
 pub(crate) fn ghost_dims(w: u32, h: u32) -> [usize; 2]
@@ -5843,7 +5884,7 @@ pub(crate) fn ghost_dims(w: u32, h: u32) -> [usize; 2]
 The ghost texture's size for a `w`×`h` cell: each side divided by `ghost_step`, rounded up.
 
 ### `ghost_image`
-[src/app.rs:8132](../../src/app.rs#L8132)
+[src/app.rs:8301](../../src/app.rs#L8301)
 
 ```rust
 pub(crate) fn ghost_image(c: &Canvas, tint: [u8; 3]) -> ColorImage
@@ -5855,7 +5896,7 @@ onion skins read as blue (past) and red (future) — tinting the normal texture 
 colours, and black line art times any tint stays black.
 
 ### `preview_color_image`
-[src/app.rs:8170](../../src/app.rs#L8170)
+[src/app.rs:8339](../../src/app.rs#L8339)
 
 ```rust
 fn preview_color_image(w: u32, h: u32, pixels: &[u8]) -> ColorImage
@@ -5867,7 +5908,7 @@ triangle filter) so previews stay cheap.
 ## `impl AppState`
 
 ### `AppState::krita_notice`
-[src/app.rs:8193](../../src/app.rs#L8193)
+[src/app.rs:8362](../../src/app.rs#L8362)
 
 ```rust
 fn krita_notice(&mut self, msg: impl Into<String>, warn: bool)
@@ -5878,7 +5919,7 @@ for warnings (shorter for notes) and at most 15 s. `msg: impl Into<String>` acce
 a `String`.
 
 ### `AppState::resolve_krita`
-[src/app.rs:8203](../../src/app.rs#L8203)
+[src/app.rs:8372](../../src/app.rs#L8372)
 
 ```rust
 fn resolve_krita(&mut self) -> Option<PathBuf>
@@ -5889,7 +5930,7 @@ with a file dialog. Whatever is found is remembered in `krita_path`. The `?` at 
 `None` if the user cancels.
 
 ### `AppState::edit_in_krita`
-[src/app.rs:8222](../../src/app.rs#L8222)
+[src/app.rs:8391](../../src/app.rs#L8391)
 
 ```rust
 pub fn edit_in_krita(&mut self, selected: usize, only: Option<usize>)
@@ -5902,7 +5943,7 @@ first, then the file is rewritten — and if the helper plugin is installed in K
 in place. See [krita_link.rs](krita_link.md) and the [Krita plugin](../krita-plugin/animator_link/extension.md).
 
 ### `AppState::begin_send`
-[src/app.rs:8250](../../src/app.rs#L8250)
+[src/app.rs:8419](../../src/app.rs#L8419)
 
 ```rust
 fn begin_send(&mut self, selected: usize, only: Option<u64>, launch: Option<PathBuf>)
@@ -5912,7 +5953,7 @@ The part of `edit_in_krita` after Krita's location is known (`only` given as a l
 this directly, so no real Krita is ever launched by `cargo test`.
 
 ### `AppState::start_send`
-[src/app.rs:8282](../../src/app.rs#L8282)
+[src/app.rs:8451](../../src/app.rs#L8451)
 
 ```rust
 fn start_send(&mut self, selected: usize, only: Option<u64>, launch: Option<PathBuf>)
@@ -5922,7 +5963,7 @@ Writes the project (or only layer `only`) as the linked `.kra` file on a worker 
 picks up the result and launches Krita if asked.
 
 ### `AppState::install_krita_helper`
-[src/app.rs:8344](../../src/app.rs#L8344)
+[src/app.rs:8513](../../src/app.rs#L8513)
 
 ```rust
 pub fn install_krita_helper(&mut self)
@@ -5932,7 +5973,7 @@ File → Install Krita helper: copies the small Python plugin into Krita's plugi
 success or the error.
 
 ### `AppState::stop_krita_link`
-[src/app.rs:8363](../../src/app.rs#L8363)
+[src/app.rs:8532](../../src/app.rs#L8532)
 
 ```rust
 pub fn stop_krita_link(&mut self)
@@ -5942,7 +5983,7 @@ Ends the Krita link. The temporary `.kra` stays on disk, so a later Krita save c
 in with Import .kra.
 
 ### `AppState::krita_linked`
-[src/app.rs:8369](../../src/app.rs#L8369)
+[src/app.rs:8538](../../src/app.rs#L8538)
 
 ```rust
 pub fn krita_linked(&self) -> bool
@@ -5951,7 +5992,7 @@ pub fn krita_linked(&self) -> bool
 Whether a Krita link is live (so Edit in Krita would re-send rather than start a new link).
 
 ### `AppState::poll_krita`
-[src/app.rs:8375](../../src/app.rs#L8375)
+[src/app.rs:8544](../../src/app.rs#L8544)
 
 ```rust
 fn poll_krita(&mut self, ctx: &egui::Context)
@@ -5962,7 +6003,7 @@ Called every frame from `update`. Moves the Krita link along without blocking: l
 starts reading it, and folds a finished read into the project.
 
 ### `AppState::drive_round`
-[src/app.rs:8485](../../src/app.rs#L8485)
+[src/app.rs:8654](../../src/app.rs#L8654)
 
 ```rust
 fn drive_round(&mut self)
@@ -5972,7 +6013,7 @@ Performs one step of a re-send round (see `krita_link::Round`): wait for Krita's
 apply it, write the file again, ask the helper plugin to reload.
 
 ### `AppState::apply_krita_pull`
-[src/app.rs:8555](../../src/app.rs#L8555)
+[src/app.rs:8724](../../src/app.rs#L8724)
 
 ```rust
 fn apply_krita_pull(&mut self, res: Result<Pulled>)
@@ -5982,7 +6023,7 @@ Merges a Krita save that has been read (`res`) into the project as **one undo st
 what Krita changed; shows a notice on errors.
 
 ### `AppState::import_kra`
-[src/app.rs:8596](../../src/app.rs#L8596)
+[src/app.rs:8765](../../src/app.rs#L8765)
 
 ```rust
 pub fn import_kra(&mut self)
@@ -5992,7 +6033,7 @@ File → Import .kra…: lets the user pick a Krita file and decodes it on a wor
 layers arrive via `on_kra_imported` as new layers under the active one, at the document's size.
 
 ### `AppState::on_kra_imported`
-[src/app.rs:8615](../../src/app.rs#L8615)
+[src/app.rs:8784](../../src/app.rs#L8784)
 
 ```rust
 fn on_kra_imported(&mut self, res: Result<KraDoc>)
@@ -6006,7 +6047,7 @@ layer (inside its group unless the import brings groups of its own). Finally it 
 the count, skipped Krita-only layers, a frame-rate mismatch, and shrunk images.
 
 ### `AppState::export_kra`
-[src/app.rs:8765](../../src/app.rs#L8765)
+[src/app.rs:8934](../../src/app.rs#L8934)
 
 ```rust
 pub fn export_kra(&mut self)
@@ -6018,7 +6059,7 @@ One-way: it starts no link.
 ## Free functions
 
 ### `cap_canvas`
-[src/app.rs:8802](../../src/app.rs#L8802)
+[src/app.rs:8971](../../src/app.rs#L8971)
 
 ```rust
 fn cap_canvas(c: Canvas, max: u32) -> Canvas
@@ -6028,7 +6069,7 @@ Shrinks a canvas (keeping its aspect ratio) so neither side exceeds `max`; retur
 already fits. Keeps imported images within the GPU's texture size limit.
 
 ### `doc_to_cell`
-[src/app.rs:8819](../../src/app.rs#L8819)
+[src/app.rs:8988](../../src/app.rs#L8988)
 
 ```rust
 fn doc_to_cell(
@@ -6053,206 +6094,206 @@ Run with `cargo test app::tests` · 149 tests
 
 | Test | What it checks |
 |---|---|
-| [`a_clipped_layer_shows_only_over_its_base`](../../src/app.rs#L8903) | A layer clipped to the one below is uploaded opaque only where the base has ink and see-through elsewhere, and its plain (unclipped) texture is never made. |
-| [`painting_the_base_redoes_just_that_rect_of_the_clip`](../../src/app.rs#L8918) | Inking a small block on the base layer re-cuts only that 10×10 patch of the clipped layer's texture (a partial upload), not the whole image. |
-| [`a_flipped_or_turned_base_recuts_its_clipped_layer`](../../src/app.rs#L8946) | Flipping the base horizontally moves the visible part of the clipped layer to the other side; a quarter turn (which changes the base's size) still cuts cleanly, and undo brings the original back. |
-| [`hiding_the_base_hides_the_clipped_layer_and_unclipping_restores_it`](../../src/app.rs#L8969) | A hidden base makes its clipped layer disappear too, and turning clipping off draws the layer plain again from its own cell texture. |
-| [`a_stroke_on_a_clipped_layer_shows_while_it_is_drawn`](../../src/app.rs#L8985) | While a stroke is still in progress on a clipped layer, the clip texture is refreshed for just the stroke's rectangle, so the stroke is visible as you draw. |
-| [`merging_a_clipped_layer_down_keeps_only_what_showed`](../../src/app.rs#L9002) | Merging a clipped layer into its base keeps only the part that was visible (red over the base) and drops the clipped-away part. |
-| [`layer_keys_walk_the_stack_and_stop_at_the_ends`](../../src/app.rs#L9022) | The select above / below / top / bottom shortcuts move the active layer and stop at the ends without wrapping; "pick 1..4" counts rows from the top and ignores a row that does not exist. |
-| [`moving_a_layer_by_key_is_one_undo_step_and_free_at_the_ends`](../../src/app.rs#L9047) | Moving a layer up by shortcut takes the selection with it and is one undo step; trying to move the top layer further up adds no undo entry. |
-| [`the_layer_shortcuts_toggle_clip_and_alpha_lock`](../../src/app.rs#L9063) | The clip and alpha-lock shortcuts switch those flags on the current layer on and back off. |
-| [`the_rename_key_shows_the_layer_s_row`](../../src/app.rs#L9077) | The rename key opens the active layer's name for editing, bringing back the Layers panel and unfolding the group it is in. |
-| [`a_stroke_on_an_alpha_locked_layer_only_recolours`](../../src/app.rs#L9097) | On an alpha-locked layer an Ink stroke recolours pixels that already have ink but leaves empty pixels empty. |
-| [`a_project_without_clipping_makes_no_clip_textures`](../../src/app.rs#L9121) | When no layer is clipped, a texture sync creates no clip textures at all (no cost for projects that do not use clipping). |
-| [`dragging_sideways_shuts_the_gap_live_and_lands_as_one_undo`](../../src/app.rs#L9176) | Dragging sideways after pressing the bucket raises the gap-closing setting step by step (8 px dead zone, then one step per 12 px), re-runs the fill live so the leak through the hole stops, and the whole press ends as one undo step; the new gap value stays for the next press. |
-| [`dragging_up_grows_the_expand_and_back_down_undoes_it`](../../src/app.rs#L9199) | Dragging up raises the fill's "expand" so the colour tucks under the line, and dragging back down lowers it again and gives the line back, still as one undo step. |
-| [`a_plain_tap_fills_once`](../../src/app.rs#L9216) | A tap with a few pixels of wobble stays inside the dead zone: the settings do not change and exactly one fill lands. |
-| [`cancelling_a_fill_press_leaves_nothing_behind`](../../src/app.rs#L9230) | Cancelling a fill press mid-drag removes the live fill entirely, and lifting the pen afterwards records no undo step. |
-| [`reading_all_visible_layers_walls_the_fill_with_another_layers_lines`](../../src/app.rs#L9245) | With "fill reads all visible layers" on, a fill on an empty layer is stopped by line art on another layer; with it off (or with the line layer hidden) the fill floods everywhere. |
-| [`tabbing_the_panels_back_leaves_the_shortcuts_live`](../../src/app.rs#L9272) | Pressing Tab to bring the panels back from mini-timeline mode must not leave a panel button focused (egui also reads Tab as "focus next"), otherwise the next shortcut (Q for Pencil) would be swallowed. |
-| [`capturing_a_bare_modifier_in_settings`](../../src/app.rs#L9316) | When rebinding a hold action in Settings, a bare Shift is captured once it is released; a press action ignores a bare Shift and waits for a real key (Shift+I). |
-| [`space_held_for_pan_does_not_click_a_focused_button`](../../src/app.rs#L9367) | When Space is bound to canvas pan, pressing it does not click a focused button; when it is not bound, Space clicks the button as normal. |
-| [`a_pinned_wheel_gives_every_tool_one_colour`](../../src/app.rs#L9417) | Unpinned, each tool keeps its own colour; pinning the colour wheel shares one colour across all tools, unpinning lets them drift apart again, and the shortcut toggles the pin. |
-| [`an_opacity_drag_sets_the_pick_in_one_undo_step`](../../src/app.rs#L9446) | Dragging the opacity slider with several layers picked sets every picked layer, and the whole drag (many frames, repeated commits) is one undo step. |
-| [`last_layer_survives_adding_and_deleting_layers`](../../src/app.rs#L9469) | "Go to last layer" leads back to the layer you were on before adding a new one, and still leads there after the layer you jumped to is deleted. |
-| [`tab_reaches_its_own_binding_from_a_focused_field`](../../src/app.rs#L9499) | With Tab bound to "last layer", pressing Tab while a text field has focus still runs that binding (and Shift+Tab does not), rather than a hard-wired panel toggle. |
-| [`krita_save_lands_as_one_undo_step`](../../src/app.rs#L9562) | End to end on a real temp file: send to Krita, a simulated Krita save, the watcher noticing it, and the pull landing as one undo step; a reference background layer is never sent and never touched, and seeing the same save again changes nothing. |
-| [`helper_round_reloads_in_place`](../../src/app.rs#L9692) | With the Krita helper plugin in use, a send asks the helper first, waits for "ready", writes the file, posts "sent", and on "reloaded" shows the "Updated in Krita" toast. |
-| [`helper_saves_krita_edits_first`](../../src/app.rs#L9720) | If Krita has unsaved edits, the helper saves them and they arrive here as an undo step before the file is rewritten, so the reloaded file has both sides' changes. |
-| [`silent_helper_falls_back_to_a_plain_send`](../../src/app.rs#L9743) | If the helper never answers, the send falls back to a plain file write and the toast says the helper didn't answer. |
-| [`unreadable_krita_save_changes_nothing_then_recovers`](../../src/app.rs#L9763) | A half-written `.kra` is reported ("Couldn't read") and changes nothing; the next good save still comes in. |
-| [`a_second_send_during_a_round_is_ignored`](../../src/app.rs#L9782) | Clicking Send again while a helper round is running sends no second request. |
-| [`resend_brings_in_an_unread_krita_save_first`](../../src/app.rs#L9796) | Without the helper, a re-send first pulls in a Krita save the watcher hasn't read yet, so it is not overwritten. |
-| [`layer_send_takes_only_that_layer`](../../src/app.rs#L9858) | Sending one layer from the layer menu writes only that layer to the `.kra`; Krita's later save changes that layer and leaves the unsent layer as it was. |
-| [`layer_resend_narrows_a_whole_link`](../../src/app.rs#L9880) | When the whole project is linked, re-sending a single layer narrows Krita's file to that layer; the other layer stays here, unlinked, and is not deleted by Krita's next save. |
-| [`layer_send_of_a_reference_layer_sends_nothing`](../../src/app.rs#L9905) | Sending a reference layer is refused before anything starts (no link is made) and the toast says it "stays here". |
-| [`layer_gone_before_the_send_ends_the_round`](../../src/app.rs#L9916) | If the layer a re-send was for no longer exists, the round ends with a "gone" note, the file is left untouched, and the link keeps going. |
-| [`dirty_regions_union_and_full_wins`](../../src/app.rs#L9942) | Combining dirty regions: clean plus a rect is that rect, two rects merge into their bounding box, and a "whole cell changed" mark swallows any rect. |
-| [`uploads_patch_inside_the_texture_and_recrop_past_it`](../../src/app.rs#L9968) | `plan_upload` keeps a texture when nothing changed, sends a patch for an edit inside the cropped texture (or only the overlapping part of an eraser pass), and rebuilds (re-crops) when the drawing spreads past it; under a live stroke a small cell grows to its whole size. |
-| [`a_stroke_texture_grows_with_room_to_spare`](../../src/app.rs#L10003) | On a huge (4320×7680) cell, a stroke's texture is the stroke's area grown by half again and at least `STROKE_ROOM`, never the whole cell at once; a brand-new blank drawing is not scanned, and going past the room rebuilds with room around the new extent. |
-| [`a_cell_texture_holds_just_its_drawing`](../../src/app.rs#L10034) | A blank cell gets a 1×1 texture; an inked cell gets a texture cropped to the drawing plus a 2-pixel clear rim; small edits are patched at texture (not cell) coordinates; ink elsewhere re-crops around all of it. |
-| [`a_stroke_past_the_drawing_takes_the_whole_cell_once`](../../src/app.rs#L10063) | On a normal-sized cell, a stroke that goes outside the existing drawing makes the texture cover the whole cell once, and the rest of the stroke is sent as small patches. |
-| [`resting_on_a_drawing_readies_its_stroke_snapshot`](../../src/app.rs#L10088) | Pausing on a drawing (not just passing through) pre-takes its "before" snapshot so pen-down has nothing to copy, and undo of the stroke restores it exactly; under auto-key it clears the snapshot instead, and during playback it does nothing. |
-| [`auto_key_ghosts_the_held_drawing_ahead_of_the_stroke`](../../src/app.rs#L10140) | With auto-key and onion skin on, resting on a frame builds the held drawing's onion "ghost" texture early, so when a stroke starts a new drawing the ghost is already there and not built again. |
-| [`a_cell_image_is_its_premultiplied_pixels`](../../src/app.rs#L10172) | `cell_image` (the fast, possibly threaded reader) gives exactly the same image as premultiplying a copy of the pixels, for several rectangles, on packed and unpacked cells. |
-| [`a_spreading_stroke_streams_and_pen_up_sends_only_the_rest`](../../src/app.rs#L10246) | On a 3000×4000 canvas, for both the ribbon and Krita brush engines, a long stroke's texture is re-made at most 6 times, always matches the cell pixel for pixel, and pen-up uploads only a small leftover (under 1/20 of the stroke's box). |
-| [`the_budget_drops_the_least_recently_shown_first`](../../src/app.rs#L10290) | Over the texture memory budget, the least recently shown textures are dropped first and only until it fits; under budget nothing is dropped. |
-| [`playback_drops_the_most_recently_shown_first`](../../src/app.rs#L10298) | During playback the order flips: the most recently shown texture goes first, because the loop comes back to the oldest one soonest. |
-| [`the_budget_never_drops_what_is_on_screen`](../../src/app.rs#L10305) | Textures used on the current frame are never evicted, even when they alone exceed the budget. |
-| [`ghosts_of_big_cells_are_small_and_keep_their_coverage`](../../src/app.rs#L10312) | Onion-skin ghosts of huge cells are shrunk (to at most `GHOST_MAX_SIDE`), small cells stay 1:1, a solid block stays solid and half coverage averages to half alpha. |
-| [`a_packed_cell_makes_the_same_ghost`](../../src/app.rs#L10337) | A packed (memory-compacted) cell produces exactly the same ghost as the unpacked one, including drawings that start partway through a ghost texel and edge texels. |
-| [`a_ghost_that_needs_no_shrinking_is_the_plain_silhouette`](../../src/app.rs#L10357) | When no shrinking is needed, the ghost's alpha is exactly each pixel's alpha (a tinted silhouette). |
-| [`blank_means_no_coverage_anywhere`](../../src/app.rs#L10365) | `no_alpha` treats colour with zero alpha as blank, notices a non-zero alpha in the very last pixel, and works on unaligned slices too. |
-| [`a_keyed_grid_tweens_as_the_frame_moves_and_undo_takes_a_key_back`](../../src/app.rs#L10406) | A grid keyed at frames 0 and 20 sits halfway (linear tween) at frame 10; undo removes the second key and the grid returns to the single key's pose, redo brings it back. |
-| [`inserting_frames_before_moves_grid_keys_in_one_undo`](../../src/app.rs#L10431) | Inserting frames before the playhead shifts grid keys along with camera keys and drawings in one undo step; deleting and adding frames shift them too, and a key on a deleted frame goes with it. |
-| [`dragging_a_keyed_grid_keys_the_frame_as_one_undo_step`](../../src/app.rs#L10470) | With auto-key on, dragging a keyed grid adds a key on the current frame (one undo step) so the move sticks; with auto-key off the drag only lasts until the frame changes, like the camera. |
-| [`a_grid_without_keys_just_moves`](../../src/app.rs#L10506) | Dragging a grid that has no keys moves it without creating any key, and the drag is still one undo step. |
-| [`a_grid_on_the_camera_rides_it_and_switching_keeps_it_in_place`](../../src/app.rs#L10518) | Switching a grid to follow the camera does not make it jump; it then moves with the camera and, when the camera zooms in, shrinks in document space so it keeps its size in the shot. |
-| [`a_grid_on_a_layer_finds_it_again_by_name_next_session`](../../src/app.rs#L10538) | A grid following a layer moves with that layer's transform, and when its stored layer id is lost (as after a restart) it finds the layer again by name. |
-| [`each_file_keeps_its_own_grids`](../../src/app.rs#L10558) | Grids are remembered per `.anim` path: switching files swaps grid sets, Save As copies them to the new path while the old file keeps its own, a new project starts with one default grid, and the store goes into the preferences. |
-| [`a_walls_top_corner_drags_its_height_and_nothing_else_moves_it`](../../src/app.rs#L10591) | Dragging a wall grid's top corner changes only its height while its base stays on the floor; pressing inside the wall selects it without starting a move; undo restores the height. |
-| [`dragging_a_grid_corner_moves_only_that_corner`](../../src/app.rs#L10619) | Dragging a corner handle moves just that corner (the other three stay put), and moves after release do nothing. |
-| [`a_locked_grid_is_selected_but_not_moved`](../../src/app.rs#L10637) | Pressing a locked grid makes it the active grid, but dragging does not move it. |
-| [`pressing_another_grid_makes_it_active`](../../src/app.rs#L10652) | Pressing inside a second grid makes it active and drags only it; pressing empty canvas grabs nothing and keeps the current selection. |
-| [`a_folding_corner_drag_is_refused`](../../src/app.rs#L10671) | A corner drag that would fold the grid's quad (cross the far diagonal) is ignored and the last valid shape is kept. |
-| [`an_extra_vp_slides_along_the_horizon_until_pulled_off_and_sticks_back`](../../src/app.rs#L10682) | An extra vanishing point stays on the horizon line while dragged near it, comes free when pulled well away, and snaps back onto the horizon when brought close again. |
-| [`moving_a_grid_takes_its_extra_vps_along`](../../src/app.rs#L10714) | Moving a whole grid moves its extra vanishing points by the same amount. |
-| [`a_stroke_heading_for_an_extra_vp_locks_onto_it`](../../src/app.rs#L10728) | With snap on, a stroke heading toward an extra vanishing point locks onto the line through it rather than the grid's rows or columns. |
-| [`snap_locks_a_stroke_to_one_grid_direction`](../../src/app.rs#L10749) | With snap on, a stroke is held at its start until its direction is clear, then locks to one grid direction and stays locked even if the hand drifts; with snap off points pass straight through. |
-| [`a_near_vertical_stroke_follows_the_vanishing_point_not_the_vertical`](../../src/app.rs#L10770) | On a one-point floor grid, a nearly vertical stroke leans toward the vanishing point along the grid's column; with "snap verticals" on, it stays truly vertical. |
-| [`a_stroke_snaps_to_whichever_visible_guide_fits_it_best`](../../src/app.rs#L10809) | A stroke snaps to whichever visible guide fits it best. |
-| [`snap_strength_pulls_part_way_onto_the_line`](../../src/app.rs#L10833) | Snap strength pulls part way onto the line. |
-| [`the_eraser_can_be_let_off_snapping`](../../src/app.rs#L10846) | The eraser can be let off snapping. |
-| [`freehand_guides_pick_the_way_but_leave_the_stroke_alone`](../../src/app.rs#L10862) | Freehand guides pick the way but leave the stroke alone. |
-| [`a_press_on_a_ruler_draws_along_it_from_the_first_point`](../../src/app.rs#L10898) | A press on a ruler draws along it from the first point. |
-| [`an_ellipse_with_rings_keeps_a_stroke_on_the_ring_it_started_on`](../../src/app.rs#L10915) | An ellipse with rings keeps a stroke on the ring it started on. |
-| [`a_vanishing_point_guide_sends_strokes_to_its_point`](../../src/app.rs#L10933) | A vanishing point guide sends strokes to its point. |
-| [`a_horizontal_pan_bends_a_level_stroke_down_to_its_side_points`](../../src/app.rs#L10945) | A horizontal pan bends a level stroke down to its side points. |
-| [`a_fisheye_bows_a_downward_stroke_through_its_top_and_bottom_points`](../../src/app.rs#L10967) | A fisheye bows a downward stroke through its top and bottom points. |
-| [`a_360_pan_takes_a_stroke_on_round_past_the_loop`](../../src/app.rs#L10989) | A 360 pan takes a stroke on round past the loop. |
-| [`a_pans_handles_stretch_it_and_bend_its_curves_each_one_undo`](../../src/app.rs#L11006) | A pans handles stretch it and bend its curves each one undo. |
-| [`a_ruler_end_drag_shows_its_heading`](../../src/app.rs#L11035) | A ruler end drag shows its heading. |
-| [`shapes_lie_only_on_a_plane`](../../src/app.rs#L11047) | Shapes lie only on a plane. |
-| [`a_rect_lies_on_the_grid_when_snap_is_on`](../../src/app.rs#L11086) | With snap on, a Shape-tool rectangle is drawn lying on the perspective floor (edges follow the grid's rows and leaning columns), not as a flat screen rectangle. |
-| [`with_snap_off_a_rect_stays_flat`](../../src/app.rs#L11098) | With snap off, the same drag draws a plain flat rectangle. |
-| [`a_rect_lies_on_the_grid_on_a_transformed_layer_too`](../../src/app.rs#L11107) | On a scaled, rotated and moved layer, the snapped rectangle still lands in the same place on screen as on an untransformed layer. |
-| [`shift_squares_a_rect_up_in_grid_cells`](../../src/app.rs#L11125) | Holding Shift while drawing a snapped rectangle makes it square in grid cells (equal number of columns and rows); letting go of Shift frees it again. |
-| [`a_shape_line_snaps_like_a_stroke`](../../src/app.rs#L11144) | A Shape-tool line snaps to one grid direction like a pen stroke (it does not lie on the plane), while a rectangle is not direction-locked but lies on the plane instead. |
-| [`shift_down_at_the_press_locks_only_once_pressed_again`](../../src/app.rs#L11185) | If Shift was already down when the drag began (it chose a pan or selection mode), it does not lock an axis until it is released and pressed again; if it goes down partway, it locks at once. |
-| [`shift_partway_turns_a_shape_line_to_a_fifteen_degree_step`](../../src/app.rs#L11203) | Pressing Shift mid-drag snaps a Shape line drawn at 50° to the nearest 15° step (45°), and the final line is drawn along that angle. |
-| [`a_held_line_is_level_on_the_canvas_or_the_screen`](../../src/app.rs#L11223) | The lock's "level" direction is the canvas horizontal, or the screen horizontal when the view is rotated and screen axes are chosen, and it is turned back by the layer's own rotation in cell pixels. |
-| [`shift_partway_squares_a_flat_rect`](../../src/app.rs#L11239) | Pressing Shift mid-drag turns a flat rectangle into a square as tall as it is wide. |
-| [`a_mid_key_down_at_the_press_counts_only_once_pressed_again`](../../src/app.rs#L11266) | Like Shift, the move and centre keys held when the drag began do not count until released and pressed again mid-drag. |
-| [`the_move_key_partway_slides_a_flat_rect`](../../src/app.rs#L11277) | Holding the move key (Space) mid-drag slides the rectangle without resizing it; releasing it resumes growing from where it was slid to, and the result is drawn there, not at the press. |
-| [`the_centre_key_partway_grows_a_rect_from_the_press`](../../src/app.rs#L11295) | Holding the centre key (Alt) makes the rectangle grow out from the press point in both directions, and with Shift as well it becomes a square centred on the press. |
-| [`a_centred_line_runs_both_ways_from_the_press`](../../src/app.rs#L11313) | A centred Shape line runs equally both ways from the press point, and with the move key too its middle follows the pointer. |
-| [`the_move_key_slides_a_rect_along_its_grid`](../../src/app.rs#L11328) | Sliding a perspective-snapped rectangle keeps it the same number of grid cells across while it gets smaller on screen as it moves up the floor toward the horizon. |
-| [`a_snapped_line_slid_stays_snapped_from_where_it_went`](../../src/app.rs#L11351) | Sliding a snapped line moves it to another grid row, and after the key is released it stays snapped to that new row. |
-| [`shift_partway_holds_a_stroke_to_an_axis_from_where_it_was`](../../src/app.rs#L11374) | Pressing Shift mid-stroke holds the stroke still until a direction shows, then keeps it on that axis from the point where Shift went down; releasing frees it, and a new press starts a new hold from the current point. |
-| [`shift_partway_holds_a_grid_move_to_an_axis`](../../src/app.rs#L11396) | Pressing Shift while moving a perspective grid restricts the move to horizontal or vertical, whichever the pointer is going along. |
-| [`next_grid_cycles_the_visible_grids_and_wraps`](../../src/app.rs#L11410) | The "next grid" shortcut cycles through visible grids, skipping hidden ones and wrapping around; with only one visible it stays put, and with no grids it does not crash. |
-| [`selecting_the_tool_brings_back_a_grid`](../../src/app.rs#L11433) | Choosing the Perspective tool when there are no grids creates one and makes it active. |
-| [`write_prefs_fixture`](../../src/app.rs#L11499) | Ignored by default (`#[ignore]`); run by hand with `cargo test write_prefs_fixture -- --ignored` to regenerate the old-format `src/testdata/ui_prefs_v1.ron` fixture. It checks nothing itself. |
-| [`prefs_written_before_the_brush_library_still_load`](../../src/app.rs#L11509) | A `ui.ron` from before the Krita brush library still loads with every saved value intact (one unreadable field would silently reset all preferences); newer fields get defaults, old onion sliders become the onion strip, and old fills stay grain-free. |
-| [`the_active_brush_is_saved_with_its_latest_changes`](../../src/app.rs#L11548) | Saving stores the active tool's brush as it is right now, not as it was at the last tool switch. |
-| [`each_pen_s_smoothing_outlasts_a_restart`](../../src/app.rs#L11563) | Turning the stabilizer on for Ink only is saved per pen: Pencil and Eraser stay on Basic smoothing after a reload. |
-| [`the_pen_slots_outlast_a_restart`](../../src/app.rs#L11578) | The pen slots outlast a restart: how many, and each one's name, icon, brush, smoothing and sizes. The app comes back on the first. |
-| [`the_first_two_slots_are_written_where_an_older_build_reads_them`](../../src/app.rs#L11605) | A build from before the slots finds the first two where the pencil and the ink always were, and the eraser where it was; and prefs from such a build come back the same. |
-| [`prefs_from_before_the_pen_slots_make_the_pencil_and_ink_slots`](../../src/app.rs#L11640) | A prefs file from before the pen slots gives its pencil and ink as the first two slots, and every other tool its own brush, as they were. |
-| [`hidden_panels_and_the_layout_reset_outlast_a_restart`](../../src/app.rs#L11659) | A panel layout reset shows every panel again; hidden panels and the reset counter are saved and come back after a reload. |
-| [`the_color_scheme_and_custom_colors_outlast_a_restart`](../../src/app.rs#L11677) | The default theme is Graphite; a Custom theme and its colours are saved and restored. |
-| [`a_screen_pick_keeps_the_brush`](../../src/app.rs#L11693) | Picking a colour from the screen changes only the brush colour, not its engine or size. |
-| [`a_new_project_keeps_the_brushes`](../../src/app.rs#L11706) | Starting a new project keeps every tool's brush settings and switches back to the Pencil. |
-| [`shape_shares_its_size_with_the_last_pen`](../../src/app.rs#L11720) | The Shape tool takes the size of the pen used last, and a size set on Shape goes back to that pen; the other pen keeps its own size, and Shape keeps its own hard edge (only size is shared). |
-| [`size_keys_keep_shape_and_the_pen_in_step`](../../src/app.rs#L11744) | With the full UI drawn, the `[` / `]` size keys change Ink's size and Shape picks it up, and a size change on Shape goes back to Ink. |
-| [`a_shape_thickness_is_saved_with_its_pen`](../../src/app.rs#L11795) | A thickness set on Shape is saved with the pen it follows, so after a restart both that pen and Shape have it. |
-| [`a_screen_pick_on_shape_keeps_the_pen_size`](../../src/app.rs#L11811) | Picking a colour from the screen while on Shape stays on Shape and does not change its size (or the pen's). |
-| [`a_stabilized_stroke_finishes_at_pen_up`](../../src/app.rs#L11827) | With the Stabilizer on, lifting the pen finishes the line to where the pen lifted, even if no UI frame ran between pen events to advance it. |
-| [`each_pen_keeps_its_own_smoothing`](../../src/app.rs#L11853) | Turning the stabilizer on for Ink does not affect Pencil or Eraser strokes, and Fill has no smoothing at all. |
-| [`the_smoothing_keys_change_the_pen_in_hand`](../../src/app.rs#L11878) | The Stabilizer key toggles the current pen to Stabilizer and back to what it had; the cycle key steps through Weighted, Stabilizer, None, Basic; neither changes other pens or does anything on a tool without smoothing. |
-| [`brushes_saved_before_the_perspective_tool_survive`](../../src/app.rs#L11906) | A saved brush list from before the Perspective tool existed (7 entries) is still restored, while a list of any other wrong length is thrown away. |
-| [`perspective_prefs_round_trip_and_default_when_missing`](../../src/app.rs#L11919) | Perspective settings survive a save/load round trip, and preferences from before grids existed load with the default grid. |
-| [`the_backdrop_is_kept_between_runs_and_across_new_projects`](../../src/app.rs#L11934) | The canvas backdrop colour and opacity are saved, kept across File > New, and default correctly in old preferences; an old "Polygon" selection shape opens as the freehand lasso, and an old checkerboard setting still loads. |
-| [`the_onion_strip_round_trips_and_old_ranges_carry_over`](../../src/app.rs#L11959) | Per-step onion show/hide and opacity survive a round trip, and an old "prev = 3" setting turns into three lit steps back (and one forward). |
-| [`the_magic_select_settings_round_trip_and_old_prefs_get_defaults`](../../src/app.rs#L11973) | Magic-wand selection settings survive a round trip and the app's own save; preferences without them, or with only some fields, fill in defaults. |
-| [`onion_layers_are_the_active_one_and_those_switched_on`](../../src/app.rs#L12006) | Onion skin shows on the active layer plus layers with their own onion switch on, but not on hidden layers, not during playback, and not when onion skin is off. |
-| [`saving_a_preset_needs_a_name_and_replaces_one_it_matches`](../../src/app.rs#L12033) | Saving a New Project preset needs a non-blank name (trimmed); saving under an existing name (any case) overwrites that preset in place and keeps its star. |
-| [`renaming_a_preset_rejects_blank_and_taken_names`](../../src/app.rs#L12053) | Renaming a preset refuses a blank name or one another preset already has, but allows changing the case of its own name. |
-| [`only_one_preset_is_starred`](../../src/app.rs#L12066) | Only one preset can be the starred default: starring another moves the star, starring the starred one clears it, and deleting it leaves none starred. |
-| [`new_project_opens_on_the_starred_preset_as_saved`](../../src/app.rs#L12084) | With no starred preset the New Project dialog starts at the current project's size; with one it starts at that preset, and applying a preset keeps its own orientation. |
-| [`presets_round_trip_and_default_to_none_when_missing`](../../src/app.rs#L12106) | Presets survive a save/load round trip, and preferences from before presets existed load with none. |
-| [`a_pinned_drawing_is_ghosted_once_in_the_pin_colour`](../../src/app.rs#L12125) | A drawing pinned in the onion skin is ghosted once in the pin's colour and not again as a normal onion step; switching onion skin off hides pins too. |
-| [`only_changed_pixels_are_marked_for_upload`](../../src/app.rs#L12157) | Timeline-structure edits (adding frames and keys) mark no texture for re-upload, and a one-pixel edit marks only that pixel's rectangle. |
-| [`undo_of_a_structural_edit_uploads_nothing`](../../src/app.rs#L12180) | Undoing a structural edit (adding a frame) marks no cell for re-upload. |
-| [`undo_of_a_stroke_uploads_its_rect`](../../src/app.rs#L12192) | Undoing a pixel patch marks only that patch's rectangle for re-upload, not the whole cell. |
-| [`fade_others_splits_above_and_below_the_active_layer`](../../src/app.rs#L12224) | With "fade others" on, layers below the active one are drawn at the "below" opacity, layers above at the "above" opacity, and the active layer at full strength. |
-| [`fade_others_spares_reference_and_lines_from_layers`](../../src/app.rs#L12231) | Reference layers, and the layer the active layer takes its lines from, are not faded; another layer's lines link does not count. |
-| [`the_key_link_toggle_links_the_layer_below`](../../src/app.rs#L12246) | The key-link shortcut links the current layer's keys to the nearest drawing layer below (skipping a group header), pressing it again unlinks, the bottom layer has nothing to link to, and linking is not an undo step. |
-| [`a_cleanup_layer_is_linked_and_one_undo`](../../src/app.rs#L12265) | "New cleanup layer" adds a layer directly above the rough, named "<rough> clean", key-linked to it and made active, and one undo takes it all back. |
-| [`fade_others_lifts_while_playing_or_switched_off`](../../src/app.rs#L12284) | During playback, or once the toggle is switched off, every layer shows at full opacity. |
-| [`a_dropped_drawing_lives_as_long_as_undo_can_reach_it`](../../src/app.rs#L12297) | A deleted layer's drawing is kept while undo can still restore it, and is freed (made a tombstone, texture dropped) once that undo step has fallen out of history, without renumbering other cells. |
-| [`packing_changes_nothing_on_screen_or_in_export`](../../src/app.rs#L12327) | Packing an idle cell to save memory leaves its uploaded texture and its flattened export pixels exactly the same. |
-| [`the_packer_leaves_the_drawing_being_drawn_alone`](../../src/app.rs#L12357) | The idle-cell packer never packs the cell a stroke is drawing into, even off the active slot, but does pack it once the stroke is done. |
-| [`play_shortcut_starts_from_the_current_frame`](../../src/app.rs#L12376) | Starting playback by shortcut steps from the frame the playhead is on: the first tick only starts the clock rather than jumping by however long it was paused. |
-| [`stopping_goes_back_to_the_start_frame_unless_paused_here`](../../src/app.rs#L12396) | Play/Pause returns to the frame playback started on when stopped, while the "pause here" action stops on the current frame. |
-| [`running_out_with_the_loop_off_goes_back_to_the_start_frame`](../../src/app.rs#L12421) | With looping off, playback that reaches the end of the range stops and returns to the start frame. |
-| [`fade_others_starts_off`](../../src/app.rs#L12437) | "Fade others" is session-only: a fresh state always starts with it off. |
-| [`perf_big_layer`](../../src/app.rs#L12446) | `#[ignore]` timing probe, not pass/fail: compares old and new ways of uploading, ghosting, blank-scanning and snapshotting one cell of a 3×-wide 4K frame. Run with `cargo test --release perf_big_layer -- --ignored --nocapture`. |
-| [`perf_liquify`](../../src/app.rs#L12624) | `#[ignore]` timing probe: Liquify pen-down, move, per-frame and apply times for several canvas and brush sizes. Run with `cargo test --release perf_liquify -- --ignored --nocapture`. |
-| [`perf_big_canvas_stroke`](../../src/app.rs#L12696) | `#[ignore]` timing probe: stage-by-stage stroke timings (pen-down, stroke frames, pen-up, upload and undo sizes) on a big 4320×7680 canvas for both brush engines, or on the `.anim` named by the `ANIM_PROBE` environment variable. |
-| [`perf_user_strokes`](../../src/app.rs#L12854) | The user's own pens (from a `ui_prefs` blob) on a real project, as wall-clock strokes. Not a pass/fail test — run it for the numbers: `PREFS_PROBE=<ui_prefs.ron> ANIM_PROBE=<x.anim> cargo test --release perf_user_strokes -- --ignored --nocapture` |
+| [`a_clipped_layer_shows_only_over_its_base`](../../src/app.rs#L9072) | A layer clipped to the one below is uploaded opaque only where the base has ink and see-through elsewhere, and its plain (unclipped) texture is never made. |
+| [`painting_the_base_redoes_just_that_rect_of_the_clip`](../../src/app.rs#L9087) | Inking a small block on the base layer re-cuts only that 10×10 patch of the clipped layer's texture (a partial upload), not the whole image. |
+| [`a_flipped_or_turned_base_recuts_its_clipped_layer`](../../src/app.rs#L9115) | Flipping the base horizontally moves the visible part of the clipped layer to the other side; a quarter turn (which changes the base's size) still cuts cleanly, and undo brings the original back. |
+| [`hiding_the_base_hides_the_clipped_layer_and_unclipping_restores_it`](../../src/app.rs#L9138) | A hidden base makes its clipped layer disappear too, and turning clipping off draws the layer plain again from its own cell texture. |
+| [`a_stroke_on_a_clipped_layer_shows_while_it_is_drawn`](../../src/app.rs#L9154) | While a stroke is still in progress on a clipped layer, the clip texture is refreshed for just the stroke's rectangle, so the stroke is visible as you draw. |
+| [`merging_a_clipped_layer_down_keeps_only_what_showed`](../../src/app.rs#L9171) | Merging a clipped layer into its base keeps only the part that was visible (red over the base) and drops the clipped-away part. |
+| [`layer_keys_walk_the_stack_and_stop_at_the_ends`](../../src/app.rs#L9191) | The select above / below / top / bottom shortcuts move the active layer and stop at the ends without wrapping; "pick 1..4" counts rows from the top and ignores a row that does not exist. |
+| [`moving_a_layer_by_key_is_one_undo_step_and_free_at_the_ends`](../../src/app.rs#L9216) | Moving a layer up by shortcut takes the selection with it and is one undo step; trying to move the top layer further up adds no undo entry. |
+| [`the_layer_shortcuts_toggle_clip_and_alpha_lock`](../../src/app.rs#L9232) | The clip and alpha-lock shortcuts switch those flags on the current layer on and back off. |
+| [`the_rename_key_shows_the_layer_s_row`](../../src/app.rs#L9246) | The rename key opens the active layer's name for editing, bringing back the Layers panel and unfolding the group it is in. |
+| [`a_stroke_on_an_alpha_locked_layer_only_recolours`](../../src/app.rs#L9266) | On an alpha-locked layer an Ink stroke recolours pixels that already have ink but leaves empty pixels empty. |
+| [`a_project_without_clipping_makes_no_clip_textures`](../../src/app.rs#L9290) | When no layer is clipped, a texture sync creates no clip textures at all (no cost for projects that do not use clipping). |
+| [`dragging_sideways_shuts_the_gap_live_and_lands_as_one_undo`](../../src/app.rs#L9345) | Dragging sideways after pressing the bucket raises the gap-closing setting step by step (8 px dead zone, then one step per 12 px), re-runs the fill live so the leak through the hole stops, and the whole press ends as one undo step; the new gap value stays for the next press. |
+| [`dragging_up_grows_the_expand_and_back_down_undoes_it`](../../src/app.rs#L9368) | Dragging up raises the fill's "expand" so the colour tucks under the line, and dragging back down lowers it again and gives the line back, still as one undo step. |
+| [`a_plain_tap_fills_once`](../../src/app.rs#L9385) | A tap with a few pixels of wobble stays inside the dead zone: the settings do not change and exactly one fill lands. |
+| [`cancelling_a_fill_press_leaves_nothing_behind`](../../src/app.rs#L9399) | Cancelling a fill press mid-drag removes the live fill entirely, and lifting the pen afterwards records no undo step. |
+| [`reading_all_visible_layers_walls_the_fill_with_another_layers_lines`](../../src/app.rs#L9414) | With "fill reads all visible layers" on, a fill on an empty layer is stopped by line art on another layer; with it off (or with the line layer hidden) the fill floods everywhere. |
+| [`tabbing_the_panels_back_leaves_the_shortcuts_live`](../../src/app.rs#L9441) | Pressing Tab to bring the panels back from mini-timeline mode must not leave a panel button focused (egui also reads Tab as "focus next"), otherwise the next shortcut (Q for Pencil) would be swallowed. |
+| [`capturing_a_bare_modifier_in_settings`](../../src/app.rs#L9485) | When rebinding a hold action in Settings, a bare Shift is captured once it is released; a press action ignores a bare Shift and waits for a real key (Shift+I). |
+| [`space_held_for_pan_does_not_click_a_focused_button`](../../src/app.rs#L9536) | When Space is bound to canvas pan, pressing it does not click a focused button; when it is not bound, Space clicks the button as normal. |
+| [`a_pinned_wheel_gives_every_tool_one_colour`](../../src/app.rs#L9586) | Unpinned, each tool keeps its own colour; pinning the colour wheel shares one colour across all tools, unpinning lets them drift apart again, and the shortcut toggles the pin. |
+| [`an_opacity_drag_sets_the_pick_in_one_undo_step`](../../src/app.rs#L9615) | Dragging the opacity slider with several layers picked sets every picked layer, and the whole drag (many frames, repeated commits) is one undo step. |
+| [`last_layer_survives_adding_and_deleting_layers`](../../src/app.rs#L9638) | "Go to last layer" leads back to the layer you were on before adding a new one, and still leads there after the layer you jumped to is deleted. |
+| [`tab_reaches_its_own_binding_from_a_focused_field`](../../src/app.rs#L9668) | With Tab bound to "last layer", pressing Tab while a text field has focus still runs that binding (and Shift+Tab does not), rather than a hard-wired panel toggle. |
+| [`krita_save_lands_as_one_undo_step`](../../src/app.rs#L9731) | End to end on a real temp file: send to Krita, a simulated Krita save, the watcher noticing it, and the pull landing as one undo step; a reference background layer is never sent and never touched, and seeing the same save again changes nothing. |
+| [`helper_round_reloads_in_place`](../../src/app.rs#L9861) | With the Krita helper plugin in use, a send asks the helper first, waits for "ready", writes the file, posts "sent", and on "reloaded" shows the "Updated in Krita" toast. |
+| [`helper_saves_krita_edits_first`](../../src/app.rs#L9889) | If Krita has unsaved edits, the helper saves them and they arrive here as an undo step before the file is rewritten, so the reloaded file has both sides' changes. |
+| [`silent_helper_falls_back_to_a_plain_send`](../../src/app.rs#L9912) | If the helper never answers, the send falls back to a plain file write and the toast says the helper didn't answer. |
+| [`unreadable_krita_save_changes_nothing_then_recovers`](../../src/app.rs#L9932) | A half-written `.kra` is reported ("Couldn't read") and changes nothing; the next good save still comes in. |
+| [`a_second_send_during_a_round_is_ignored`](../../src/app.rs#L9951) | Clicking Send again while a helper round is running sends no second request. |
+| [`resend_brings_in_an_unread_krita_save_first`](../../src/app.rs#L9965) | Without the helper, a re-send first pulls in a Krita save the watcher hasn't read yet, so it is not overwritten. |
+| [`layer_send_takes_only_that_layer`](../../src/app.rs#L10027) | Sending one layer from the layer menu writes only that layer to the `.kra`; Krita's later save changes that layer and leaves the unsent layer as it was. |
+| [`layer_resend_narrows_a_whole_link`](../../src/app.rs#L10049) | When the whole project is linked, re-sending a single layer narrows Krita's file to that layer; the other layer stays here, unlinked, and is not deleted by Krita's next save. |
+| [`layer_send_of_a_reference_layer_sends_nothing`](../../src/app.rs#L10074) | Sending a reference layer is refused before anything starts (no link is made) and the toast says it "stays here". |
+| [`layer_gone_before_the_send_ends_the_round`](../../src/app.rs#L10085) | If the layer a re-send was for no longer exists, the round ends with a "gone" note, the file is left untouched, and the link keeps going. |
+| [`dirty_regions_union_and_full_wins`](../../src/app.rs#L10111) | Combining dirty regions: clean plus a rect is that rect, two rects merge into their bounding box, and a "whole cell changed" mark swallows any rect. |
+| [`uploads_patch_inside_the_texture_and_recrop_past_it`](../../src/app.rs#L10137) | `plan_upload` keeps a texture when nothing changed, sends a patch for an edit inside the cropped texture (or only the overlapping part of an eraser pass), and rebuilds (re-crops) when the drawing spreads past it; under a live stroke a small cell grows to its whole size. |
+| [`a_stroke_texture_grows_with_room_to_spare`](../../src/app.rs#L10172) | On a huge (4320×7680) cell, a stroke's texture is the stroke's area grown by half again and at least `STROKE_ROOM`, never the whole cell at once; a brand-new blank drawing is not scanned, and going past the room rebuilds with room around the new extent. |
+| [`a_cell_texture_holds_just_its_drawing`](../../src/app.rs#L10203) | A blank cell gets a 1×1 texture; an inked cell gets a texture cropped to the drawing plus a 2-pixel clear rim; small edits are patched at texture (not cell) coordinates; ink elsewhere re-crops around all of it. |
+| [`a_stroke_past_the_drawing_takes_the_whole_cell_once`](../../src/app.rs#L10232) | On a normal-sized cell, a stroke that goes outside the existing drawing makes the texture cover the whole cell once, and the rest of the stroke is sent as small patches. |
+| [`resting_on_a_drawing_readies_its_stroke_snapshot`](../../src/app.rs#L10257) | Pausing on a drawing (not just passing through) pre-takes its "before" snapshot so pen-down has nothing to copy, and undo of the stroke restores it exactly; under auto-key it clears the snapshot instead, and during playback it does nothing. |
+| [`auto_key_ghosts_the_held_drawing_ahead_of_the_stroke`](../../src/app.rs#L10309) | With auto-key and onion skin on, resting on a frame builds the held drawing's onion "ghost" texture early, so when a stroke starts a new drawing the ghost is already there and not built again. |
+| [`a_cell_image_is_its_premultiplied_pixels`](../../src/app.rs#L10341) | `cell_image` (the fast, possibly threaded reader) gives exactly the same image as premultiplying a copy of the pixels, for several rectangles, on packed and unpacked cells. |
+| [`a_spreading_stroke_streams_and_pen_up_sends_only_the_rest`](../../src/app.rs#L10415) | On a 3000×4000 canvas, for both the ribbon and Krita brush engines, a long stroke's texture is re-made at most 6 times, always matches the cell pixel for pixel, and pen-up uploads only a small leftover (under 1/20 of the stroke's box). |
+| [`the_budget_drops_the_least_recently_shown_first`](../../src/app.rs#L10459) | Over the texture memory budget, the least recently shown textures are dropped first and only until it fits; under budget nothing is dropped. |
+| [`playback_drops_the_most_recently_shown_first`](../../src/app.rs#L10467) | During playback the order flips: the most recently shown texture goes first, because the loop comes back to the oldest one soonest. |
+| [`the_budget_never_drops_what_is_on_screen`](../../src/app.rs#L10474) | Textures used on the current frame are never evicted, even when they alone exceed the budget. |
+| [`ghosts_of_big_cells_are_small_and_keep_their_coverage`](../../src/app.rs#L10481) | Onion-skin ghosts of huge cells are shrunk (to at most `GHOST_MAX_SIDE`), small cells stay 1:1, a solid block stays solid and half coverage averages to half alpha. |
+| [`a_packed_cell_makes_the_same_ghost`](../../src/app.rs#L10506) | A packed (memory-compacted) cell produces exactly the same ghost as the unpacked one, including drawings that start partway through a ghost texel and edge texels. |
+| [`a_ghost_that_needs_no_shrinking_is_the_plain_silhouette`](../../src/app.rs#L10526) | When no shrinking is needed, the ghost's alpha is exactly each pixel's alpha (a tinted silhouette). |
+| [`blank_means_no_coverage_anywhere`](../../src/app.rs#L10534) | `no_alpha` treats colour with zero alpha as blank, notices a non-zero alpha in the very last pixel, and works on unaligned slices too. |
+| [`a_keyed_grid_tweens_as_the_frame_moves_and_undo_takes_a_key_back`](../../src/app.rs#L10575) | A grid keyed at frames 0 and 20 sits halfway (linear tween) at frame 10; undo removes the second key and the grid returns to the single key's pose, redo brings it back. |
+| [`inserting_frames_before_moves_grid_keys_in_one_undo`](../../src/app.rs#L10600) | Inserting frames before the playhead shifts grid keys along with camera keys and drawings in one undo step; deleting and adding frames shift them too, and a key on a deleted frame goes with it. |
+| [`dragging_a_keyed_grid_keys_the_frame_as_one_undo_step`](../../src/app.rs#L10639) | With auto-key on, dragging a keyed grid adds a key on the current frame (one undo step) so the move sticks; with auto-key off the drag only lasts until the frame changes, like the camera. |
+| [`a_grid_without_keys_just_moves`](../../src/app.rs#L10675) | Dragging a grid that has no keys moves it without creating any key, and the drag is still one undo step. |
+| [`a_grid_on_the_camera_rides_it_and_switching_keeps_it_in_place`](../../src/app.rs#L10687) | Switching a grid to follow the camera does not make it jump; it then moves with the camera and, when the camera zooms in, shrinks in document space so it keeps its size in the shot. |
+| [`a_grid_on_a_layer_finds_it_again_by_name_next_session`](../../src/app.rs#L10707) | A grid following a layer moves with that layer's transform, and when its stored layer id is lost (as after a restart) it finds the layer again by name. |
+| [`each_file_keeps_its_own_grids`](../../src/app.rs#L10727) | Grids are remembered per `.anim` path: switching files swaps grid sets, Save As copies them to the new path while the old file keeps its own, a new project starts with one default grid, and the store goes into the preferences. |
+| [`a_walls_top_corner_drags_its_height_and_nothing_else_moves_it`](../../src/app.rs#L10760) | Dragging a wall grid's top corner changes only its height while its base stays on the floor; pressing inside the wall selects it without starting a move; undo restores the height. |
+| [`dragging_a_grid_corner_moves_only_that_corner`](../../src/app.rs#L10788) | Dragging a corner handle moves just that corner (the other three stay put), and moves after release do nothing. |
+| [`a_locked_grid_is_selected_but_not_moved`](../../src/app.rs#L10806) | Pressing a locked grid makes it the active grid, but dragging does not move it. |
+| [`pressing_another_grid_makes_it_active`](../../src/app.rs#L10821) | Pressing inside a second grid makes it active and drags only it; pressing empty canvas grabs nothing and keeps the current selection. |
+| [`a_folding_corner_drag_is_refused`](../../src/app.rs#L10840) | A corner drag that would fold the grid's quad (cross the far diagonal) is ignored and the last valid shape is kept. |
+| [`an_extra_vp_slides_along_the_horizon_until_pulled_off_and_sticks_back`](../../src/app.rs#L10851) | An extra vanishing point stays on the horizon line while dragged near it, comes free when pulled well away, and snaps back onto the horizon when brought close again. |
+| [`moving_a_grid_takes_its_extra_vps_along`](../../src/app.rs#L10883) | Moving a whole grid moves its extra vanishing points by the same amount. |
+| [`a_stroke_heading_for_an_extra_vp_locks_onto_it`](../../src/app.rs#L10897) | With snap on, a stroke heading toward an extra vanishing point locks onto the line through it rather than the grid's rows or columns. |
+| [`snap_locks_a_stroke_to_one_grid_direction`](../../src/app.rs#L10918) | With snap on, a stroke is held at its start until its direction is clear, then locks to one grid direction and stays locked even if the hand drifts; with snap off points pass straight through. |
+| [`a_near_vertical_stroke_follows_the_vanishing_point_not_the_vertical`](../../src/app.rs#L10939) | On a one-point floor grid, a nearly vertical stroke leans toward the vanishing point along the grid's column; with "snap verticals" on, it stays truly vertical. |
+| [`a_stroke_snaps_to_whichever_visible_guide_fits_it_best`](../../src/app.rs#L10978) | A stroke snaps to whichever visible guide fits it best. |
+| [`snap_strength_pulls_part_way_onto_the_line`](../../src/app.rs#L11002) | Snap strength pulls part way onto the line. |
+| [`the_eraser_can_be_let_off_snapping`](../../src/app.rs#L11015) | The eraser can be let off snapping. |
+| [`freehand_guides_pick_the_way_but_leave_the_stroke_alone`](../../src/app.rs#L11031) | Freehand guides pick the way but leave the stroke alone. |
+| [`a_press_on_a_ruler_draws_along_it_from_the_first_point`](../../src/app.rs#L11067) | A press on a ruler draws along it from the first point. |
+| [`an_ellipse_with_rings_keeps_a_stroke_on_the_ring_it_started_on`](../../src/app.rs#L11084) | An ellipse with rings keeps a stroke on the ring it started on. |
+| [`a_vanishing_point_guide_sends_strokes_to_its_point`](../../src/app.rs#L11102) | A vanishing point guide sends strokes to its point. |
+| [`a_horizontal_pan_bends_a_level_stroke_down_to_its_side_points`](../../src/app.rs#L11114) | A horizontal pan bends a level stroke down to its side points. |
+| [`a_fisheye_bows_a_downward_stroke_through_its_top_and_bottom_points`](../../src/app.rs#L11136) | A fisheye bows a downward stroke through its top and bottom points. |
+| [`a_360_pan_takes_a_stroke_on_round_past_the_loop`](../../src/app.rs#L11158) | A 360 pan takes a stroke on round past the loop. |
+| [`a_pans_handles_stretch_it_and_bend_its_curves_each_one_undo`](../../src/app.rs#L11175) | A pans handles stretch it and bend its curves each one undo. |
+| [`a_ruler_end_drag_shows_its_heading`](../../src/app.rs#L11204) | A ruler end drag shows its heading. |
+| [`shapes_lie_only_on_a_plane`](../../src/app.rs#L11216) | Shapes lie only on a plane. |
+| [`a_rect_lies_on_the_grid_when_snap_is_on`](../../src/app.rs#L11255) | With snap on, a Shape-tool rectangle is drawn lying on the perspective floor (edges follow the grid's rows and leaning columns), not as a flat screen rectangle. |
+| [`with_snap_off_a_rect_stays_flat`](../../src/app.rs#L11267) | With snap off, the same drag draws a plain flat rectangle. |
+| [`a_rect_lies_on_the_grid_on_a_transformed_layer_too`](../../src/app.rs#L11276) | On a scaled, rotated and moved layer, the snapped rectangle still lands in the same place on screen as on an untransformed layer. |
+| [`shift_squares_a_rect_up_in_grid_cells`](../../src/app.rs#L11294) | Holding Shift while drawing a snapped rectangle makes it square in grid cells (equal number of columns and rows); letting go of Shift frees it again. |
+| [`a_shape_line_snaps_like_a_stroke`](../../src/app.rs#L11313) | A Shape-tool line snaps to one grid direction like a pen stroke (it does not lie on the plane), while a rectangle is not direction-locked but lies on the plane instead. |
+| [`shift_down_at_the_press_locks_only_once_pressed_again`](../../src/app.rs#L11354) | If Shift was already down when the drag began (it chose a pan or selection mode), it does not lock an axis until it is released and pressed again; if it goes down partway, it locks at once. |
+| [`shift_partway_turns_a_shape_line_to_a_fifteen_degree_step`](../../src/app.rs#L11372) | Pressing Shift mid-drag snaps a Shape line drawn at 50° to the nearest 15° step (45°), and the final line is drawn along that angle. |
+| [`a_held_line_is_level_on_the_canvas_or_the_screen`](../../src/app.rs#L11392) | The lock's "level" direction is the canvas horizontal, or the screen horizontal when the view is rotated and screen axes are chosen, and it is turned back by the layer's own rotation in cell pixels. |
+| [`shift_partway_squares_a_flat_rect`](../../src/app.rs#L11408) | Pressing Shift mid-drag turns a flat rectangle into a square as tall as it is wide. |
+| [`a_mid_key_down_at_the_press_counts_only_once_pressed_again`](../../src/app.rs#L11435) | Like Shift, the move and centre keys held when the drag began do not count until released and pressed again mid-drag. |
+| [`the_move_key_partway_slides_a_flat_rect`](../../src/app.rs#L11446) | Holding the move key (Space) mid-drag slides the rectangle without resizing it; releasing it resumes growing from where it was slid to, and the result is drawn there, not at the press. |
+| [`the_centre_key_partway_grows_a_rect_from_the_press`](../../src/app.rs#L11464) | Holding the centre key (Alt) makes the rectangle grow out from the press point in both directions, and with Shift as well it becomes a square centred on the press. |
+| [`a_centred_line_runs_both_ways_from_the_press`](../../src/app.rs#L11482) | A centred Shape line runs equally both ways from the press point, and with the move key too its middle follows the pointer. |
+| [`the_move_key_slides_a_rect_along_its_grid`](../../src/app.rs#L11497) | Sliding a perspective-snapped rectangle keeps it the same number of grid cells across while it gets smaller on screen as it moves up the floor toward the horizon. |
+| [`a_snapped_line_slid_stays_snapped_from_where_it_went`](../../src/app.rs#L11520) | Sliding a snapped line moves it to another grid row, and after the key is released it stays snapped to that new row. |
+| [`shift_partway_holds_a_stroke_to_an_axis_from_where_it_was`](../../src/app.rs#L11543) | Pressing Shift mid-stroke holds the stroke still until a direction shows, then keeps it on that axis from the point where Shift went down; releasing frees it, and a new press starts a new hold from the current point. |
+| [`shift_partway_holds_a_grid_move_to_an_axis`](../../src/app.rs#L11565) | Pressing Shift while moving a perspective grid restricts the move to horizontal or vertical, whichever the pointer is going along. |
+| [`next_grid_cycles_the_visible_grids_and_wraps`](../../src/app.rs#L11579) | The "next grid" shortcut cycles through visible grids, skipping hidden ones and wrapping around; with only one visible it stays put, and with no grids it does not crash. |
+| [`selecting_the_tool_brings_back_a_grid`](../../src/app.rs#L11602) | Choosing the Perspective tool when there are no grids creates one and makes it active. |
+| [`write_prefs_fixture`](../../src/app.rs#L11668) | Ignored by default (`#[ignore]`); run by hand with `cargo test write_prefs_fixture -- --ignored` to regenerate the old-format `src/testdata/ui_prefs_v1.ron` fixture. It checks nothing itself. |
+| [`prefs_written_before_the_brush_library_still_load`](../../src/app.rs#L11678) | A `ui.ron` from before the Krita brush library still loads with every saved value intact (one unreadable field would silently reset all preferences); newer fields get defaults, old onion sliders become the onion strip, and old fills stay grain-free. |
+| [`the_active_brush_is_saved_with_its_latest_changes`](../../src/app.rs#L11717) | Saving stores the active tool's brush as it is right now, not as it was at the last tool switch. |
+| [`each_pen_s_smoothing_outlasts_a_restart`](../../src/app.rs#L11732) | Turning the stabilizer on for Ink only is saved per pen: Pencil and Eraser stay on Basic smoothing after a reload. |
+| [`the_pen_slots_outlast_a_restart`](../../src/app.rs#L11747) | The pen slots outlast a restart: how many, and each one's name, icon, brush, smoothing and sizes. The app comes back on the first. |
+| [`the_first_two_slots_are_written_where_an_older_build_reads_them`](../../src/app.rs#L11774) | A build from before the slots finds the first two where the pencil and the ink always were, and the eraser where it was; and prefs from such a build come back the same. |
+| [`prefs_from_before_the_pen_slots_make_the_pencil_and_ink_slots`](../../src/app.rs#L11809) | A prefs file from before the pen slots gives its pencil and ink as the first two slots, and every other tool its own brush, as they were. |
+| [`hidden_panels_and_the_layout_reset_outlast_a_restart`](../../src/app.rs#L11828) | A panel layout reset shows every panel again; hidden panels and the reset counter are saved and come back after a reload. |
+| [`the_color_scheme_and_custom_colors_outlast_a_restart`](../../src/app.rs#L11846) | The default theme is Graphite; a Custom theme and its colours are saved and restored. |
+| [`a_screen_pick_keeps_the_brush`](../../src/app.rs#L11862) | Picking a colour from the screen changes only the brush colour, not its engine or size. |
+| [`a_new_project_keeps_the_brushes`](../../src/app.rs#L11875) | Starting a new project keeps every tool's brush settings and switches back to the Pencil. |
+| [`shape_shares_its_size_with_the_last_pen`](../../src/app.rs#L11889) | The Shape tool takes the size of the pen used last, and a size set on Shape goes back to that pen; the other pen keeps its own size, and Shape keeps its own hard edge (only size is shared). |
+| [`size_keys_keep_shape_and_the_pen_in_step`](../../src/app.rs#L11913) | With the full UI drawn, the `[` / `]` size keys change Ink's size and Shape picks it up, and a size change on Shape goes back to Ink. |
+| [`a_shape_thickness_is_saved_with_its_pen`](../../src/app.rs#L11964) | A thickness set on Shape is saved with the pen it follows, so after a restart both that pen and Shape have it. |
+| [`a_screen_pick_on_shape_keeps_the_pen_size`](../../src/app.rs#L11980) | Picking a colour from the screen while on Shape stays on Shape and does not change its size (or the pen's). |
+| [`a_stabilized_stroke_finishes_at_pen_up`](../../src/app.rs#L11996) | With the Stabilizer on, lifting the pen finishes the line to where the pen lifted, even if no UI frame ran between pen events to advance it. |
+| [`each_pen_keeps_its_own_smoothing`](../../src/app.rs#L12022) | Turning the stabilizer on for Ink does not affect Pencil or Eraser strokes, and Fill has no smoothing at all. |
+| [`the_smoothing_keys_change_the_pen_in_hand`](../../src/app.rs#L12047) | The Stabilizer key toggles the current pen to Stabilizer and back to what it had; the cycle key steps through Weighted, Stabilizer, None, Basic; neither changes other pens or does anything on a tool without smoothing. |
+| [`brushes_saved_before_the_perspective_tool_survive`](../../src/app.rs#L12075) | A saved brush list from before the Perspective tool existed (7 entries) is still restored, while a list of any other wrong length is thrown away. |
+| [`perspective_prefs_round_trip_and_default_when_missing`](../../src/app.rs#L12088) | Perspective settings survive a save/load round trip, and preferences from before grids existed load with the default grid. |
+| [`the_backdrop_is_kept_between_runs_and_across_new_projects`](../../src/app.rs#L12103) | The canvas backdrop colour and opacity are saved, kept across File > New, and default correctly in old preferences; an old "Polygon" selection shape opens as the freehand lasso, and an old checkerboard setting still loads. |
+| [`the_onion_strip_round_trips_and_old_ranges_carry_over`](../../src/app.rs#L12128) | Per-step onion show/hide and opacity survive a round trip, and an old "prev = 3" setting turns into three lit steps back (and one forward). |
+| [`the_magic_select_settings_round_trip_and_old_prefs_get_defaults`](../../src/app.rs#L12142) | Magic-wand selection settings survive a round trip and the app's own save; preferences without them, or with only some fields, fill in defaults. |
+| [`onion_layers_are_the_active_one_and_those_switched_on`](../../src/app.rs#L12175) | Onion skin shows on the active layer plus layers with their own onion switch on, but not on hidden layers, not during playback, and not when onion skin is off. |
+| [`saving_a_preset_needs_a_name_and_replaces_one_it_matches`](../../src/app.rs#L12202) | Saving a New Project preset needs a non-blank name (trimmed); saving under an existing name (any case) overwrites that preset in place and keeps its star. |
+| [`renaming_a_preset_rejects_blank_and_taken_names`](../../src/app.rs#L12222) | Renaming a preset refuses a blank name or one another preset already has, but allows changing the case of its own name. |
+| [`only_one_preset_is_starred`](../../src/app.rs#L12235) | Only one preset can be the starred default: starring another moves the star, starring the starred one clears it, and deleting it leaves none starred. |
+| [`new_project_opens_on_the_starred_preset_as_saved`](../../src/app.rs#L12253) | With no starred preset the New Project dialog starts at the current project's size; with one it starts at that preset, and applying a preset keeps its own orientation. |
+| [`presets_round_trip_and_default_to_none_when_missing`](../../src/app.rs#L12275) | Presets survive a save/load round trip, and preferences from before presets existed load with none. |
+| [`a_pinned_drawing_is_ghosted_once_in_the_pin_colour`](../../src/app.rs#L12294) | A drawing pinned in the onion skin is ghosted once in the pin's colour and not again as a normal onion step; switching onion skin off hides pins too. |
+| [`only_changed_pixels_are_marked_for_upload`](../../src/app.rs#L12326) | Timeline-structure edits (adding frames and keys) mark no texture for re-upload, and a one-pixel edit marks only that pixel's rectangle. |
+| [`undo_of_a_structural_edit_uploads_nothing`](../../src/app.rs#L12349) | Undoing a structural edit (adding a frame) marks no cell for re-upload. |
+| [`undo_of_a_stroke_uploads_its_rect`](../../src/app.rs#L12361) | Undoing a pixel patch marks only that patch's rectangle for re-upload, not the whole cell. |
+| [`fade_others_splits_above_and_below_the_active_layer`](../../src/app.rs#L12393) | With "fade others" on, layers below the active one are drawn at the "below" opacity, layers above at the "above" opacity, and the active layer at full strength. |
+| [`fade_others_spares_reference_and_lines_from_layers`](../../src/app.rs#L12400) | Reference layers, and the layer the active layer takes its lines from, are not faded; another layer's lines link does not count. |
+| [`the_key_link_toggle_links_the_layer_below`](../../src/app.rs#L12415) | The key-link shortcut links the current layer's keys to the nearest drawing layer below (skipping a group header), pressing it again unlinks, the bottom layer has nothing to link to, and linking is not an undo step. |
+| [`a_cleanup_layer_is_linked_and_one_undo`](../../src/app.rs#L12434) | "New cleanup layer" adds a layer directly above the rough, named "<rough> clean", key-linked to it and made active, and one undo takes it all back. |
+| [`fade_others_lifts_while_playing_or_switched_off`](../../src/app.rs#L12453) | During playback, or once the toggle is switched off, every layer shows at full opacity. |
+| [`a_dropped_drawing_lives_as_long_as_undo_can_reach_it`](../../src/app.rs#L12466) | A deleted layer's drawing is kept while undo can still restore it, and is freed (made a tombstone, texture dropped) once that undo step has fallen out of history, without renumbering other cells. |
+| [`packing_changes_nothing_on_screen_or_in_export`](../../src/app.rs#L12496) | Packing an idle cell to save memory leaves its uploaded texture and its flattened export pixels exactly the same. |
+| [`the_packer_leaves_the_drawing_being_drawn_alone`](../../src/app.rs#L12526) | The idle-cell packer never packs the cell a stroke is drawing into, even off the active slot, but does pack it once the stroke is done. |
+| [`play_shortcut_starts_from_the_current_frame`](../../src/app.rs#L12545) | Starting playback by shortcut steps from the frame the playhead is on: the first tick only starts the clock rather than jumping by however long it was paused. |
+| [`stopping_goes_back_to_the_start_frame_unless_paused_here`](../../src/app.rs#L12565) | Play/Pause returns to the frame playback started on when stopped, while the "pause here" action stops on the current frame. |
+| [`running_out_with_the_loop_off_goes_back_to_the_start_frame`](../../src/app.rs#L12590) | With looping off, playback that reaches the end of the range stops and returns to the start frame. |
+| [`fade_others_starts_off`](../../src/app.rs#L12606) | "Fade others" is session-only: a fresh state always starts with it off. |
+| [`perf_big_layer`](../../src/app.rs#L12615) | `#[ignore]` timing probe, not pass/fail: compares old and new ways of uploading, ghosting, blank-scanning and snapshotting one cell of a 3×-wide 4K frame. Run with `cargo test --release perf_big_layer -- --ignored --nocapture`. |
+| [`perf_liquify`](../../src/app.rs#L12793) | `#[ignore]` timing probe: Liquify pen-down, move, per-frame and apply times for several canvas and brush sizes. Run with `cargo test --release perf_liquify -- --ignored --nocapture`. |
+| [`perf_big_canvas_stroke`](../../src/app.rs#L12865) | `#[ignore]` timing probe: stage-by-stage stroke timings (pen-down, stroke frames, pen-up, upload and undo sizes) on a big 4320×7680 canvas for both brush engines, or on the `.anim` named by the `ANIM_PROBE` environment variable. |
+| [`perf_user_strokes`](../../src/app.rs#L13023) | The user's own pens (from a `ui_prefs` blob) on a real project, as wall-clock strokes. Not a pass/fail test — run it for the numbers: `PREFS_PROBE=<ui_prefs.ron> ANIM_PROBE=<x.anim> cargo test --release perf_user_strokes -- --ignored --nocapture` |
 
 **Test helpers** (used only by the tests above):
 
-- [`clip_state`](../../src/app.rs#L8859) — builds a two-layer state: layer 0 inked black on its left half, layer 1 solid red and clipped to it.
-- [`sync`](../../src/app.rs#L8884) — runs one headless egui frame of `sync_textures` (with the app's 8192 texture limit) and returns what egui was asked to upload.
-- [`uploaded_alpha`](../../src/app.rs#L8894) — reads the alpha of one pixel of an uploaded texture from that upload list.
-- [`ink_box`](../../src/app.rs#L9135) — inks a 1-px box outline from 100 to 200 on a layer's current drawing, with a 4-px hole in its top edge.
-- [`fill_state`](../../src/app.rs#L9152) — a state on the Fill tool, red, gap and expand at 0, with the leaky box inked on layer 0.
-- [`px`](../../src/app.rs#L9162) — reads one RGBA pixel of the current drawing.
-- [`fill_press`](../../src/app.rs#L9170) — presses the bucket at a cell point and anchors the press at a screen point (so later drags measure from it).
-- [`linked`](../../src/app.rs#L9637) — a state with a live Krita link on a temp `.kra` file after a first send, with zero poll delays and no Krita started.
-- [`pump`](../../src/app.rs#L9652) — runs the per-frame Krita step until a condition holds, failing after 10 seconds.
-- [`to_krita`](../../src/app.rs#L9662) — reads the last message the app left for the Krita helper (its sequence number and text).
-- [`stage`](../../src/app.rs#L9667) — the current stage of the Krita send round, if one is running.
-- [`krita_saves`](../../src/app.rs#L9672) — writes a project to the `.kra` path the way Krita would save it, using the link's layer uuids.
-- [`first_pixel_on_disk`](../../src/app.rs#L9680) — reads pixel 0 of layer 0's first drawing from the `.kra` on disk.
-- [`two_layer_link`](../../src/app.rs#L9817) — a state with two drawn layers and an unsent, helper-less Krita link; returns both layer uids.
-- [`names_on_disk`](../../src/app.rs#L9837) — the layer names in the `.kra` on disk.
-- [`krita_paints_only`](../../src/app.rs#L9843) — simulates Krita painting pixel 0 of one layer and saving a file holding only that layer.
-- [`layer_by_uid`](../../src/app.rs#L9851) — finds a layer by its uid (panics if it is gone).
-- [`rect`](../../src/app.rs#L9930) — shorthand to build a `DirtyRect` from min/max corners.
-- [`ink`](../../src/app.rs#L9953) — inks a rectangle of a cell opaque black and reports it dirty the way a tool does.
-- [`apply`](../../src/app.rs#L10202) — applies one upload list (full images, patches, frees) to the copy and returns how many pixels were sent.
-- [`assert_shows`](../../src/app.rs#L10230) — asserts the texture a layer shows matches its cell pixel for pixel and that every inked pixel lies inside it.
-- [`entry`](../../src/app.rs#L10280) — builds a texture-cache entry (cell id, last-used frame, size in MB) for the budget tests.
-- [`perspective_state`](../../src/app.rs#L10378) — a state on the Perspective tool with one 100-px square grid at (100, 100) and a 1:1 view.
-- [`doc_corners`](../../src/app.rs#L10388) — a grid's four corners in document pixels.
-- [`near`](../../src/app.rs#L10393) — true when two points are within 0.01 px of each other.
-- [`grid_centre_doc`](../../src/app.rs#L10399) — a grid's centre in document pixels on the current frame (after keys and follow links).
-- [`two_grid_state`](../../src/app.rs#L10794) — `perspective_state` plus a second grid: a square turned 45°, so its families run along the diagonals.
-- [`guide_state`](../../src/app.rs#L10885) — Pencil, snap on, and grid 1 made into a guide of `kind` with corners `c` in document space.
-- [`shape_state`](../../src/app.rs#L11059) — a state on the Shape tool drawing the given shape kind with snap on over the `FLOOR` grid.
-- [`drag_shape`](../../src/app.rs#L11072) — presses at one cell point, drags to another, and releases.
-- [`alpha`](../../src/app.rs#L11078) — the alpha of the current drawing at a point.
-- [`flat_shapes`](../../src/app.rs#L11168) — a state on the Shape tool with no grid to snap to, 1:1 view.
-- [`shift`](../../src/app.rs#L11177) — egui modifier state with Shift up or down.
-- [`shape_to`](../../src/app.rs#L11254) — feeds a Shape drag's next point through `stroke_point_doc`, as the canvas does (where the move key slides the shape).
-- [`shape_from`](../../src/app.rs#L11260) — starts a Shape drag through `snap_begin`, as the canvas does.
-- [`get_string`](../../src/app.rs#L11447) — Get string.
-- [`set_string`](../../src/app.rs#L11450) — Set string.
-- [`flush`](../../src/app.rs#L11453) — Flush.
-- [`fixture_brushes`](../../src/app.rs#L11460) — the brushes stored in that fixture, every slot changed from its default (including the Krita Pencil-5).
-- [`fixture_prefs`](../../src/app.rs#L11474) — the full `UiPrefs` value the fixture was written from.
-- [`save_as`](../../src/app.rs#L12025) — fills the New Project dialog with a size and fps and saves it as a named preset.
-- [`faded_stack`](../../src/app.rs#L12212) — four layers, the second active, "fade others" on (0.2 above, 0.5 below).
-- [`probe_project`](../../src/app.rs#L12512) — builds an `n`-frame project of a given size, each frame keyed with its own packed drawing of thick lines (for the perf probes).
-- [`probe_frame`](../../src/app.rs#L12541) — runs one full app frame headless (housekeeping, texture sync, whole UI, tessellation) and returns its time and bytes sent to the GPU.
-- [`probe_stroke`](../../src/app.rs#L12567) — draws a straight stroke four samples per frame and prints the cost of each stage.
-- [`wall_stroke`](../../src/app.rs#L12754) — One wall-clock stroke: samples come due at `hz` against real time, so a slow frame takes more of them, as in the app. Prints the frame-time spread and the worst frames, phase by phase.
+- [`clip_state`](../../src/app.rs#L9028) — builds a two-layer state: layer 0 inked black on its left half, layer 1 solid red and clipped to it.
+- [`sync`](../../src/app.rs#L9053) — runs one headless egui frame of `sync_textures` (with the app's 8192 texture limit) and returns what egui was asked to upload.
+- [`uploaded_alpha`](../../src/app.rs#L9063) — reads the alpha of one pixel of an uploaded texture from that upload list.
+- [`ink_box`](../../src/app.rs#L9304) — inks a 1-px box outline from 100 to 200 on a layer's current drawing, with a 4-px hole in its top edge.
+- [`fill_state`](../../src/app.rs#L9321) — a state on the Fill tool, red, gap and expand at 0, with the leaky box inked on layer 0.
+- [`px`](../../src/app.rs#L9331) — reads one RGBA pixel of the current drawing.
+- [`fill_press`](../../src/app.rs#L9339) — presses the bucket at a cell point and anchors the press at a screen point (so later drags measure from it).
+- [`linked`](../../src/app.rs#L9806) — a state with a live Krita link on a temp `.kra` file after a first send, with zero poll delays and no Krita started.
+- [`pump`](../../src/app.rs#L9821) — runs the per-frame Krita step until a condition holds, failing after 10 seconds.
+- [`to_krita`](../../src/app.rs#L9831) — reads the last message the app left for the Krita helper (its sequence number and text).
+- [`stage`](../../src/app.rs#L9836) — the current stage of the Krita send round, if one is running.
+- [`krita_saves`](../../src/app.rs#L9841) — writes a project to the `.kra` path the way Krita would save it, using the link's layer uuids.
+- [`first_pixel_on_disk`](../../src/app.rs#L9849) — reads pixel 0 of layer 0's first drawing from the `.kra` on disk.
+- [`two_layer_link`](../../src/app.rs#L9986) — a state with two drawn layers and an unsent, helper-less Krita link; returns both layer uids.
+- [`names_on_disk`](../../src/app.rs#L10006) — the layer names in the `.kra` on disk.
+- [`krita_paints_only`](../../src/app.rs#L10012) — simulates Krita painting pixel 0 of one layer and saving a file holding only that layer.
+- [`layer_by_uid`](../../src/app.rs#L10020) — finds a layer by its uid (panics if it is gone).
+- [`rect`](../../src/app.rs#L10099) — shorthand to build a `DirtyRect` from min/max corners.
+- [`ink`](../../src/app.rs#L10122) — inks a rectangle of a cell opaque black and reports it dirty the way a tool does.
+- [`apply`](../../src/app.rs#L10371) — applies one upload list (full images, patches, frees) to the copy and returns how many pixels were sent.
+- [`assert_shows`](../../src/app.rs#L10399) — asserts the texture a layer shows matches its cell pixel for pixel and that every inked pixel lies inside it.
+- [`entry`](../../src/app.rs#L10449) — builds a texture-cache entry (cell id, last-used frame, size in MB) for the budget tests.
+- [`perspective_state`](../../src/app.rs#L10547) — a state on the Perspective tool with one 100-px square grid at (100, 100) and a 1:1 view.
+- [`doc_corners`](../../src/app.rs#L10557) — a grid's four corners in document pixels.
+- [`near`](../../src/app.rs#L10562) — true when two points are within 0.01 px of each other.
+- [`grid_centre_doc`](../../src/app.rs#L10568) — a grid's centre in document pixels on the current frame (after keys and follow links).
+- [`two_grid_state`](../../src/app.rs#L10963) — `perspective_state` plus a second grid: a square turned 45°, so its families run along the diagonals.
+- [`guide_state`](../../src/app.rs#L11054) — Pencil, snap on, and grid 1 made into a guide of `kind` with corners `c` in document space.
+- [`shape_state`](../../src/app.rs#L11228) — a state on the Shape tool drawing the given shape kind with snap on over the `FLOOR` grid.
+- [`drag_shape`](../../src/app.rs#L11241) — presses at one cell point, drags to another, and releases.
+- [`alpha`](../../src/app.rs#L11247) — the alpha of the current drawing at a point.
+- [`flat_shapes`](../../src/app.rs#L11337) — a state on the Shape tool with no grid to snap to, 1:1 view.
+- [`shift`](../../src/app.rs#L11346) — egui modifier state with Shift up or down.
+- [`shape_to`](../../src/app.rs#L11423) — feeds a Shape drag's next point through `stroke_point_doc`, as the canvas does (where the move key slides the shape).
+- [`shape_from`](../../src/app.rs#L11429) — starts a Shape drag through `snap_begin`, as the canvas does.
+- [`get_string`](../../src/app.rs#L11616) — Get string.
+- [`set_string`](../../src/app.rs#L11619) — Set string.
+- [`flush`](../../src/app.rs#L11622) — Flush.
+- [`fixture_brushes`](../../src/app.rs#L11629) — the brushes stored in that fixture, every slot changed from its default (including the Krita Pencil-5).
+- [`fixture_prefs`](../../src/app.rs#L11643) — the full `UiPrefs` value the fixture was written from.
+- [`save_as`](../../src/app.rs#L12194) — fills the New Project dialog with a size and fps and saves it as a named preset.
+- [`faded_stack`](../../src/app.rs#L12381) — four layers, the second active, "fade others" on (0.2 above, 0.5 below).
+- [`probe_project`](../../src/app.rs#L12681) — builds an `n`-frame project of a given size, each frame keyed with its own packed drawing of thick lines (for the perf probes).
+- [`probe_frame`](../../src/app.rs#L12710) — runs one full app frame headless (housekeeping, texture sync, whole UI, tessellation) and returns its time and bytes sent to the GPU.
+- [`probe_stroke`](../../src/app.rs#L12736) — draws a straight stroke four samples per frame and prints the cost of each stage.
+- [`wall_stroke`](../../src/app.rs#L12923) — One wall-clock stroke: samples come due at `hz` against real time, so a slow frame takes more of them, as in the app. Prints the frame-time spread and the worst frames, phase by phase.
 
-**Test-only types and constants:** [`FILL_RED`](../../src/app.rs#L9131), [`GpuCopy`](../../src/app.rs#L10199), [`FLOOR`](../../src/app.rs#L11056), [`MemStorage`](../../src/app.rs#L11444), [`PREFS_FIXTURE`](../../src/app.rs#L11456)
+**Test-only types and constants:** [`FILL_RED`](../../src/app.rs#L9300), [`GpuCopy`](../../src/app.rs#L10368), [`FLOOR`](../../src/app.rs#L11225), [`MemStorage`](../../src/app.rs#L11613), [`PREFS_FIXTURE`](../../src/app.rs#L11625)
 
 ### `mod camera_rig_tests`
 
@@ -6260,39 +6301,39 @@ Run with `cargo test app::camera_rig_tests` · 26 tests
 
 | Test | What it checks |
 |---|---|
-| [`a_camera_the_size_of_the_canvas_has_no_size_of_its_own`](../../src/app.rs#L12913) | The output size follows the canvas until a camera size is set; setting it back to the canvas size stores "no size of its own", silly sizes are clamped (at least 1, at most `MAX_CAMERA_SIDE`), and `None` returns to the canvas. |
-| [`a_new_size_leaves_zoom_and_keys_alone`](../../src/app.rs#L12930) | Changing the camera size is not a camera move: zoom and camera keys stay the same. |
-| [`undo_never_changes_the_camera_s_size`](../../src/app.rs#L12941) | Undo and redo take back camera keys but never change the camera's size (the size is session-only, not part of history). |
-| [`the_last_camera_size_is_kept_between_runs`](../../src/app.rs#L12956) | The last camera size set is remembered (even after handing the size back to the canvas) and saved in preferences, but the next run does not apply it to the project; old preferences without it still load. |
-| [`a_free_camera_box_sets_the_camera_size`](../../src/app.rs#L12976) | A free-shape camera box sets the camera to the box's size in even pixels, only on release, framed at zoom 1 and centred on the box, and keys it; a thin drag gets at least `MIN_FREE_CAMERA_SIDE`, a box hanging off the canvas is held on it, and with free shape off the box keeps the camera's shape. |
-| [`a_camera_box_grows_from_its_middle_and_slides`](../../src/app.rs#L13019) | Holding the centre key makes the press point the camera box's middle (free or shape-locked), and the move key slides the box. |
-| [`free_camera_box_and_panel_padding_are_kept_between_runs`](../../src/app.rs#L13044) | The "free camera box" switch and the panel padding are saved and restored with preferences. |
-| [`brush_sizes_are_kept_between_runs`](../../src/app.rs#L13061) | Each brush's pinned sizes are saved per tool: an Eraser pin comes back for the Eraser and not for Ink. |
-| [`keep_inside_is_on_for_every_project_unless_its_camera_leaves_the_canvas`](../../src/app.rs#L13080) | "Keep inside canvas" is on at launch, for new projects, and for opened projects whose camera stays on the canvas; a project whose camera is framed past the edge opens with it off, unchanged, and a toast says so. |
-| [`dragging_inside_the_frame_moves_the_camera_in_one_undo_step`](../../src/app.rs#L13112) | In camera edit mode, dragging inside the frame pans the camera by the drag distance as one undo step. |
-| [`shift_partway_holds_a_camera_move_to_an_axis`](../../src/app.rs#L13126) | Pressing Shift partway through a camera drag keeps the move to one axis. |
-| [`dragging_a_corner_zooms_and_past_a_corner_rolls`](../../src/app.rs#L13138) | Dragging a frame corner outward zooms the camera (twice as far out gives zoom 0.5); grabbing just past a corner rotates (rolls) it instead, each drag one undo step. |
-| [`a_press_off_the_frame_or_outside_edit_mode_is_left_to_the_tool`](../../src/app.rs#L13160) | A press outside the frame, or any press with camera edit off, is not taken by the camera: nothing moves and no undo step is recorded. |
-| [`a_click_on_the_frame_that_moves_nothing_is_no_undo_step`](../../src/app.rs#L13173) | Clicking the frame without moving records no undo step. |
-| [`a_dragged_frame_is_held_on_the_canvas_when_asked`](../../src/app.rs#L13182) | With "keep inside canvas" on, dragging the frame far away stops it at the canvas edge. |
-| [`the_view_holds_still_under_a_dragged_frame`](../../src/app.rs#L13195) | When looking through the camera, the view does not follow the frame during the drag (that would move the canvas under the cursor) and catches up on release. |
-| [`at_one_loop_the_camera_plays_in_step_with_the_frames`](../../src/app.rs#L13247) | With the camera move set to one loop, playback shows each frame with its own keyed camera, round and round. |
-| [`over_three_loops_the_drawings_repeat_under_one_move`](../../src/app.rs#L13256) | With three loops, the drawings repeat three times while the camera makes one continuous move from start to end, then everything starts over. |
-| [`pausing_a_stretched_move_parks_the_playhead_where_the_camera_is`](../../src/app.rs#L13272) | Stopping during a stretched move leaves the camera where it was and moves the playhead to the matching (nearest) frame of the move. |
-| [`a_camera_with_no_move_is_never_stretched`](../../src/app.rs#L13297) | A camera with only one key has no move to stretch, so the loops setting is ignored and playback is normal. |
-| [`copy_frame_takes_an_unkeyed_nudge_of_the_camera`](../../src/app.rs#L13324) | Copy frame copies what the camera shows, including an unkeyed nudge, rather than the keyed camera that Save PNG and exports use. |
-| [`copy_frame_mid_stretched_move_takes_where_the_move_has_got`](../../src/app.rs#L13341) | During playback of a stretched move, Copy frame uses the camera where the move has got to, not the camera keyed on the drawing showing. |
-| [`unticked_passes_stay_out_and_the_rest_keep_their_names`](../../src/app.rs#L13358) | Unticking a pass leaves it out by uid and renames no other: two rows both called "BG" stay "BG" and "BG 2" whichever is ticked. |
-| [`an_export_of_a_stretched_move_gives_each_frame_its_camera`](../../src/app.rs#L13377) | Exporting a move stretched over three loops repeats the frames three times with a camera per output frame (and the right frame count and length); the camera's ping-pong fill replaces the dialog's own; a sprite sheet stays one cell per frame. |
-| [`a_stretched_export_keeps_the_camera_s_other_options`](../../src/app.rs#L13414) | A stretched export still applies the camera's size and "keep inside canvas", so every exported camera stays on the canvas. |
-| [`opening_a_project_starts_the_camera_on_its_canvas`](../../src/app.rs#L13427) | Opening a project resets the session camera size, so the output is the new project's canvas size. |
+| [`a_camera_the_size_of_the_canvas_has_no_size_of_its_own`](../../src/app.rs#L13082) | The output size follows the canvas until a camera size is set; setting it back to the canvas size stores "no size of its own", silly sizes are clamped (at least 1, at most `MAX_CAMERA_SIDE`), and `None` returns to the canvas. |
+| [`a_new_size_leaves_zoom_and_keys_alone`](../../src/app.rs#L13099) | Changing the camera size is not a camera move: zoom and camera keys stay the same. |
+| [`undo_never_changes_the_camera_s_size`](../../src/app.rs#L13110) | Undo and redo take back camera keys but never change the camera's size (the size is session-only, not part of history). |
+| [`the_last_camera_size_is_kept_between_runs`](../../src/app.rs#L13125) | The last camera size set is remembered (even after handing the size back to the canvas) and saved in preferences, but the next run does not apply it to the project; old preferences without it still load. |
+| [`a_free_camera_box_sets_the_camera_size`](../../src/app.rs#L13145) | A free-shape camera box sets the camera to the box's size in even pixels, only on release, framed at zoom 1 and centred on the box, and keys it; a thin drag gets at least `MIN_FREE_CAMERA_SIDE`, a box hanging off the canvas is held on it, and with free shape off the box keeps the camera's shape. |
+| [`a_camera_box_grows_from_its_middle_and_slides`](../../src/app.rs#L13188) | Holding the centre key makes the press point the camera box's middle (free or shape-locked), and the move key slides the box. |
+| [`free_camera_box_and_panel_padding_are_kept_between_runs`](../../src/app.rs#L13213) | The "free camera box" switch and the panel padding are saved and restored with preferences. |
+| [`brush_sizes_are_kept_between_runs`](../../src/app.rs#L13230) | Each brush's pinned sizes are saved per tool: an Eraser pin comes back for the Eraser and not for Ink. |
+| [`keep_inside_is_on_for_every_project_unless_its_camera_leaves_the_canvas`](../../src/app.rs#L13249) | "Keep inside canvas" is on at launch, for new projects, and for opened projects whose camera stays on the canvas; a project whose camera is framed past the edge opens with it off, unchanged, and a toast says so. |
+| [`dragging_inside_the_frame_moves_the_camera_in_one_undo_step`](../../src/app.rs#L13281) | In camera edit mode, dragging inside the frame pans the camera by the drag distance as one undo step. |
+| [`shift_partway_holds_a_camera_move_to_an_axis`](../../src/app.rs#L13295) | Pressing Shift partway through a camera drag keeps the move to one axis. |
+| [`dragging_a_corner_zooms_and_past_a_corner_rolls`](../../src/app.rs#L13307) | Dragging a frame corner outward zooms the camera (twice as far out gives zoom 0.5); grabbing just past a corner rotates (rolls) it instead, each drag one undo step. |
+| [`a_press_off_the_frame_or_outside_edit_mode_is_left_to_the_tool`](../../src/app.rs#L13329) | A press outside the frame, or any press with camera edit off, is not taken by the camera: nothing moves and no undo step is recorded. |
+| [`a_click_on_the_frame_that_moves_nothing_is_no_undo_step`](../../src/app.rs#L13342) | Clicking the frame without moving records no undo step. |
+| [`a_dragged_frame_is_held_on_the_canvas_when_asked`](../../src/app.rs#L13351) | With "keep inside canvas" on, dragging the frame far away stops it at the canvas edge. |
+| [`the_view_holds_still_under_a_dragged_frame`](../../src/app.rs#L13364) | When looking through the camera, the view does not follow the frame during the drag (that would move the canvas under the cursor) and catches up on release. |
+| [`at_one_loop_the_camera_plays_in_step_with_the_frames`](../../src/app.rs#L13416) | With the camera move set to one loop, playback shows each frame with its own keyed camera, round and round. |
+| [`over_three_loops_the_drawings_repeat_under_one_move`](../../src/app.rs#L13425) | With three loops, the drawings repeat three times while the camera makes one continuous move from start to end, then everything starts over. |
+| [`pausing_a_stretched_move_parks_the_playhead_where_the_camera_is`](../../src/app.rs#L13441) | Stopping during a stretched move leaves the camera where it was and moves the playhead to the matching (nearest) frame of the move. |
+| [`a_camera_with_no_move_is_never_stretched`](../../src/app.rs#L13466) | A camera with only one key has no move to stretch, so the loops setting is ignored and playback is normal. |
+| [`copy_frame_takes_an_unkeyed_nudge_of_the_camera`](../../src/app.rs#L13493) | Copy frame copies what the camera shows, including an unkeyed nudge, rather than the keyed camera that Save PNG and exports use. |
+| [`copy_frame_mid_stretched_move_takes_where_the_move_has_got`](../../src/app.rs#L13510) | During playback of a stretched move, Copy frame uses the camera where the move has got to, not the camera keyed on the drawing showing. |
+| [`unticked_passes_stay_out_and_the_rest_keep_their_names`](../../src/app.rs#L13527) | Unticking a pass leaves it out by uid and renames no other: two rows both called "BG" stay "BG" and "BG 2" whichever is ticked. |
+| [`an_export_of_a_stretched_move_gives_each_frame_its_camera`](../../src/app.rs#L13546) | Exporting a move stretched over three loops repeats the frames three times with a camera per output frame (and the right frame count and length); the camera's ping-pong fill replaces the dialog's own; a sprite sheet stays one cell per frame. |
+| [`a_stretched_export_keeps_the_camera_s_other_options`](../../src/app.rs#L13583) | A stretched export still applies the camera's size and "keep inside canvas", so every exported camera stays on the canvas. |
+| [`opening_a_project_starts_the_camera_on_its_canvas`](../../src/app.rs#L13596) | Opening a project resets the session camera size, so the output is the new project's canvas size. |
 
 **Test helpers** (used only by the tests above):
 
-- [`framed`](../../src/app.rs#L13102) — a 1280×720 project with a 640×360 camera frame in the middle (x 320..960, y 180..540), 1:1 view, camera edit on.
-- [`panning`](../../src/app.rs#L13208) — a 64×64, 10 fps, five-frame project with the camera keyed from x 0 on the first frame to x 40 on the last, looping on.
-- [`play`](../../src/app.rs#L13229) — advances the app's playback clock a number of frames, as `update` does, and returns the frame and camera x shown after each.
-- [`mark`](../../src/app.rs#L13308) — draws a black vertical bar at x 40..44 on the first drawing so a camera pan visibly moves something.
+- [`framed`](../../src/app.rs#L13271) — a 1280×720 project with a 640×360 camera frame in the middle (x 320..960, y 180..540), 1:1 view, camera edit on.
+- [`panning`](../../src/app.rs#L13377) — a 64×64, 10 fps, five-frame project with the camera keyed from x 0 on the first frame to x 40 on the last, looping on.
+- [`play`](../../src/app.rs#L13398) — advances the app's playback clock a number of frames, as `update` does, and returns the frame and camera x shown after each.
+- [`mark`](../../src/app.rs#L13477) — draws a black vertical bar at x 40..44 on the first drawing so a camera pan visibly moves something.
 
 ### `mod pen_tex_tests`
 
@@ -6300,20 +6341,20 @@ Run with `cargo test app::pen_tex_tests` · 4 tests
 
 | Test | What it checks |
 |---|---|
-| [`a_resting_pen_grows_its_drawing_whole_and_a_stroke_only_patches_it`](../../src/app.rs#L13530) | A resting pen grows its drawing whole and a stroke only patches it. |
-| [`moving_on_crops_the_drawing_left_behind`](../../src/app.rs#L13547) | Only the pen's drawing is kept whole: one per drawing outgrew the texture budget in playback. |
-| [`auto_key_s_new_drawing_takes_the_spare`](../../src/app.rs#L13573) | With auto-key, the press makes a new drawing: it takes the clear whole texture readied for it, and its first stroke only patches it. |
-| [`playback_never_remakes_the_pen_s_drawing_whole`](../../src/app.rs#L13595) | Playing only shows the drawing: one the budget dropped comes back cropped, not whole. |
+| [`a_resting_pen_grows_its_drawing_whole_and_a_stroke_only_patches_it`](../../src/app.rs#L13699) | A resting pen grows its drawing whole and a stroke only patches it. |
+| [`moving_on_crops_the_drawing_left_behind`](../../src/app.rs#L13716) | Only the pen's drawing is kept whole: one per drawing outgrew the texture budget in playback. |
+| [`auto_key_s_new_drawing_takes_the_spare`](../../src/app.rs#L13742) | With auto-key, the press makes a new drawing: it takes the clear whole texture readied for it, and its first stroke only patches it. |
+| [`playback_never_remakes_the_pen_s_drawing_whole`](../../src/app.rs#L13764) | Playing only shows the drawing: one the budget dropped comes back cropped, not whole. |
 
 **Test helpers** (used only by the tests above):
 
-- [`state`](../../src/app.rs#L13446) — Three drawings, each a small blob in the middle, so each texture is cropped well inside its cell.
-- [`frame`](../../src/app.rs#L13473) — One frame as `update` runs it, uploads and all.
-- [`rest`](../../src/app.rs#L13490) — Longer than `WARM_REST` at egui's 60 Hz default step.
-- [`at`](../../src/app.rs#L13496) — At.
-- [`stroke_without_rebuild`](../../src/app.rs#L13508) — From the blob to the far corner, a frame per sample. Panics if the drawing's texture is re-made or re-sent whole on the way; returns how many frames sent it a patch.
+- [`state`](../../src/app.rs#L13615) — Three drawings, each a small blob in the middle, so each texture is cropped well inside its cell.
+- [`frame`](../../src/app.rs#L13642) — One frame as `update` runs it, uploads and all.
+- [`rest`](../../src/app.rs#L13659) — Longer than `WARM_REST` at egui's 60 Hz default step.
+- [`at`](../../src/app.rs#L13665) — At.
+- [`stroke_without_rebuild`](../../src/app.rs#L13677) — From the blob to the far corner, a frame per sample. Panics if the drawing's texture is re-made or re-sent whole on the way; returns how many frames sent it a patch.
 
-**Test-only types and constants:** [`W`](../../src/app.rs#L13441), [`H`](../../src/app.rs#L13442)
+**Test-only types and constants:** [`W`](../../src/app.rs#L13610), [`H`](../../src/app.rs#L13611)
 
 ### `mod inbetween_tests`
 
@@ -6321,21 +6362,21 @@ Run with `cargo test app::inbetween_tests` · 9 tests
 
 | Test | What it checks |
 |---|---|
-| [`an_in_between_lands_on_every_picked_layer_in_one_undo`](../../src/app.rs#L13646) | An in between lands on every picked layer in one undo. |
-| [`a_locked_layer_keeps_its_timing`](../../src/app.rs#L13663) | A locked layer keeps its timing. |
-| [`with_nothing_after_it_says_so_and_changes_nothing`](../../src/app.rs#L13673) | With nothing after it says so and changes nothing. |
-| [`insert_before_moves_only_the_selected_layers`](../../src/app.rs#L13683) | Insert before moves only the selected layers. |
-| [`add_duplicate_and_delete_follow_the_same_selection`](../../src/app.rs#L13703) | Add duplicate and delete follow the same selection. |
-| [`delete_on_the_active_layer_s_last_drawing_takes_it_out`](../../src/app.rs#L13732) | The active layer alone, on its last drawing: Delete takes the drawing out (its open hold would only refill), the others keep theirs, and one undo brings it back with its pixels. |
-| [`a_frame_command_on_locked_layers_alone_does_nothing`](../../src/app.rs#L13747) | A frame command on locked layers alone does nothing. |
-| [`delete_with_every_layer_selected_shortens_the_scene`](../../src/app.rs#L13758) | Delete with every layer selected shortens the scene. |
-| [`insert_before_with_every_layer_selected_moves_the_whole_scene`](../../src/app.rs#L13774) | Insert before with every layer selected moves the whole scene. |
+| [`an_in_between_lands_on_every_picked_layer_in_one_undo`](../../src/app.rs#L13815) | An in between lands on every picked layer in one undo. |
+| [`a_locked_layer_keeps_its_timing`](../../src/app.rs#L13832) | A locked layer keeps its timing. |
+| [`with_nothing_after_it_says_so_and_changes_nothing`](../../src/app.rs#L13842) | With nothing after it says so and changes nothing. |
+| [`insert_before_moves_only_the_selected_layers`](../../src/app.rs#L13852) | Insert before moves only the selected layers. |
+| [`add_duplicate_and_delete_follow_the_same_selection`](../../src/app.rs#L13872) | Add duplicate and delete follow the same selection. |
+| [`delete_on_the_active_layer_s_last_drawing_takes_it_out`](../../src/app.rs#L13901) | The active layer alone, on its last drawing: Delete takes the drawing out (its open hold would only refill), the others keep theirs, and one undo brings it back with its pixels. |
+| [`a_frame_command_on_locked_layers_alone_does_nothing`](../../src/app.rs#L13916) | A frame command on locked layers alone does nothing. |
+| [`delete_with_every_layer_selected_shortens_the_scene`](../../src/app.rs#L13927) | Delete with every layer selected shortens the scene. |
+| [`insert_before_with_every_layer_selected_moves_the_whole_scene`](../../src/app.rs#L13943) | Insert before with every layer selected moves the whole scene. |
 
 **Test helpers** (used only by the tests above):
 
-- [`three_layers`](../../src/app.rs#L13616) — Three layers over 8 frames, each with drawings on 0 and 4, loaded into a test state with the playhead on 0 and layer 2 active.
-- [`keys`](../../src/app.rs#L13636) — Keys.
-- [`pick`](../../src/app.rs#L13640) — Pick.
+- [`three_layers`](../../src/app.rs#L13785) — Three layers over 8 frames, each with drawings on 0 and 4, loaded into a test state with the playhead on 0 and layer 2 active.
+- [`keys`](../../src/app.rs#L13805) — Keys.
+- [`pick`](../../src/app.rs#L13809) — Pick.
 
 ### `mod range_tests`
 
@@ -6343,16 +6384,16 @@ Run with `cargo test app::range_tests` · 5 tests
 
 | Test | What it checks |
 |---|---|
-| [`a_range_edit_is_one_undo_step_and_leaves_the_result_selected`](../../src/app.rs#L13814) | A range edit is one undo step and leaves the result selected. |
-| [`stretch_reads_the_frame_box_arithmetic`](../../src/app.rs#L13827) | Stretch reads the frame box arithmetic. |
-| [`a_stretch_that_does_not_read_says_so_and_changes_nothing`](../../src/app.rs#L13837) | A stretch that does not read says so and changes nothing. |
-| [`the_range_shortcuts_reverse_and_swing`](../../src/app.rs#L13847) | The range shortcuts reverse and swing. |
-| [`a_locked_layer_is_left_alone`](../../src/app.rs#L13860) | A locked layer is left alone. |
+| [`a_range_edit_is_one_undo_step_and_leaves_the_result_selected`](../../src/app.rs#L13983) | A range edit is one undo step and leaves the result selected. |
+| [`stretch_reads_the_frame_box_arithmetic`](../../src/app.rs#L13996) | Stretch reads the frame box arithmetic. |
+| [`a_stretch_that_does_not_read_says_so_and_changes_nothing`](../../src/app.rs#L14006) | A stretch that does not read says so and changes nothing. |
+| [`the_range_shortcuts_reverse_and_swing`](../../src/app.rs#L14016) | The range shortcuts reverse and swing. |
+| [`a_locked_layer_is_left_alone`](../../src/app.rs#L14029) | A locked layer is left alone. |
 
 **Test helpers** (used only by the tests above):
 
-- [`picked`](../../src/app.rs#L13795) — One layer over 8 frames with drawings on 0, 2 and 4, the first two selected in the timeline.
-- [`keys`](../../src/app.rs#L13809) — Keys.
+- [`picked`](../../src/app.rs#L13964) — One layer over 8 frames with drawings on 0, 2 and 4, the first two selected in the timeline.
+- [`keys`](../../src/app.rs#L13978) — Keys.
 
 ### `mod blend_tests`
 
@@ -6360,12 +6401,12 @@ Run with `cargo test app::blend_tests` · 2 tests
 
 | Test | What it checks |
 |---|---|
-| [`a_blend_mode_is_one_undo_step_on_every_picked_layer`](../../src/app.rs#L13885) | A blend mode is one undo step on every picked layer. |
-| [`a_blend_mode_is_saved_with_the_project_and_autosaved_on_change`](../../src/app.rs#L13908) | A blend mode is saved with the project and autosaved on change. |
+| [`a_blend_mode_is_one_undo_step_on_every_picked_layer`](../../src/app.rs#L14054) | A blend mode is one undo step on every picked layer. |
+| [`a_blend_mode_is_saved_with_the_project_and_autosaved_on_change`](../../src/app.rs#L14077) | A blend mode is saved with the project and autosaved on change. |
 
 **Test helpers** (used only by the tests above):
 
-- [`layered`](../../src/app.rs#L13875) — Three layers, the top two in a group, the bottom one active.
+- [`layered`](../../src/app.rs#L14044) — Three layers, the top two in a group, the bottom one active.
 
 ### `mod fill_lines_tests`
 
@@ -6373,12 +6414,12 @@ Run with `cargo test app::fill_lines_tests` · 4 tests
 
 | Test | What it checks |
 |---|---|
-| [`the_walls_are_the_linked_layer_s_lines_and_the_layer_s_own`](../../src/app.rs#L13955) | The walls are the linked layer s lines and the layer s own. |
-| [`a_fill_stops_at_lines_on_either_layer`](../../src/app.rs#L13966) | A fill between the two lines stops at both: before, the layer's own line was not seen, and the fill ran on to the canvas edge. |
-| [`the_two_go_together_in_the_order_they_stack`](../../src/app.rs#L13980) | With the lines layer above the one being filled, its lines lie over the fill layer's paint, as they show. |
-| [`without_a_link_the_bucket_reads_its_own_cell`](../../src/app.rs#L13998) | No link: the plain bucket, reading the cell itself, as ever. |
+| [`the_walls_are_the_linked_layer_s_lines_and_the_layer_s_own`](../../src/app.rs#L14124) | The walls are the linked layer s lines and the layer s own. |
+| [`a_fill_stops_at_lines_on_either_layer`](../../src/app.rs#L14135) | A fill between the two lines stops at both: before, the layer's own line was not seen, and the fill ran on to the canvas edge. |
+| [`the_two_go_together_in_the_order_they_stack`](../../src/app.rs#L14149) | With the lines layer above the one being filled, its lines lie over the fill layer's paint, as they show. |
+| [`without_a_link_the_bucket_reads_its_own_cell`](../../src/app.rs#L14167) | No link: the plain bucket, reading the cell itself, as ever. |
 
 **Test helpers** (used only by the tests above):
 
-- [`two_walls`](../../src/app.rs#L13923) — A 30×4 project: layer 0 a line at x = 10, layer 1 one at x = 20 of its own, layer 1 taking its lines from layer 0. Both doc-sized, unmoved.
-- [`opts`](../../src/app.rs#L13942) — Opts.
+- [`two_walls`](../../src/app.rs#L14092) — A 30×4 project: layer 0 a line at x = 10, layer 1 one at x = 20 of its own, layer 1 taking its lines from layer 0. Both doc-sized, unmoved.
+- [`opts`](../../src/app.rs#L14111) — Opts.

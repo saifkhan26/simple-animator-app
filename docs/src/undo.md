@@ -1,6 +1,6 @@
 # `src/undo.rs` — undo and redo history
 
-> **Source:** [src/undo.rs](../../src/undo.rs) · **Module:** `crate::undo` · **Size:** 462 lines · Line links as of commit `08b7aef`
+> **Source:** [src/undo.rs](../../src/undo.rs) · **Module:** `crate::undo` · **Size:** 468 lines · Line links as of commit `249fb64`
 
 ## What this file is for
 
@@ -270,8 +270,17 @@ pub fn undo_len(&self) -> usize
 
 Number of steps on the undo stack.
 
-### `History::undo`
+### `History::last_patch_bytes`
 [src/undo.rs:235](../../src/undo.rs#L235)
+
+```rust
+pub fn last_patch_bytes(&self) -> usize
+```
+
+Pixel bytes the newest undo step holds.
+
+### `History::undo`
+[src/undo.rs:241](../../src/undo.rs#L241)
 
 ```rust
 pub fn undo(&mut self, project: &mut Project) -> Option<Touched>
@@ -282,7 +291,7 @@ it to the redo stack, bumps the revision and returns what was touched — or `No
 nothing to undo.
 
 ### `History::redo`
-[src/undo.rs:243](../../src/undo.rs#L243)
+[src/undo.rs:249](../../src/undo.rs#L249)
 
 ```rust
 pub fn redo(&mut self, project: &mut Project) -> Option<Touched>
@@ -293,7 +302,7 @@ The mirror of `undo`: pops from the redo stack, applies forwards, pushes back on
 ## Free functions
 
 ### `apply`
-[src/undo.rs:253](../../src/undo.rs#L253)
+[src/undo.rs:259](../../src/undo.rs#L259)
 
 ```rust
 fn apply(project: &mut Project, cmd: &Command, forward: bool) -> Touched
@@ -310,7 +319,7 @@ Applies one command forwards (`forward = true`, redo) or backwards (undo) and re
 - `Compound` — applies each part, in order for redo and in reverse for undo → `Touched::Many`.
 
 ### `blit_subrect`
-[src/undo.rs:344](../../src/undo.rs#L344)
+[src/undo.rs:350](../../src/undo.rs#L350)
 
 ```rust
 fn blit_subrect(canvas: &mut Canvas, x: u32, y: u32, w: u32, h: u32, bytes: &[u8])
@@ -328,12 +337,12 @@ Run with `cargo test undo::tests` · 3 tests
 
 | Test | What it checks |
 |---|---|
-| [`the_history_keeps_its_patches_within_a_byte_cap`](../../src/undo.rs#L394) | Big patches push the oldest out before the step count would; the newest stays even when it alone is over. |
-| [`a_selection_step_undoes_and_redoes`](../../src/undo.rs#L411) | A selection step undoes and redoes. |
-| [`a_compound_undoes_in_reverse`](../../src/undo.rs#L425) | A compound undoes its parts last-first, so a later part that depends on an earlier one is always taken back before it. |
+| [`the_history_keeps_its_patches_within_a_byte_cap`](../../src/undo.rs#L400) | Big patches push the oldest out before the step count would; the newest stays even when it alone is over. |
+| [`a_selection_step_undoes_and_redoes`](../../src/undo.rs#L417) | A selection step undoes and redoes. |
+| [`a_compound_undoes_in_reverse`](../../src/undo.rs#L431) | A compound undoes its parts last-first, so a later part that depends on an earlier one is always taken back before it. |
 
 **Test helpers** (used only by the tests above):
 
-- [`rect`](../../src/undo.rs#L360) — Rect.
-- [`selection_of`](../../src/undo.rs#L371) — Selection of.
-- [`patch`](../../src/undo.rs#L379) — A paint step holding `n` bytes of before and `n` of after.
+- [`rect`](../../src/undo.rs#L366) — Rect.
+- [`selection_of`](../../src/undo.rs#L377) — Selection of.
+- [`patch`](../../src/undo.rs#L385) — A paint step holding `n` bytes of before and `n` of after.
