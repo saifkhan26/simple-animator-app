@@ -286,15 +286,10 @@ pub struct FillSession {
 }
 
 impl FillSession {
-    /// A press at `seed` on a `size` cell whose pixels before the press are
-    /// `pre`.
-    ///
-    /// When `boundary` is `Some`, the region is grown by looking at *those*
-    /// pixels instead of the cell's own — the line art that walls the fill in
-    /// lives on another layer. `clip` holds the fill to a selection.
-    ///
-    /// `None` when the press can't fill anything: outside the cell or the
-    /// selection, or a boundary whose size doesn't match.
+    /// [`new_shared`](Self::new_shared) with the boundary as a canvas of
+    /// its own, for tests. `None` too for a boundary whose size doesn't
+    /// match the cell's.
+    #[cfg(test)]
     pub fn new(
         pre: &[u8],
         size: (u32, u32),
@@ -322,9 +317,17 @@ impl FillSession {
         Self::new_shared(pre, size, seed, opts, boundary, clip)
     }
 
-    /// [`new`](Self::new) with the boundary's pixels shared: symmetry's
-    /// copies of one press read the same lines, and an 8K cell's are over
-    /// 100 MB. `None` too for a boundary of the wrong length.
+    /// A press at `seed` on a `size` cell whose pixels before the press are
+    /// `pre`.
+    ///
+    /// When `boundary` is `Some`, the region is grown by looking at *those*
+    /// pixels instead of the cell's own — the line art that walls the fill in
+    /// lives on another layer. They are shared: symmetry's copies of one
+    /// press read the same lines, and an 8K cell's are over 100 MB. `clip`
+    /// holds the fill to a selection.
+    ///
+    /// `None` when the press can't fill anything: outside the cell or the
+    /// selection, or a boundary of the wrong length.
     pub fn new_shared(
         pre: &[u8],
         size: (u32, u32),
@@ -525,7 +528,7 @@ impl FillSession {
 }
 
 /// Flood fill on `canvas` starting at integer pixel `(x, y)` using `opts` —
-/// one press with no drag. `boundary` as in [`FillSession::new`]; `None` is
+/// one press with no drag. `boundary` as in [`FillSession::new_shared`]; `None` is
 /// the plain bucket: read and write the same pixels.
 #[cfg(test)]
 pub fn flood(canvas: &mut Canvas, boundary: Option<&Canvas>, x: i32, y: i32, opts: FillOptions) {

@@ -192,42 +192,11 @@ impl Affine {
             ..d
         }
     }
-
-    /// A rect's copy: the box round its mapped corners, clamped to a
-    /// `w`×`h` cell. `None` when it falls off the cell.
-    pub fn rect(&self, r: DirtyRect, w: u32, h: u32) -> Option<DirtyRect> {
-        let corners = [
-            (r.min_x as f32, r.min_y as f32),
-            (r.max_x as f32, r.min_y as f32),
-            (r.max_x as f32, r.max_y as f32),
-            (r.min_x as f32, r.max_y as f32),
-        ]
-        .map(|p| self.apply(p));
-        let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
-        for (x, y) in corners {
-            x0 = x0.min(x);
-            y0 = y0.min(y);
-            x1 = x1.max(x);
-            y1 = y1.max(y);
-        }
-        // A corner a hair past a whole pixel is on it: f32 rounding, not
-        // a pixel more of the copy.
-        let snap = |v: f32| if (v - v.round()).abs() < 1e-3 { v.round() } else { v };
-        let x0 = (snap(x0).floor().max(0.0) as u32).min(w);
-        let y0 = (snap(y0).floor().max(0.0) as u32).min(h);
-        let x1 = (snap(x1).ceil().max(0.0) as u32).min(w);
-        let y1 = (snap(y1).ceil().max(0.0) as u32).min(h);
-        (x1 > x0 && y1 > y0).then_some(DirtyRect {
-            min_x: x0,
-            min_y: y0,
-            max_x: x1,
-            max_y: y1,
-        })
-    }
 }
 
 /// `a.sin_cos()` with values a rounding error from 0 or ±1 made exact, so
-/// an upright or level axis maps whole pixels onto whole pixels.
+/// an upright or level axis maps whole pixels onto whole pixels:
+/// `sin(π)` alone is about 8.7e-8.
 fn clean_sin_cos(a: f32) -> (f32, f32) {
     let tidy = |v: f32| {
         if v.abs() < 1e-6 {
@@ -603,13 +572,5 @@ mod tests {
         let near = merge_rects([r(0, 0, 10, 10), r(5, 0, 15, 10), r(1000, 0, 1010, 10)]);
         assert_eq!(near.len(), 2);
         assert!(near.contains(&r(0, 0, 15, 10)));
-    }
-
-    #[test]
-    fn a_mapped_rect_is_clamped_to_the_cell() {
-        let m = Affine::reflection((50.0, 0.0), FRAC_PI_2);
-        let r = DirtyRect { min_x: 10, min_y: 5, max_x: 20, max_y: 9 };
-        assert_eq!(m.rect(r, 100, 100), Some(DirtyRect { min_x: 80, min_y: 5, max_x: 90, max_y: 9 }));
-        assert_eq!(m.rect(r, 60, 100), None, "off the cell");
     }
 }
