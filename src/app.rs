@@ -2678,7 +2678,7 @@ impl AppState {
     /// only moved the timeline changed no pixels, so it re-uploads nothing.
     fn apply_touched(&mut self, touched: Option<undo::Touched>) {
         match touched {
-            Some(undo::Touched::Cell(id)) => self.mark_dirty(id),
+            Some(undo::Touched::Cell(id, r)) => self.mark_region(id, Dirty::Rect(r)),
             // Wholesale: what the canvas says it touched may be stale — a
             // buffer the history handed back can't be written to say so.
             Some(undo::Touched::Cells(ids)) => {
@@ -2689,8 +2689,21 @@ impl AppState {
             Some(undo::Touched::Selection(m)) => self.set_mask(m, false),
             Some(undo::Touched::Grid(g)) => self.restore_grid(&g),
             Some(undo::Touched::Many(all)) => {
+                // Patches on one cell go up box by box: a symmetric stroke's
+                // copies lie far apart, and one box round them all could be
+                // the whole cell.
+                let mut patched: Vec<(CellId, Vec<DirtyRect>)> = Vec::new();
                 for t in all {
-                    self.apply_touched(Some(t));
+                    match t {
+                        undo::Touched::Cell(id, r) => match patched.iter_mut().find(|(c, _)| *c == id) {
+                            Some((_, rs)) => rs.push(r),
+                            None => patched.push((id, vec![r])),
+                        },
+                        other => self.apply_touched(Some(other)),
+                    }
+                }
+                for (id, rects) in patched {
+                    self.mark_regions(id, &rects);
                 }
             }
             Some(undo::Touched::Structure) | None => {}

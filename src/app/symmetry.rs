@@ -488,6 +488,43 @@ mod tests {
         assert!(alpha_at(&st, 6, 4) > 0 && alpha_at(&st, 57, 4) > 0);
     }
 
+    /// Every box of cell `id` waiting to go up to the GPU.
+    fn queued(st: &AppState, id: crate::doc::layer::CellId) -> Vec<DirtyRect> {
+        use crate::app::Dirty;
+        let mut out: Vec<DirtyRect> = st.split_dirty.get(&id).cloned().unwrap_or_default();
+        match st.cell_dirty.get(&id) {
+            Some(Dirty::Rect(r)) => out.push(*r),
+            Some(Dirty::Clean) => {}
+            // No texture yet, or a whole upload: everything goes.
+            _ => out.push(DirtyRect { min_x: 0, min_y: 0, max_x: u32::MAX, max_y: u32::MAX }),
+        }
+        out
+    }
+
+    fn goes_up(st: &AppState, id: crate::doc::layer::CellId, x: u32, y: u32) -> bool {
+        queued(st, id).iter().any(|r| (r.min_x..r.max_x).contains(&x) && (r.min_y..r.max_y).contains(&y))
+    }
+
+    #[test]
+    fn undo_and_redo_send_every_copy_back_to_the_screen() {
+        use crate::app::Dirty;
+        let mut st = state();
+        st.toggle_mirror_left_right();
+        stroke(&mut st, (4.0, 4.0), (10.0, 4.0));
+        let id = st.project.resolved_current().unwrap();
+        // The texture is up to date, as it is between frames in the app.
+        st.cell_dirty.insert(id, Dirty::Clean);
+        st.split_dirty.clear();
+        st.undo();
+        assert!(goes_up(&st, id, 6, 4), "the stroke");
+        assert!(goes_up(&st, id, 57, 4), "its copy: undone in memory, still on screen");
+        assert!(!goes_up(&st, id, 32, 4), "not one box across the space between");
+        st.cell_dirty.insert(id, Dirty::Clean);
+        st.split_dirty.clear();
+        st.redo();
+        assert!(goes_up(&st, id, 6, 4) && goes_up(&st, id, 57, 4), "redo too");
+    }
+
     #[test]
     fn four_way_strokes_land_in_every_quarter() {
         let mut st = state();

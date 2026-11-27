@@ -22,8 +22,11 @@ const MAX_PATCH_BYTES: usize = 2 << 30;
 
 /// What an undo/redo touched, so the caller knows what to re-upload.
 pub enum Touched {
-    /// One cell's pixels changed; its `Canvas::dirty` says where.
-    Cell(CellId),
+    /// One cell's pixels changed, inside this box. Carried here, not read
+    /// back from `Canvas::dirty`: a [`Command::Compound`] of patches on one
+    /// cell (a symmetric stroke and its copies) has each patch overwrite
+    /// that, so only the last box would go up to the screen.
+    Cell(CellId, crate::doc::canvas::DirtyRect),
     /// These cells' pixels changed wholesale.
     Cells(Vec<CellId>),
     /// Only the timeline structure changed. Every pixel is where it was, so
@@ -268,18 +271,19 @@ fn apply(project: &mut Project, cmd: &Command, forward: bool) -> Touched {
             after,
         } => {
             let bytes = if forward { after } else { before };
+            // Exactly the patch, not unioned with whatever the last edit
+            // left there: this is what gets re-uploaded.
+            let rect = crate::doc::canvas::DirtyRect {
+                min_x: *x,
+                min_y: *y,
+                max_x: x + w,
+                max_y: y + h,
+            };
             if let Some(c) = project.cell_mut(*cell) {
                 blit_subrect(c, *x, *y, *w, *h, bytes);
-                // Exactly the patch, not unioned with whatever the last edit
-                // left there: this is what gets re-uploaded.
-                c.dirty = Some(crate::doc::canvas::DirtyRect {
-                    min_x: *x,
-                    min_y: *y,
-                    max_x: x + w,
-                    max_y: y + h,
-                });
+                c.dirty = Some(rect);
             }
-            Touched::Cell(*cell)
+            Touched::Cell(*cell, rect)
         }
         Command::Structural {
             before,
@@ -450,14 +454,14 @@ mod tests {
         match h.undo(&mut p) {
             Some(Touched::Many(v)) => {
                 assert!(matches!(&v[0], Touched::Selection(Some(m)) if m.x == 0));
-                assert!(matches!(v[1], Touched::Cell(c) if c == id));
+                assert!(matches!(v[1], Touched::Cell(c, _) if c == id));
             }
             _ => panic!("expected a compound"),
         }
         assert_eq!(&p.cells[id].pixels()[..4], &[0, 0, 0, 0]);
         match h.redo(&mut p) {
             Some(Touched::Many(v)) => {
-                assert!(matches!(v[0], Touched::Cell(_)));
+                assert!(matches!(v[0], Touched::Cell(..)));
                 assert!(matches!(&v[1], Touched::Selection(Some(m)) if m.x == 5));
             }
             _ => panic!("expected a compound"),
