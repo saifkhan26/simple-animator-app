@@ -176,6 +176,14 @@ pub struct ExportConfig {
     /// A WebP stops after `webp_plays` plays instead of repeating forever.
     pub webp_stop: bool,
     pub webp_plays: u16,
+    /// Write each group and each layer in no group on its own instead of
+    /// one flat export (see [`crate::io::passes`]).
+    pub separate: bool,
+    /// Rows a separate export leaves out, by [`crate::doc::layer::Layer::uid`],
+    /// so a row added since is in. Session-only, like the rest of this.
+    pub skipped: HashSet<u64>,
+    /// A separate export writes the flat one too, under the name picked.
+    pub with_flat: bool,
 }
 
 impl ExportConfig {
@@ -203,6 +211,9 @@ impl Default for ExportConfig {
             loop_secs: 10.0,
             webp_stop: false,
             webp_plays: 1,
+            separate: false,
+            skipped: HashSet::new(),
+            with_flat: false,
         }
     }
 }
@@ -3299,30 +3310,43 @@ impl AppState {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| path.display().to_string());
         let (order, cams) = self.export_order(kind, range);
+        let separate = self.export_cfg.separate;
+        let passes = if separate { self.export_passes() } else { Vec::new() };
+        let flat = !separate || self.export_cfg.with_flat;
+        let name = if separate {
+            let list: Vec<&str> = passes.iter().map(|(_, n)| n.as_str()).collect();
+            let n = passes.len();
+            let what = format!("{n} {} ({})", if n == 1 { "pass" } else { "passes" }, list.join(", "));
+            if flat { format!("{name} + {what}") } else { what }
+        } else {
+            name
+        };
         let project = self.project.clone();
         let (tx, rx) = mpsc::channel();
         thread::spawn(move || {
-            let res = match kind {
+            let run = |project: &Project, path: &PathBuf| match kind {
                 ExportKind::PngSequence => {
-                    crate::io::png_seq::export_to(&project, &path, &order, cams.as_deref())
+                    crate::io::png_seq::export_to(project, path, &order, cams.as_deref())
                 }
                 ExportKind::Gif => {
-                    crate::io::gif_export::export_to(&project, &path, &order, cams.as_deref())
+                    crate::io::gif_export::export_to(project, path, &order, cams.as_deref())
                 }
                 ExportKind::Webp => {
-                    crate::io::webp_export::export_to(&project, &path, &order, cams.as_deref(), plays)
+                    crate::io::webp_export::export_to(project, path, &order, cams.as_deref(), plays)
                 }
                 ExportKind::Mp4 => crate::io::mp4_export::export_to(
-                    &project,
-                    &path,
+                    project,
+                    path,
                     &settings,
                     &order,
                     cams.as_deref(),
                 ),
                 ExportKind::SpriteSheet => {
-                    crate::io::sprite_sheet::export_to(&project, &path, range, &sheet)
+                    crate::io::sprite_sheet::export_to(project, path, range, &sheet)
                 }
             };
+            let folder = kind == ExportKind::PngSequence;
+            let res = crate::io::passes::write(&project, &path, folder, flat, &passes, run);
             let _ = tx.send(res.map(|()| name));
         });
         self.bg_job = Some(BgJob::Export(rx));
@@ -3716,6 +3740,18 @@ impl AppState {
     /// drawings. A sprite sheet is its frames side by side: never.
     fn camera_stretched(&self, kind: ExportKind) -> bool {
         kind != ExportKind::SpriteSheet && self.project.camera_loops() > 1
+    }
+
+    /// The rows a separate export writes, top first, each with the name its
+    /// files take: [`crate::io::passes::rows`] less the ones unticked in the
+    /// dialog. Named over every row, so unticking one renames no other.
+    pub fn export_passes(&self) -> Vec<(usize, String)> {
+        let rows = crate::io::passes::rows(&self.project);
+        let names = crate::io::passes::file_names(&self.project, &rows);
+        rows.into_iter()
+            .zip(names)
+            .filter(|(li, _)| !self.export_cfg.skipped.contains(&self.project.layers[*li].uid))
+            .collect()
     }
 
     /// What the export dialog's settings add up to for `kind`.
@@ -13274,6 +13310,27 @@ mod camera_rig_tests {
         let copied = st.clipboard_frame();
         assert!(copied.pixels() == shown.pixels());
         assert!(copied.pixels() != flatten_frame(&st.project, f).pixels(), "not the frame's own camera");
+    }
+
+    /// Unticking a pass leaves it out by uid and renames no other: two rows
+    /// both called "BG" stay "BG" and "BG 2" whichever is ticked.
+    #[test]
+    fn unticked_passes_stay_out_and_the_rest_keep_their_names() {
+        let mut p = Project::new(8, 8, 12.0);
+        p.add_layer();
+        p.add_layer();
+        p.layers[0].name = "BG".into();
+        p.layers[1].name = "BG".into();
+        p.layers[2].name = "FG".into();
+        let mut st = AppState::for_test();
+        st.load_project(p, None);
+        let all = st.export_passes();
+        assert_eq!(all, [(2, "FG".to_string()), (1, "BG".into()), (0, "BG 2".into())]);
+        st.export_cfg.skipped.insert(st.project.layers[1].uid);
+        assert_eq!(st.export_passes(), [(2, "FG".to_string()), (0, "BG 2".into())]);
+        // A layer added since is in.
+        st.project.add_layer();
+        assert_eq!(st.export_passes().len(), 3);
     }
 
     #[test]

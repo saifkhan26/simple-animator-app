@@ -41,6 +41,9 @@ enum Win {
     KritaImport,
     NewProject,
     Export(ExportKind),
+    /// The export dialog set to write the stack in passes, over a group,
+    /// a long name and a blend mode it warns about.
+    ExportPasses(ExportKind),
     ImportRange,
     SaveError,
     Unsaved,
@@ -57,6 +60,7 @@ impl std::fmt::Debug for Win {
             Win::Panel(p) => write!(f, "{p:?} panel"),
             Win::ToolPanel(t) => write!(f, "Tools panel ({t:?})"),
             Win::Export(kind) => write!(f, "{:?}", kind.title()),
+            Win::ExportPasses(kind) => write!(f, "{:?} in passes", kind.title()),
             Win::Menu => write!(f, "Menu"),
             Win::MiniTimeline => write!(f, "MiniTimeline"),
             Win::Settings => write!(f, "Settings"),
@@ -91,6 +95,8 @@ fn all() -> Vec<Win> {
         Win::Export(ExportKind::Webp),
         Win::Export(ExportKind::Mp4),
         Win::Export(ExportKind::SpriteSheet),
+        Win::ExportPasses(ExportKind::Mp4),
+        Win::ExportPasses(ExportKind::PngSequence),
         Win::ImportRange,
         Win::SaveError,
         Win::Unsaved,
@@ -159,6 +165,20 @@ impl Win {
                 state.show_export = true;
                 state.export_cfg.kind = kind;
             }
+            Win::ExportPasses(kind) => {
+                state.show_export = true;
+                state.export_cfg.kind = kind;
+                state.export_cfg.separate = true;
+                state.export_cfg.with_flat = true;
+                let p = &mut state.project;
+                p.add_layer();
+                p.add_layer();
+                let g = p.group_layers(&[0]).unwrap();
+                p.layers[g].name = "Background: sky, hills and the far trees (final)".into();
+                let top = p.layers.len() - 1;
+                p.layers[top].name = "Character A, left arm: cleanup pass 3 (final)".into();
+                p.layers[top].blend = crate::doc::blend::BlendMode::Multiply;
+            }
             Win::ImportRange => {
                 let frames = vec![crate::doc::canvas::Canvas::new(64, 48); 5];
                 state.import_range = Some(ImportRangeState {
@@ -219,7 +239,7 @@ impl Win {
             Win::GridSettings => grid_settings_window(state, ctx),
             Win::KritaImport => crate::ui::krita_import::krita_import_window(state, ctx),
             Win::NewProject => new_project_dialog(state, ctx),
-            Win::Export(_) => export_dialog(state, ctx),
+            Win::Export(_) | Win::ExportPasses(_) => export_dialog(state, ctx),
             Win::ImportRange => import_range_dialog(state, ctx),
             Win::SaveError => save_error_dialog(state, ctx),
             Win::Unsaved => unsaved_dialog(state, ctx),
@@ -650,7 +670,8 @@ fn a_busy_project_leaves_every_window_its_size() {
         }),
     ];
     let mut findings = Vec::new();
-    for win in all() {
+    // Its list of the stack's rows is meant to grow with the stack.
+    for win in all().into_iter().filter(|w| !matches!(w, Win::ExportPasses(_))) {
         let mut rig = Rig::new(win);
         let start = rig.rect();
         for (what, step) in &steps {
@@ -935,6 +956,9 @@ fn snapshots() {
     snapshot(&mut rig, 2.0).save(dir.join("unsaved.png")).unwrap();
     let mut rig = Rig::new(Win::Recovery);
     snapshot(&mut rig, 2.0).save(dir.join("recovery.png")).unwrap();
+    // The export dialog writing passes, with its warnings.
+    let mut rig = Rig::new(Win::ExportPasses(ExportKind::Mp4));
+    snapshot(&mut rig, 2.0).save(dir.join("export_passes.png")).unwrap();
     // Replace color, with a range and a selection.
     let mut rig = Rig::new(Win::Recolor);
     (rig.state.recolor.from, rig.state.recolor.to) = ([200, 40, 40], [40, 80, 220]);
