@@ -1,6 +1,6 @@
 # `src/io/autosave.rs` — the autosave folders, and finding what a crash left
 
-> **Source:** [src/io/autosave.rs](../../../src/io/autosave.rs) · **Module:** `crate::io::autosave` · **Size:** 336 lines · Line links as of commit `a6ebbd6`
+> **Source:** [src/io/autosave.rs](../../../src/io/autosave.rs) · **Module:** `crate::io::autosave` · **Size:** 336 lines · Line links as of commit `2fbe077`
 
 ## What this file is for
 

@@ -1,6 +1,6 @@
 # `src/platform.rs` — rounded corners and a border for the frameless window (Windows)
 
-> **Source:** [src/platform.rs](../../src/platform.rs) · **Module:** `crate::platform` · **Size:** 37 lines · Line links as of commit `a6ebbd6`
+> **Source:** [src/platform.rs](../../src/platform.rs) · **Module:** `crate::platform` · **Size:** 37 lines · Line links as of commit `2fbe077`
 
 ## What this file is for
 
