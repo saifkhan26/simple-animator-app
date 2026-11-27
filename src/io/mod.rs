@@ -11,6 +11,7 @@ pub mod mp4_export;
 pub mod image_import;
 pub mod kra;
 pub mod legacy;
+pub mod passes;
 pub mod png_import;
 pub mod png_save;
 pub mod png_seq;

@@ -53,7 +53,9 @@ fn flatten(project: &Project, frame: usize, cam: Option<Camera>) -> Canvas {
     let mut out = Canvas::new(pw, ph);
     let draw = |dst: &mut Canvas, li: usize| {
         let layer = &project.layers[li];
-        if !project.shows(li) || layer.reference || layer.is_group() {
+        // Opacity 0 draws nothing in any blend mode; an export pass leaves
+        // rows out this way (see `io::passes`), so skip the work.
+        if !project.shows(li) || layer.reference || layer.is_group() || layer.opacity <= 0.0 {
             return;
         }
         let Some(src) = crate::doc::clip::shown(project, li, frame) else {

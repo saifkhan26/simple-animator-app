@@ -10521,6 +10521,18 @@ fn export_dialog(state: &mut AppState, ctx: &egui::Context) {
             }
 
             ui.add_space(6.0);
+            theme::section_header(ui, ic::STACK, "Layers");
+            ui.radio_value(&mut state.export_cfg.separate, false, "All visible layers as one");
+            ui.radio_value(
+                &mut state.export_cfg.separate,
+                true,
+                "Each group and loose layer on its own",
+            );
+            if state.export_cfg.separate {
+                export_passes_ui(ui, state, kind);
+            }
+
+            ui.add_space(6.0);
             // Say how big this gets *before* the user waits for it: a long range
             // at 4K makes a sheet tens of thousands of pixels wide.
             let summary = match kind {
@@ -10570,8 +10582,14 @@ fn export_dialog(state: &mut AppState, ctx: &egui::Context) {
 
             ui.add_space(8.0);
             ui.separator();
+            let nothing = state.export_cfg.separate
+                && !state.export_cfg.with_flat
+                && state.export_passes().is_empty();
             ui.horizontal(|ui| {
-                if ui.button(theme::icon_text(ic::CHECK, "Export")).clicked() {
+                if ui
+                    .add_enabled(!nothing, egui::Button::new(theme::icon_text(ic::CHECK, "Export")))
+                    .clicked()
+                {
                     export = true;
                 }
                 if ui.button(theme::icon_text(ic::X, "Cancel")).clicked() {
@@ -10586,6 +10604,97 @@ fn export_dialog(state: &mut AppState, ctx: &egui::Context) {
         state.start_export();
     } else if cancel || !open {
         state.show_export = false;
+    }
+}
+
+/// Longest layer name the export dialog's pass list shows whole; past it the
+/// name is cut, so a long one can't widen the dialog for good.
+const PASS_NAME_CHARS: usize = 32;
+
+/// The export dialog's passes: a tick per group and loose layer (see
+/// [`crate::io::passes`]), whether to write the flat export too, where the
+/// passes go, and what won't come out as it looks.
+fn export_passes_ui(ui: &mut egui::Ui, state: &mut AppState, kind: ExportKind) {
+    let rows = crate::io::passes::rows(&state.project);
+    if rows.is_empty() {
+        ui.label(
+            egui::RichText::new("Nothing visible to export.").small().color(theme::text_muted()),
+        );
+        return;
+    }
+    ui.indent("export_passes", |ui| export_pass_rows(ui, state, kind, &rows));
+}
+
+/// A layer name cut to [`PASS_NAME_CHARS`], marked where it was cut.
+fn pass_label(name: &str) -> String {
+    let mut short: String = name.chars().take(PASS_NAME_CHARS).collect();
+    if name.chars().count() > PASS_NAME_CHARS {
+        short.push('…');
+    }
+    short
+}
+
+/// [`export_passes_ui`]'s body, under the option it belongs to.
+fn export_pass_rows(ui: &mut egui::Ui, state: &mut AppState, kind: ExportKind, rows: &[usize]) {
+    let muted = |ui: &mut egui::Ui, text: String| {
+        ui.label(egui::RichText::new(text).small().color(theme::text_muted()));
+    };
+    let warn = |ui: &mut egui::Ui, text: String| {
+        ui.label(egui::RichText::new(text).small().color(theme::warn()));
+    };
+    egui::ScrollArea::vertical()
+        .id_salt("export_pass_list")
+        .max_height(150.0)
+        .show(ui, |ui| {
+            for &li in rows {
+                let layer = &state.project.layers[li];
+                let uid = layer.uid;
+                let name = pass_label(&layer.name);
+                let label = if layer.is_group() {
+                    format!("{} {name}", ic::FOLDER_SIMPLE)
+                } else {
+                    name
+                };
+                let mut on = !state.export_cfg.skipped.contains(&uid);
+                if ui.checkbox(&mut on, label).changed() {
+                    if on {
+                        state.export_cfg.skipped.remove(&uid);
+                    } else {
+                        state.export_cfg.skipped.insert(uid);
+                    }
+                }
+            }
+        });
+    ui.checkbox(&mut state.export_cfg.with_flat, "Also export all of them as one");
+
+    let passes = state.export_passes();
+    // The bottom pass for the example: most often the background.
+    let first = pass_label(passes.last().map_or("Background", |(_, n)| n.as_str()));
+    let ext = match kind {
+        ExportKind::PngSequence => "",
+        ExportKind::Gif => "gif",
+        ExportKind::Webp => "webp",
+        ExportKind::Mp4 => "mp4",
+        ExportKind::SpriteSheet => "png",
+    };
+    if kind == ExportKind::PngSequence {
+        muted(ui, format!("A folder per pass in the folder you pick, as {first}/frame_….png"));
+    } else {
+        muted(ui, format!("A file per pass beside the one you pick, as …_{first}.{ext}"));
+    }
+    match kind {
+        ExportKind::Gif => warn(ui, "GIF transparency is on or off: soft edges come out hard.".into()),
+        ExportKind::Mp4 => warn(ui, "MP4 has no transparency: each pass is on black.".into()),
+        _ => {}
+    }
+    let picked: Vec<usize> = passes.iter().map(|(li, _)| *li).collect();
+    for li in crate::io::passes::mixes_outside(&state.project, rows, &picked) {
+        let layer = &state.project.layers[li];
+        let name = pass_label(&layer.name);
+        warn(
+            ui,
+            format!("{name} is set to {}: on its own it has nothing under it to mix with.", layer.blend.label()),
+        );
     }
 }
 
