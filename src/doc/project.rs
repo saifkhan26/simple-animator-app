@@ -1092,14 +1092,17 @@ impl Project {
         self.rework_runs(starts, |run| run.iter().rev().map(|&(id, n)| (id, n, false)).collect())
     }
 
-    /// Swing: each run plays forward, then back — `A B C D` becomes
-    /// `A B C D C B`. The way back stops before the first drawing, so a loop
-    /// doesn't play it twice; the drawings on the way back are copies.
+    /// Swing: each run plays forward, then back to where it started —
+    /// `A B C D` becomes `A B C D C B A`. Only the turn (`D`) is not played
+    /// twice. The way back ends on the first drawing, so layers swung
+    /// together come back in step even when their first drawings hold for
+    /// different lengths. The drawings on the way back are copies, each
+    /// keeping its hold.
     pub fn swing_runs(&mut self, starts: &[(usize, usize)]) -> Vec<(usize, usize)> {
         self.rework_runs(starts, |run| {
             let mut out: Vec<_> = run.iter().map(|&(id, n)| (id, n, false)).collect();
-            if run.len() > 2 {
-                out.extend(run[1..run.len() - 1].iter().rev().map(|&(id, n)| (id, n, true)));
+            if let Some((_, back)) = run.split_last() {
+                out.extend(back.iter().rev().map(|&(id, n)| (id, n, true)));
             }
             out
         })
@@ -2464,24 +2467,54 @@ mod tests {
     }
 
     #[test]
-    fn swing_goes_back_without_repeating_the_first_drawing() {
+    fn swing_goes_back_to_the_first_drawing() {
         let mut p = sheet(10, &[0, 1, 2, 3]);
-        let b = p.layers[0].exposures[1].unwrap();
+        let (a, b) = (p.layers[0].exposures[0].unwrap(), p.layers[0].exposures[1].unwrap());
         let out = p.swing_runs(&[(0, 0), (0, 1), (0, 2)]);
-        // A B C, then B on the way back; D slides along and keeps its 7.
-        assert_eq!(row(&p, 0), vec![1, 2, 3, 2, 4, 4, 4, 4, 4, 4, 4]);
-        assert_eq!(p.frame_count, 11);
-        assert_eq!(out, vec![(0, 0), (0, 1), (0, 2), (0, 3)]);
+        // A B C, then B A on the way back; D slides along and keeps its 7.
+        assert_eq!(row(&p, 0), vec![1, 2, 3, 2, 1, 4, 4, 4, 4, 4, 4, 4]);
+        assert_eq!(p.frame_count, 12);
+        assert_eq!(out, vec![(0, 0), (0, 1), (0, 2), (0, 3), (0, 4)]);
         let back = p.layers[0].exposures[3].unwrap();
         assert_ne!(back, b, "the way back is a copy");
         assert!(Arc::ptr_eq(&p.cells[back], &p.cells[b]), "sharing pixels until drawn on");
+        let home = p.layers[0].exposures[4].unwrap();
+        assert_ne!(home, a, "the first drawing comes back as a copy too");
+        assert!(Arc::ptr_eq(&p.cells[home], &p.cells[a]));
         assert_sound(&p);
 
-        // Two drawings already swing: nothing to add.
+        // Two drawings: A B A.
         let mut p = sheet(6, &[0, 1, 2]);
         p.swing_runs(&[(0, 0), (0, 1)]);
+        assert_eq!(row(&p, 0), vec![1, 2, 1, 3, 3, 3, 3]);
+
+        // One drawing has nowhere to go.
+        let mut p = sheet(6, &[0, 1, 2]);
+        p.swing_runs(&[(0, 1)]);
         assert_eq!(key_frames(&p, 0), vec![0, 1, 2]);
         assert_eq!(p.frame_count, 6);
+    }
+
+    #[test]
+    fn layers_swung_together_come_back_in_step() {
+        // Layer 0's first drawing holds 4; layer 1 draws on twos underneath
+        // it. Both runs end on frame 6, a two-frame drawing each.
+        let mut p = sheet(6, &[0, 4]);
+        p.layers.push(Layer::new("L1", 6));
+        p.layers[1].exposures.iter_mut().for_each(|e| *e = None);
+        for f in [0, 2, 4] {
+            let id = p.alloc_cell_for(1);
+            p.layers[1].exposures[f] = Some(id);
+        }
+        p.swing_runs(&[(0, 0), (0, 4), (1, 0), (1, 2), (1, 4)]);
+        // Way back on both: everything but the turn, holds kept — four
+        // frames each, so both end together and the long first drawing
+        // covers the frames it covered going forward.
+        assert_eq!(p.frame_count, 10);
+        assert_eq!(key_frames(&p, 0), vec![0, 4, 6]);
+        assert_eq!(key_frames(&p, 1), vec![0, 2, 4, 6, 8]);
+        assert_eq!(row(&p, 0)[6..], [1, 1, 1, 1]);
+        assert_sound(&p);
     }
 
     #[test]
@@ -3151,5 +3184,168 @@ mod inbetween_tests {
         assert_eq!(keys(&p, 0), [0, 2, 4]);
         assert_eq!(keys(&p, 1), [0, 1, 2]);
         assert_eq!(p.frame_count, 7);
+    }
+}
+
+/// Range ops on a real project, checked slot by slot: every layer's
+/// drawings, holds, copies and length against what the op should make. Not
+/// run by default; nothing is saved:
+/// `ANIM_PROBE=path/to.anim cargo test probe_range_ops -- --ignored --nocapture`
+/// `ANIM_CUT=n` keeps only the first n frames first (to undo an op already
+/// in the file); `ANIM_PICK=n` selects only the drawings keyed before n.
+#[cfg(test)]
+mod range_probe {
+    use super::*;
+
+    /// Each drawing on the layer in order: (cell, frames it shows).
+    fn seq(p: &Project, l: usize) -> Vec<(CellId, usize)> {
+        let mut out: Vec<(CellId, usize)> = Vec::new();
+        for e in &p.layers[l].exposures {
+            match e {
+                Some(id) => out.push((*id, 1)),
+                None => {
+                    if let Some(last) = out.last_mut() {
+                        last.1 += 1
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    const BLANK: usize = usize::MAX;
+
+    /// Which of `base`'s drawings on layer `l` has `id`'s pixels (by index), or BLANK.
+    fn canon(base: &Project, p: &Project, l: usize, id: CellId) -> usize {
+        let px = p.cells[id].pixels();
+        if p.cells[id].is_blank() {
+            return BLANK;
+        }
+        seq(base, l).iter().position(|&(b, _)| base.cells[b].pixels() == px).unwrap_or(BLANK - 1)
+    }
+
+    fn fmt(s: &[(usize, usize)]) -> String {
+        s.iter()
+            .map(|&(c, n)| match c {
+                BLANK => format!("_x{n}"),
+                c if c == BLANK - 1 => format!("?x{n}"),
+                c => format!("{}x{n}", (b'A' + c as u8) as char),
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    /// Run `op` on the drawings keyed before `pick` and check every layer
+    /// against `plan` (drawing index, hold, copy?) for its picked run.
+    fn check(
+        name: &str,
+        base: &Project,
+        pick: usize,
+        plan: impl Fn(&[(usize, usize)]) -> Vec<(usize, usize, bool)>,
+        op: impl FnOnce(&mut Project, &[(usize, usize)]) -> Vec<(usize, usize)>,
+    ) -> bool {
+        let mut p = base.clone();
+        let starts: Vec<(usize, usize)> = (0..p.layers.len())
+            .flat_map(|l| (0..pick.min(p.frame_count)).filter(move |&f| base.layers[l].is_key(f)).map(move |f| (l, f)))
+            .collect();
+        let out = op(&mut p, &starts);
+        let fc0 = base.frame_count;
+        let mut exp_all = Vec::new();
+        for l in 0..base.layers.len() {
+            let orig: Vec<(usize, usize)> = seq(base, l).iter().enumerate().map(|(k, &(_, n))| (k, n)).collect();
+            // The picked drawings are the ones keyed before `pick`; the rest slide along behind.
+            let mut at = 0;
+            let cut = orig
+                .iter()
+                .take_while(|x| {
+                    let k = at < pick;
+                    at += x.1;
+                    k
+                })
+                .count();
+            let mut e: Vec<(usize, usize, bool)> = plan(&orig[..cut]);
+            e.extend(orig[cut..].iter().map(|&(c, n)| (c, n, false)));
+            exp_all.push((orig, e, cut));
+        }
+        let fc = exp_all.iter().map(|(_, e, _)| e.iter().map(|x| x.1.max(1)).sum::<usize>()).max().unwrap().max(fc0);
+        let mut ok = p.frame_count == fc;
+        eprintln!("== {name}: frames {fc0} -> {} (expected {fc}), {} selected after", p.frame_count, out.len());
+        for (l, (orig, e, cut)) in exp_all.into_iter().enumerate() {
+            let old: usize = orig.iter().map(|x| x.1).sum();
+            let mut want: Vec<(usize, usize)> = e.iter().map(|&(c, n, _)| (c, n.max(1))).collect();
+            let new: usize = want.iter().map(|x| x.1).sum();
+            // A shortened run that held to the end is stopped with a blank;
+            // otherwise the layer's last drawing holds on.
+            if new < old && cut == orig.len() {
+                want.push((BLANK, fc - new));
+            } else {
+                want.last_mut().unwrap().1 += fc - new;
+            }
+            let got_ids = seq(&p, l);
+            // Copies: the drawings marked copy are new cells, the rest are the originals.
+            let base_ids: Vec<CellId> = seq(base, l).iter().map(|x| x.0).collect();
+            let copies_ok = e.iter().zip(&got_ids).all(|(&(c, _, copy), &(id, _))| (id == base_ids[c]) != copy);
+            let len_ok = p.layers[l].exposures.len() == p.frame_count;
+            // Slot by slot: same hold, and the pixels of the drawing the op should put there.
+            let slots_ok = got_ids.len() == want.len()
+                && got_ids.iter().zip(&want).all(|(&(id, n), &(c, wn))| {
+                    n == wn
+                        && if c == BLANK {
+                            p.cells[id].is_blank()
+                        } else {
+                            p.cells[id].pixels() == base.cells[base_ids[c]].pixels()
+                        }
+                });
+            let got: Vec<(usize, usize)> = got_ids
+                .iter()
+                .map(|&(id, n)| (base_ids.iter().position(|&b| b == id).unwrap_or_else(|| canon(base, &p, l, id)), n))
+                .collect();
+            let good = slots_ok && copies_ok && len_ok;
+            ok &= good;
+            eprintln!(
+                "  L{l} {} {}\n      got  {}{}",
+                if good { "ok " } else { "BAD" },
+                fmt(&orig),
+                fmt(&got),
+                if good { String::new() } else { format!("\n      want {}  copies_ok={copies_ok} len_ok={len_ok}", fmt(&want)) }
+            );
+        }
+        ok
+    }
+
+    #[test]
+    #[ignore]
+    fn probe_range_ops() {
+        let src = std::env::var("ANIM_PROBE").expect("ANIM_PROBE=<path to a .anim>");
+        let file = crate::io::project_file::load_from(std::path::Path::new(&src)).unwrap();
+        for (i, l) in file.layers.iter().enumerate() {
+            eprintln!("L{i} {:?} transform keys {}", l.name, l.transform_keys.len());
+        }
+        let pick: usize = std::env::var("ANIM_PICK").ok().and_then(|s| s.parse().ok()).unwrap_or(usize::MAX);
+        let cut: usize = std::env::var("ANIM_CUT").ok().and_then(|s| s.parse().ok()).unwrap_or(file.frame_count);
+        let mut base = file.clone();
+        for l in &mut base.layers {
+            l.exposures.truncate(cut);
+        }
+        base.frame_count = cut;
+        let mut all = true;
+        all &= check("Swing", &base, pick, |r| {
+            let mut o: Vec<_> = r.iter().map(|&(c, n)| (c, n, false)).collect();
+            if let Some((_, back)) = r.split_last() {
+                o.extend(back.iter().rev().map(|&(c, n)| (c, n, true)));
+            }
+            o
+        }, |p, s| p.swing_runs(s));
+        all &= check("Reverse", &base, pick, |r| r.iter().rev().map(|&(c, n)| (c, n, false)).collect(), |p, s| p.reverse_runs(s));
+        all &= check("Repeat x3", &base, pick, |r| (0..3).flat_map(|k| r.iter().map(move |&(c, n)| (c, n, k > 0))).collect(), |p, s| p.repeat_runs(s, 3));
+        for (label, num, den) in [("Stretch *1.5", 3usize, 2usize), ("Stretch /2", 1, 2), ("Stretch *2", 2, 1)] {
+            let t = move |len: usize| (len * num + den / 2) / den;
+            all &= check(label, &base, pick, move |r| {
+                let lens: Vec<usize> = r.iter().map(|x| x.1).collect();
+                let new = stretch_lengths(&lens, t(lens.iter().sum()));
+                r.iter().zip(new).map(|(&(c, _), n)| (c, n, false)).collect()
+            }, move |p, s| p.stretch_runs(s, t));
+        }
+        assert!(all, "a range op came out wrong");
     }
 }
