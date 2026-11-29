@@ -452,11 +452,11 @@ Run with `cargo test input::button_drag`.
 
 | Test | What it checks |
 |---|---|
-| [`the_hole_cancels_and_an_empty_pie_picks_nothing`](../../../src/input/button_drag.rs#L164) | The centre and a point inside `PIE_HOLE` give `None`, and so does any point when there are no swatches. |
-| [`inner_wedges_run_clockwise_from_the_top`](../../../src/input/button_drag.rs#L171) | With 8 swatches: up = 0, right = 2, down = 4, left = 6; a little left of up is still 0; with 3 swatches, right is wedge 1. |
-| [`the_outer_ring_holds_the_rest_and_a_flick_past_it_still_counts`](../../../src/input/button_drag.rs#L187) | 20 swatches split 8 + 12; outer-ring indices start at 8; a point far past the outer edge still picks by direction; with no outer ring, far out still means the inner ring. |
-| [`a_smaller_cap_moves_the_rest_out`](../../../src/input/button_drag.rs#L198) | A `cap` of 2 (a pinned wheel's pair) puts 2 swatches inside and 3 on the outer ring, and indexes them accordingly. |
-| [`drag_steps_wait_out_the_dead_zone`](../../../src/input/button_drag.rs#L206) | `drag_steps` is 0 up to 19.9 points, then ±1 at ±20 and 2 at 40, 0 for `NaN`; `past_dead_zone(-20)` is `-12` and `past_dead_zone(5)` is `0`. |
+| [`the_hole_cancels_and_an_empty_pie_picks_nothing`](../../../src/input/button_drag.rs#L171) | The centre and a point inside `PIE_HOLE` give `None`, and so does any point when there are no swatches. |
+| [`inner_wedges_run_clockwise_from_the_top`](../../../src/input/button_drag.rs#L178) | With 8 swatches: up = 0, right = 2, down = 4, left = 6; a little left of up is still 0; with 3 swatches, right is wedge 1. |
+| [`the_outer_ring_holds_the_rest_and_a_flick_past_it_still_counts`](../../../src/input/button_drag.rs#L194) | 20 swatches split 8 + 12; outer-ring indices start at 8; a point far past the outer edge still picks by direction; with no outer ring, far out still means the inner ring. |
+| [`a_smaller_cap_moves_the_rest_out`](../../../src/input/button_drag.rs#L205) | A `cap` of 2 (a pinned wheel's pair) puts 2 swatches inside and 3 on the outer ring, and indexes them accordingly. |
+| [`drag_steps_wait_out_the_dead_zone`](../../../src/input/button_drag.rs#L213) | `drag_steps` is 0 up to 19.9 points, then ±1 at ±20 and 2 at 40, 0 for `NaN`; `past_dead_zone(-20)` is `-12` and `past_dead_zone(5)` is `0`. |
 
 ### `mod tests`
 

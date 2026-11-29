@@ -535,17 +535,17 @@ Run with `cargo test app::button_drag`.
 
 | Test | What it checks |
 |---|---|
-| [`scrubbing_moves_a_frame_every_ten_points_and_stays`](../../../src/app/button_drag.rs#L312) | Scrub moves one frame per 10 points, ignores up/down, clamps at both ends, and the playhead stays where the drag ends. |
-| [`shift_scrubs_key_to_key_from_where_it_went_down`](../../../src/app/button_drag.rs#L330) | Pressing Shift mid-scrub restarts the count from that point and steps one key drawing per 24 points. |
-| [`a_scrub_started_by_a_shift_hold_ignores_shift`](../../../src/app/button_drag.rs#L349) | A scrub started by a combo containing Shift keeps stepping frames; one started without it still treats Shift as "keys". |
-| [`flipping_goes_drawing_to_drawing_and_lets_go_back_home`](../../../src/app/button_drag.rs#L364) | Flip steps drawing to drawing (counting back from the drawing showing on a held frame), shows `"10 / 12 · keys"`, and returns to the start frame on release. |
-| [`flipping_a_linked_layer_follows_the_linked_drawings`](../../../src/app/button_drag.rs#L381) | On an empty cleanup layer linked to the rough (`keys_from`), Flip steps through the rough's drawings. |
-| [`tool_adjust_sizes_and_fades_a_brush`](../../../src/app/button_drag.rs#L397) | One doubling-width right doubles the size, 60 points up adds 20% opacity, both clamp at their minimums, and the new size stays after release. |
-| [`tool_adjust_holds_on_a_pinned_size_then_goes_on_past`](../../../src/app/button_drag.rs#L415) | The size drag sticks on a pinned size (readout says "(pinned)") and then moves just past it. |
-| [`tool_adjust_steps_the_buckets_gap_and_expand_without_filling`](../../../src/app/button_drag.rs#L430) | With Fill active, tool adjust steps gap and expand, shows them in the readout, and paints nothing / adds no undo step. |
-| [`the_pie_picks_the_swatch_it_is_let_go_over`](../../../src/app/button_drag.rs#L449) | Letting go over a pie swatch picks its colour; letting go in the centre hole keeps the colour. |
-| [`a_pinned_wheel_s_set_leads_the_pie`](../../../src/app/button_drag.rs#L470) | With the colour wheel pinned, its harmony set fills the inner ring and the pinned swatches move to the outer ring. |
-| [`esc_puts_everything_back_and_swallows_the_rest`](../../../src/app/button_drag.rs#L500) | Esc returns a scrub to its start frame and ignores further motion; Esc during tool adjust restores the size. |
+| [`scrubbing_moves_a_frame_every_ten_points_and_stays`](../../../src/app/button_drag.rs#L576) | Scrub moves one frame per 10 points, ignores up/down, clamps at both ends, and the playhead stays where the drag ends. |
+| [`shift_scrubs_key_to_key_from_where_it_went_down`](../../../src/app/button_drag.rs#L594) | Pressing Shift mid-scrub restarts the count from that point and steps one key drawing per 24 points. |
+| [`a_scrub_started_by_a_shift_hold_ignores_shift`](../../../src/app/button_drag.rs#L613) | A scrub started by a combo containing Shift keeps stepping frames; one started without it still treats Shift as "keys". |
+| [`flipping_goes_drawing_to_drawing_and_lets_go_back_home`](../../../src/app/button_drag.rs#L628) | Flip steps drawing to drawing (counting back from the drawing showing on a held frame), shows `"10 / 12 · keys"`, and returns to the start frame on release. |
+| [`flipping_a_linked_layer_follows_the_linked_drawings`](../../../src/app/button_drag.rs#L645) | On an empty cleanup layer linked to the rough (`keys_from`), Flip steps through the rough's drawings. |
+| [`tool_adjust_sizes_and_fades_a_brush`](../../../src/app/button_drag.rs#L661) | One doubling-width right doubles the size, 60 points up adds 20% opacity, both clamp at their minimums, and the new size stays after release. |
+| [`tool_adjust_holds_on_a_pinned_size_then_goes_on_past`](../../../src/app/button_drag.rs#L679) | The size drag sticks on a pinned size (readout says "(pinned)") and then moves just past it. |
+| [`tool_adjust_steps_the_buckets_gap_and_expand_without_filling`](../../../src/app/button_drag.rs#L694) | With Fill active, tool adjust steps gap and expand, shows them in the readout, and paints nothing / adds no undo step. |
+| [`the_pie_picks_the_swatch_it_is_let_go_over`](../../../src/app/button_drag.rs#L713) | Letting go over a pie swatch picks its colour; letting go in the centre hole keeps the colour. |
+| [`a_pinned_wheel_s_set_leads_the_pie`](../../../src/app/button_drag.rs#L734) | With the colour wheel pinned, its harmony set fills the inner ring and the pinned swatches move to the outer ring. |
+| [`esc_puts_everything_back_and_swallows_the_rest`](../../../src/app/button_drag.rs#L764) | Esc returns a scrub to its start frame and ignores further motion; Esc during tool adjust restores the size. |
 
 **Test helpers:** `timeline` ([line 291](../../../src/app/button_drag.rs#L291)) — a test
 `AppState` with 12 frames and drawings on frames 0, 3, 6 and 9 (holds between).
