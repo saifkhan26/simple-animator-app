@@ -169,7 +169,7 @@ pub enum Action {
     TrackCloseGap,
     /// Play the selected drawings backwards. Unbound by default.
     TrackReverse,
-    /// Forward, then back (`A B C D C B`). Unbound by default.
+    /// Forward, then back to the start (`A B C D C B A`). Unbound by default.
     TrackSwing,
     /// Open the Replace color window. Unbound by default.
     ReplaceColor,

@@ -1,6 +1,6 @@
 # `src/input/shortcuts.rs` — key bindings, the mouse-wheel map and `shortcuts.toml`
 
-> **Source:** [src/input/shortcuts.rs](../../../src/input/shortcuts.rs) · **Module:** `crate::input::shortcuts` · **Size:** 2505 lines · Line links as of commit `08b7aef`
+> **Source:** [src/input/shortcuts.rs](../../../src/input/shortcuts.rs) · **Module:** `crate::input::shortcuts` · **Size:** 2505 lines · Line links as of commit `e57f8ef`
 
 ## What this file is for
 
@@ -350,7 +350,7 @@ and `CanvasRotate` (`Alt`) — see `shared_on_purpose`.
 | `TrackClear` | `Delete` |
 | `TrackCloseGap` | `Ctrl+Delete` |
 | `TrackReverse` | Play the selected drawings backwards. Unbound by default. |
-| `TrackSwing` | Forward, then back (`A B C D C B`). Unbound by default. |
+| `TrackSwing` | Forward, then back to the start (`A B C D C B A`). Unbound by default. |
 | `ReplaceColor` | Open the Replace color window. Unbound by default. |
 | `TrackUnlink` | Give each picked drawing that shares its drawing with another key one of its own. Unbound by default. |
 | `SaveProject` | `Ctrl+S` |

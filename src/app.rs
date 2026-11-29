@@ -13851,9 +13851,9 @@ mod range_tests {
         assert_eq!((st.project.layers[0].exposures[0], st.project.layers[0].exposures[2]), (b, a));
         st.track_sel = [(0, 0), (0, 2), (0, 4)].into_iter().collect();
         st.dispatch(Action::TrackSwing);
-        // B A C, then A again after C's four frames.
-        assert_eq!(keys(&st), [0, 2, 4, 8]);
-        assert_eq!(st.project.frame_count, 10);
+        // B A C, then A and B again after C's four frames.
+        assert_eq!(keys(&st), [0, 2, 4, 8, 10]);
+        assert_eq!(st.project.frame_count, 12);
     }
 
     #[test]

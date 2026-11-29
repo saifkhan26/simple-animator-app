@@ -1,6 +1,6 @@
 # `src/doc/project.rs` — the animation document (Project)
 
-> **Source:** [src/doc/project.rs](../../../src/doc/project.rs) · **Module:** `crate::doc::project` · **Size:** 3156 lines · Line links as of commit `08b7aef`
+> **Source:** [src/doc/project.rs](../../../src/doc/project.rs) · **Module:** `crate::doc::project` · **Size:** 3352 lines · Line links as of commit `e57f8ef`
 
 ## What this file is for
 
@@ -106,7 +106,7 @@ What frames inserted on some layers show (`Project::insert_layer_frames_at`).
 | `Repeat` | The drawing showing just before them, keyed again on each: Duplicate. |
 
 ### `enum CellReq`
-[src/doc/project.rs:1416](../../../src/doc/project.rs#L1416)
+[src/doc/project.rs:1419](../../../src/doc/project.rs#L1419)
 
 What `ripple_move` needs a cell for.
 
@@ -116,7 +116,7 @@ What `ripple_move` needs a cell for.
 | `Moved { id: CellId, src: usize, dst: usize, must_clone: bool, }` | Drawing `id`, from layer `src`, landing on layer `dst`. `must_clone` when it has to be a buffer of its own: a copy, or a move to another layer while the source still shows it somewhere else. |
 
 ### `struct Pick`
-[src/doc/project.rs:1471](../../../src/doc/project.rs#L1471)
+[src/doc/project.rs:1474](../../../src/doc/project.rs#L1474)
 
 A helper struct inside `ripple_move`: the drawings picked up from one layer.
 
@@ -128,7 +128,7 @@ A helper struct inside `ripple_move`: the drawings picked up from one layer.
 | `ids` | `Vec<CellId>` | The drawings' cell ids. |
 
 ### `struct Block`
-[src/doc/project.rs:1581](../../../src/doc/project.rs#L1581)
+[src/doc/project.rs:1584](../../../src/doc/project.rs#L1584)
 
 A drawing and the frames it holds for, on one layer: the key at `start` through to the next key.
 
@@ -785,16 +785,16 @@ pub fn reverse_runs(&mut self, starts: &[(usize, usize)]) -> Vec<(usize, usize)>
 Reverse: each run of selected drawings plays backwards — in reverse order, each keeping its own length. Nothing else moves.
 
 ### `Project::swing_runs`
-[src/doc/project.rs:1098](../../../src/doc/project.rs#L1098)
+[src/doc/project.rs:1101](../../../src/doc/project.rs#L1101)
 
 ```rust
 pub fn swing_runs(&mut self, starts: &[(usize, usize)]) -> Vec<(usize, usize)>
 ```
 
-Swing: each run plays forward, then back — `A B C D` becomes `A B C D C B`. The way back stops before the first drawing, so a loop doesn't play it twice; the drawings on the way back are copies.
+Swing: each run plays forward, then back to where it started — `A B C D` becomes `A B C D C B A`. Only the turn (`D`) is not played twice. The way back ends on the first drawing, so layers swung together come back in step even when their first drawings hold for different lengths (a layer whose first drawing holds 7 frames, swung beside layers on twos, used to run out 5 frames early and leave its last copy holding). The drawings on the way back are copies, each keeping its hold.
 
 ### `Project::repeat_runs`
-[src/doc/project.rs:1110](../../../src/doc/project.rs#L1110)
+[src/doc/project.rs:1113](../../../src/doc/project.rs#L1113)
 
 ```rust
 pub fn repeat_runs(&mut self, starts: &[(usize, usize)], times: usize) -> Vec<(usize, usize)>
@@ -803,7 +803,7 @@ pub fn repeat_runs(&mut self, starts: &[(usize, usize)], times: usize) -> Vec<(u
 Repeat: each run `times` times over in all, back to back; the repeats are copies.
 
 ### `Project::stretch_runs`
-[src/doc/project.rs:1122](../../../src/doc/project.rs#L1122)
+[src/doc/project.rs:1125](../../../src/doc/project.rs#L1125)
 
 ```rust
 pub fn stretch_runs(&mut self, starts: &[(usize, usize)], target: impl Fn(usize) -> usize) -> Vec<(usize, usize)>
@@ -812,7 +812,7 @@ pub fn stretch_runs(&mut self, starts: &[(usize, usize)], target: impl Fn(usize)
 Time-stretch: each run's drawings share out the length `target` gives for it (asked with the run's current length), in proportion to how long each held — see `stretch_lengths`. Never shorter than a frame per drawing.
 
 ### `Project::rework_runs`
-[src/doc/project.rs:1143](../../../src/doc/project.rs#L1143)
+[src/doc/project.rs:1146](../../../src/doc/project.rs#L1146)
 
 ```rust
 fn rework_runs(
@@ -827,7 +827,7 @@ The selected drawings at `starts` (layer, key frame), taken a run at a time — 
 The timeline follows the rule every frame edit does: a layer's net gain grows it (the largest gain, across layers), a loss keeps the length, the last drawing holding on. Later drawings and the layer's transform keys slide by what the run gained or lost. A run that held to the end and now ends sooner is stopped with a blank, as a shortened last drawing is. Copies share pixels until one is drawn on.
 
 ### `Project::copy_cell`
-[src/doc/project.rs:1204](../../../src/doc/project.rs#L1204)
+[src/doc/project.rs:1207](../../../src/doc/project.rs#L1207)
 
 ```rust
 fn copy_cell(&mut self, id: CellId) -> CellId
@@ -836,7 +836,7 @@ fn copy_cell(&mut self, id: CellId) -> CellId
 A new cell id with `id`'s pixels — shared until one of them is drawn on, as `insert_duplicate_key_here` does.
 
 ### `Project::set_drawing`
-[src/doc/project.rs:1215](../../../src/doc/project.rs#L1215)
+[src/doc/project.rs:1218](../../../src/doc/project.rs#L1218)
 
 ```rust
 pub fn set_drawing(&mut self, layer: usize, frame: usize, id: CellId) -> bool
@@ -845,7 +845,7 @@ pub fn set_drawing(&mut self, layer: usize, frame: usize, id: CellId) -> bool
 Show drawing `id` from `frame` on layer `layer`: the key there points at it, or a new key there does. The drawing is shared, not copied — drawing on it changes every key that shows it. Only one of the layer's own drawings: a drawing is never shared between layers. Returns whether anything changed.
 
 ### `Project::keys_showing`
-[src/doc/project.rs:1230](../../../src/doc/project.rs#L1230)
+[src/doc/project.rs:1233](../../../src/doc/project.rs#L1233)
 
 ```rust
 pub fn keys_showing(&self, layer: usize, id: CellId) -> usize
@@ -854,7 +854,7 @@ pub fn keys_showing(&self, layer: usize, id: CellId) -> usize
 How many keys on layer `layer` show drawing `id`.
 
 ### `Project::unlink_keys`
-[src/doc/project.rs:1238](../../../src/doc/project.rs#L1238)
+[src/doc/project.rs:1241](../../../src/doc/project.rs#L1241)
 
 ```rust
 pub fn unlink_keys(&mut self, starts: &[(usize, usize)]) -> Vec<(usize, usize)>
@@ -863,7 +863,7 @@ pub fn unlink_keys(&mut self, starts: &[(usize, usize)]) -> Vec<(usize, usize)>
 Give each drawing keyed at `starts` a drawing of its own where it shares one with another key: a copy, sharing pixels until drawn on. Of keys sharing a drawing that are all picked, the last keeps the original. Returns the keys, which stay where they are.
 
 ### `Project::clear_blocks`
-[src/doc/project.rs:1264](../../../src/doc/project.rs#L1264)
+[src/doc/project.rs:1267](../../../src/doc/project.rs#L1267)
 
 ```rust
 pub fn clear_blocks(&mut self, starts: &[(usize, usize)]) -> Vec<(usize, usize)>
@@ -873,7 +873,7 @@ Deletes the drawings keyed at `starts`, leaving blank frames (each run of adjace
 blank key); nothing else moves. Returns the blank runs' starts.
 
 ### `Project::close_blocks`
-[src/doc/project.rs:1299](../../../src/doc/project.rs#L1299)
+[src/doc/project.rs:1302](../../../src/doc/project.rs#L1302)
 
 ```rust
 pub fn close_blocks(&mut self, starts: &[(usize, usize)])
@@ -882,7 +882,7 @@ pub fn close_blocks(&mut self, starts: &[(usize, usize)])
 Deletes the drawings keyed at `starts` and closes the gap: later drawings slide left.
 
 ### `Project::drop_allowed`
-[src/doc/project.rs:1325](../../../src/doc/project.rs#L1325)
+[src/doc/project.rs:1328](../../../src/doc/project.rs#L1328)
 
 ```rust
 pub fn drop_allowed(&self, src: usize, dst: usize, copy: bool) -> bool
@@ -892,7 +892,7 @@ Whether a timeline drag from layer `src` to `dst` may land: never onto (or out o
 reference layer.
 
 ### `Project::blocks_keyed_at`
-[src/doc/project.rs:1331](../../../src/doc/project.rs#L1331)
+[src/doc/project.rs:1334](../../../src/doc/project.rs#L1334)
 
 ```rust
 pub fn blocks_keyed_at(&self, starts: &[(usize, usize)]) -> Vec<Block>
@@ -901,7 +901,7 @@ pub fn blocks_keyed_at(&self, starts: &[(usize, usize)]) -> Vec<Block>
 The blocks whose keys are exactly at `starts`.
 
 ### `Project::can_move_blocks`
-[src/doc/project.rs:1342](../../../src/doc/project.rs#L1342)
+[src/doc/project.rs:1345](../../../src/doc/project.rs#L1345)
 
 ```rust
 pub fn can_move_blocks(&self, starts: &[(usize, usize)], dl: isize, df: isize, copy: bool) -> bool
@@ -911,7 +911,7 @@ Whether `move_blocks` would do anything: the drag goes somewhere, the layers inv
 edited, and everything lands within the timeline (or just past its end, which extends it).
 
 ### `Project::move_blocks`
-[src/doc/project.rs:1367](../../../src/doc/project.rs#L1367)
+[src/doc/project.rs:1370](../../../src/doc/project.rs#L1370)
 
 ```rust
 pub fn move_blocks(
@@ -929,7 +929,7 @@ Moves (or copies) every drawing keyed at `starts` by `dl` layers and `df` frames
 ## Free functions
 
 ### `block_keyed_on`
-[src/doc/project.rs:1432](../../../src/doc/project.rs#L1432)
+[src/doc/project.rs:1435](../../../src/doc/project.rs#L1435)
 
 ```rust
 fn block_keyed_on(l: &Layer, layer: usize, fc: usize, start: usize) -> Option<Block>
@@ -938,7 +938,7 @@ fn block_keyed_on(l: &Layer, layer: usize, fc: usize, start: usize) -> Option<Bl
 The block keyed exactly on frame `start` of a layer, if there is one.
 
 ### `ripple_move`
-[src/doc/project.rs:1462](../../../src/doc/project.rs#L1462)
+[src/doc/project.rs:1465](../../../src/doc/project.rs#L1465)
 
 ```rust
 pub fn ripple_move(
@@ -967,7 +967,7 @@ after:   A A A B B C C      B lands at frame 3; A holds one more frame; C slides
 ## `impl Block`
 
 ### `Block::span`
-[src/doc/project.rs:1591](../../../src/doc/project.rs#L1591)
+[src/doc/project.rs:1594](../../../src/doc/project.rs#L1594)
 
 ```rust
 pub fn span(&self, frame_count: usize) -> Range<usize>
@@ -978,7 +978,7 @@ The frame range a block covers (`start..start+len`, or to the end of the timelin
 ## Free functions
 
 ### `runs_of`
-[src/doc/project.rs:1598](../../../src/doc/project.rs#L1598)
+[src/doc/project.rs:1601](../../../src/doc/project.rs#L1601)
 
 ```rust
 fn runs_of(l: &Layer, layer: usize, starts: &[(usize, usize)]) -> Vec<Vec<Block>>
@@ -987,7 +987,7 @@ fn runs_of(l: &Layer, layer: usize, starts: &[(usize, usize)]) -> Vec<Vec<Block>
 The selected drawings of `layer` (its frames in `starts`), grouped into runs: drawings that follow one another with no unselected drawing between.
 
 ### `stretch_lengths`
-[src/doc/project.rs:1622](../../../src/doc/project.rs#L1622)
+[src/doc/project.rs:1625](../../../src/doc/project.rs#L1625)
 
 ```rust
 pub fn stretch_lengths(lens: &[usize], target: usize) -> Vec<usize>
@@ -996,7 +996,7 @@ pub fn stretch_lengths(lens: &[usize], target: usize) -> Vec<usize>
 Share `target` frames out among drawings that held `lens` frames, in proportion, each at least one — so a run on twos stretched by half goes onto threes. Rounding goes to the largest remainders first, the earlier drawing winning a tie, and the lengths always add up to `target` (or to one frame each, when `target` is fewer than the drawings).
 
 ### `distinct_layers`
-[src/doc/project.rs:1652](../../../src/doc/project.rs#L1652)
+[src/doc/project.rs:1655](../../../src/doc/project.rs#L1655)
 
 ```rust
 fn distinct_layers(starts: &[(usize, usize)]) -> Vec<usize>
@@ -1005,7 +1005,7 @@ fn distinct_layers(starts: &[(usize, usize)]) -> Vec<usize>
 Each layer index mentioned in `starts`, once, in order.
 
 ### `layer_insert`
-[src/doc/project.rs:1662](../../../src/doc/project.rs#L1662)
+[src/doc/project.rs:1665](../../../src/doc/project.rs#L1665)
 
 ```rust
 pub fn layer_insert(l: &mut Layer, after: usize, n: usize)
@@ -1014,7 +1014,7 @@ pub fn layer_insert(l: &mut Layer, after: usize, n: usize)
 Inserts `n` holds after frame `after` on one layer (tracker points kept in step).
 
 ### `layer_insert_at`
-[src/doc/project.rs:1668](../../../src/doc/project.rs#L1668)
+[src/doc/project.rs:1671](../../../src/doc/project.rs#L1671)
 
 ```rust
 pub fn layer_insert_at(l: &mut Layer, at: usize, n: usize)
@@ -1023,7 +1023,7 @@ pub fn layer_insert_at(l: &mut Layer, at: usize, n: usize)
 Inserts `n` holds at frame `at` (before whatever is there) — the version that can reach frame 0.
 
 ### `layer_remove`
-[src/doc/project.rs:1680](../../../src/doc/project.rs#L1680)
+[src/doc/project.rs:1683](../../../src/doc/project.rs#L1683)
 
 ```rust
 pub fn layer_remove(l: &mut Layer, at: usize, n: usize)
@@ -1034,7 +1034,7 @@ drawing that continues past it, that drawing is re-keyed at `at` so the next fra
 before.
 
 ### `layer_fit`
-[src/doc/project.rs:1705](../../../src/doc/project.rs#L1705)
+[src/doc/project.rs:1708](../../../src/doc/project.rs#L1708)
 
 ```rust
 pub fn layer_fit(l: &mut Layer, min_len: usize) -> usize
@@ -1044,7 +1044,7 @@ Trims or pads a layer to the timeline length (or longer, if a key was pushed pas
 timeline length required.
 
 ### `layer_retime`
-[src/doc/project.rs:1727](../../../src/doc/project.rs#L1727)
+[src/doc/project.rs:1730](../../../src/doc/project.rs#L1730)
 
 ```rust
 pub fn layer_retime(
@@ -1060,7 +1060,7 @@ pub fn layer_retime(
 Public so the timeline can preview a retime on a copy of the layer.
 
 ### `recenter`
-[src/doc/project.rs:1757](../../../src/doc/project.rs#L1757)
+[src/doc/project.rs:1760](../../../src/doc/project.rs#L1760)
 
 ```rust
 pub fn recenter(src: &Canvas, new_w: u32, new_h: u32) -> Canvas
@@ -1073,96 +1073,97 @@ cropped.
 
 ### `mod tests`
 
-Run with `cargo test doc::project::tests` · 69 tests
+Run with `cargo test doc::project::tests` · 70 tests
 
 | Test | What it checks |
 |---|---|
-| [`a_clone_shares_cells_until_one_is_written`](../../../src/doc/project.rs#L1766) | A clone shares cells until one is written. |
-| [`a_duplicated_key_shares_its_drawing_until_drawn_on`](../../../src/doc/project.rs#L1776) | A duplicated key shares its drawing until drawn on. |
-| [`compacting_drops_unshown_cells_and_renumbers_the_rest`](../../../src/doc/project.rs#L1787) | Compacting drops unshown cells and renumbers the rest. |
-| [`step_wraps_at_both_ends_when_looping`](../../../src/doc/project.rs#L1810) | Step wraps at both ends when looping. |
-| [`step_clamps_at_both_ends_when_not_looping`](../../../src/doc/project.rs#L1823) | Step clamps at both ends when not looping. |
-| [`a_camera_key_moves_with_its_ease_and_takes_the_place_of_one_it_lands_on`](../../../src/doc/project.rs#L1837) | A camera key moves with its ease and takes the place of one it lands on. |
-| [`the_smooth_path_is_only_taken_when_asked_for`](../../../src/doc/project.rs#L1876) | The smooth path is an option of the session: off, every frame is what the keys have always given; on, the frames between three keys curve. |
-| [`a_held_camera_stays_on_the_canvas_on_every_frame`](../../../src/doc/project.rs#L1904) | With the camera held on the canvas, a key that left it — and every frame tweened towards one — comes back inside; with it off, they are exactly what the keys say. |
-| [`keep_inside_starts_on_unless_the_camera_already_leaves_the_canvas`](../../../src/doc/project.rs#L1929) | Keep inside canvas starts on for a camera that stays on the canvas, and off for one keyed past its edge — on a key, or only between two. |
-| [`recenter_grows_symmetrically`](../../../src/doc/project.rs#L1962) | A symmetric grow leaves the old pixels centered, which is what keeps a layer visually still (its transform is defined about the cell center). |
-| [`a_new_layer_goes_just_above_the_selected_one`](../../../src/doc/project.rs#L1995) | A new layer goes just above the selected one. |
-| [`moving_a_layer_closes_up_behind_it_and_keeps_links`](../../../src/doc/project.rs#L2012) | Moving a layer closes up behind it and keeps links. |
-| [`draw_cell_size_matches_what_alloc_will_create`](../../../src/doc/project.rs#L2035) | Input mapping sizes an unkeyed slot by the layer's own cell size, not the frame size — otherwise the first stroke on a fresh oversized layer is mapped for one buffer and painted into a bigger one. |
-| [`recenter_shrinks_by_cropping`](../../../src/doc/project.rs#L2055) | Shrinking crops around the center rather than panicking on the copy. |
-| [`expanded_layer_allocates_bigger_cells`](../../../src/doc/project.rs#L2070) | New cells on an expanded layer come out at the layer's size, not the project's — otherwise the next key would silently shrink back. |
-| [`cut_blanks_the_slot_without_disturbing_the_grid`](../../../src/doc/project.rs#L2082) | Cut must not shorten this layer or touch any other: every layer's `exposures` stays `frame_count` long, which the whole timeline assumes. |
-| [`pasted_drawings_are_independent_copies`](../../../src/doc/project.rs#L2104) | Pasted drawings are independent copies. |
-| [`pasting_into_a_differently_sized_layer_recentres`](../../../src/doc/project.rs#L2122) | Pasting into a differently sized layer recentres. |
-| [`key_jump_skips_holds`](../../../src/doc/project.rs#L2150) | The point of the feature: from a held frame the jump reaches the bracketing drawings, not the neighbouring repeats. |
-| [`key_jump_is_strict_about_the_current_frame`](../../../src/doc/project.rs#L2160) | Strictly before / after: sitting on a key must still move off it, otherwise the button would be a no-op wherever it matters most. |
-| [`key_jump_clamps_at_both_ends`](../../../src/doc/project.rs#L2169) | Clamping, not wrapping — `None` is what greys the button out. |
-| [`camera_key_jump_is_strict_and_clamps`](../../../src/doc/project.rs#L2192) | Camera key jump is strict and clamps. |
-| [`camera_key_jump_ignores_keys_past_the_end`](../../../src/doc/project.rs#L2205) | A key past the last frame isn't somewhere the jump can land, so the button greys out instead of doing nothing. |
-| [`key_jump_on_an_untouched_layer_finds_nothing`](../../../src/doc/project.rs#L2216) | The jump reads the *active* layer only. A fresh `Project` keys its first layer on frame 0, so this needs a second, untouched one. |
-| [`a_linked_layer_jumps_through_its_own_and_the_linked_drawings`](../../../src/doc/project.rs#L2232) | The cleanup case: a layer linked to the rough under it stops at the rough's drawings and at its own, and nowhere else. |
-| [`a_broken_key_link_is_ignored`](../../../src/doc/project.rs#L2258) | A link that can't resolve is no link: its target deleted, itself, or a group header. |
-| [`a_block_is_a_key_and_its_hold`](../../../src/doc/project.rs#L2323) | A block is a key and its hold. |
-| [`inserting_frames_slides_only_that_layer`](../../../src/doc/project.rs#L2337) | Frames inserted on one layer slide only its drawings; the timeline grows by as many, and the other layers hold their last drawing to the new end. |
-| [`a_key_pushed_off_the_end_grows_every_layer`](../../../src/doc/project.rs#L2349) | A key pushed off the end grows every layer. |
-| [`removing_frames_keeps_what_showed_after_the_cut`](../../../src/doc/project.rs#L2359) | Removing frames keeps what showed after the cut. |
-| [`retiming_a_drawing_slides_the_ones_after_it`](../../../src/doc/project.rs#L2378) | Lengthening a drawing slides the later ones and grows the timeline by as much; shortening it slides them back and keeps the length. |
-| [`retiming_moves_the_layers_transform_keys_with_its_drawings`](../../../src/doc/project.rs#L2390) | A retime moves the layer's transform keys along with the drawings after it, both ways. |
-| [`set_timing_grows_by_the_largest_net_gain`](../../../src/doc/project.rs#L2403) | Timing follows each layer's net change: one drawing longer and one shorter by as much leaves the length; across layers the largest gain counts, once. |
-| [`retiming_the_last_drawing_stops_it_or_grows_the_timeline`](../../../src/doc/project.rs#L2428) | Retiming the last drawing stops it or grows the timeline. |
-| [`set_timing_puts_a_run_on_twos`](../../../src/doc/project.rs#L2443) | Set timing puts a run on twos. |
-| [`reverse_plays_a_run_backwards_each_drawing_keeping_its_length`](../../../src/doc/project.rs#L2456) | Reverse plays a run backwards each drawing keeping its length. |
-| [`swing_goes_back_without_repeating_the_first_drawing`](../../../src/doc/project.rs#L2467) | Swing goes back without repeating the first drawing. |
-| [`repeat_lays_the_run_down_again_as_copies`](../../../src/doc/project.rs#L2488) | Repeat lays the run down again as copies. |
-| [`stretch_shares_the_new_length_out_in_proportion`](../../../src/doc/project.rs#L2501) | Stretch shares the new length out in proportion. |
-| [`a_shortened_run_that_held_to_the_end_is_stopped`](../../../src/doc/project.rs#L2516) | A shortened run that held to the end is stopped. |
-| [`a_gap_in_the_selection_splits_it_into_runs`](../../../src/doc/project.rs#L2525) | A gap in the selection splits it into runs. |
-| [`range_ops_follow_the_timeline_rule_across_layers`](../../../src/doc/project.rs#L2535) | Range ops follow the timeline rule across layers. |
-| [`stretch_lengths_add_up_and_keep_a_frame_each`](../../../src/doc/project.rs#L2553) | Stretch lengths add up and keep a frame each. |
-| [`a_key_can_show_another_of_its_layers_drawings`](../../../src/doc/project.rs#L2569) | A key can show another of its layers drawings. |
-| [`a_drawing_is_never_shared_with_another_layer`](../../../src/doc/project.rs#L2584) | A drawing is never shared with another layer. |
-| [`unlinking_gives_each_picked_key_its_own_drawing`](../../../src/doc/project.rs#L2594) | Unlinking gives each picked key its own drawing. |
-| [`clearing_leaves_blank_frames_and_moves_nothing`](../../../src/doc/project.rs#L2618) | Clearing leaves blank frames and moves nothing. |
-| [`closing_the_gap_slides_later_drawings_up`](../../../src/doc/project.rs#L2633) | Closing the gap slides later drawings up. |
-| [`moving_within_a_layer_closes_the_gap_and_leaves_no_blank`](../../../src/doc/project.rs#L2658) | Moving within a layer closes the gap and leaves no blank. |
-| [`dragging_onto_the_next_drawing_swaps_them`](../../../src/doc/project.rs#L2670) | Dragging onto the next drawing swaps them. |
-| [`landing_in_a_hold_splits_it`](../../../src/doc/project.rs#L2681) | A copy dropped into another layer's hold splits it: the held drawing picks up again after it, and the timeline grows so that drawing keeps all its frames. |
-| [`a_drawing_moved_into_an_earlier_hold_splits_it`](../../../src/doc/project.rs#L2698) | A drawing moved into an earlier hold splits it. |
-| [`moving_to_an_empty_layer_hands_the_buffer_over_and_stops_it`](../../../src/doc/project.rs#L2708) | Moving to an empty layer hands the buffer over and stops it with a blank; the target gained frames, so the timeline grows, and the source closes up and keeps its length. |
-| [`a_cross_layer_move_copies_when_it_has_to`](../../../src/doc/project.rs#L2723) | A cross layer move copies when it has to. |
-| [`a_last_drawing_moved_to_another_layer_keeps_its_length`](../../../src/doc/project.rs#L2744) | A last drawing moved to the front of another layer keeps its length, and that layer's own drawing keeps all its frames behind it as the timeline grows. |
-| [`a_last_drawing_moved_left_splits_the_hold_it_lands_in`](../../../src/doc/project.rs#L2757) | A last drawing moved left splits the hold it lands in. |
-| [`the_last_drawings_hold_does_not_pick_up_past_the_end`](../../../src/doc/project.rs#L2767) | A move along one layer gains nothing, so a drop into the last drawing's hold near the end doesn't pick it up again past the end, and the timeline keeps its length. |
-| [`moving_a_run_lands_it_back_to_back_in_either_direction`](../../../src/doc/project.rs#L2776) | Moving a run lands it back to back in either direction. |
-| [`scattered_drawings_land_together_in_order`](../../../src/doc/project.rs#L2790) | Scattered drawings land together in order. |
-| [`a_drawing_on_the_last_step_is_pushed_along_never_erased`](../../../src/doc/project.rs#L2802) | The reported bug: with a drawing on the last step, copying and moving drawings in front of it erased it instead of pushing it along. |
-| [`dropping_just_past_the_end_appends`](../../../src/doc/project.rs#L2827) | Dropping just past the end appends. |
-| [`moving_a_rectangle_down_a_layer_moves_the_lower_row_first`](../../../src/doc/project.rs#L2836) | Moving a rectangle down a layer moves the lower row first. |
-| [`locked_layers_are_never_edited_by_a_drag`](../../../src/doc/project.rs#L2853) | Locked layers are never edited by a drag. |
-| [`pins_follow_their_drawings_through_frame_inserts`](../../../src/doc/project.rs#L2883) | Pins follow their drawings through frame inserts. |
-| [`a_pin_on_a_removed_frame_goes_with_it`](../../../src/doc/project.rs#L2899) | A pin on a removed frame goes with it. |
-| [`inserting_before_the_first_frame_slides_every_layer_and_key`](../../../src/doc/project.rs#L2924) | Frames inserted before the first one go in on every layer, blank: every drawing slides, every key with it, and the playhead stays on the drawing it was on. |
-| [`inserting_before_mid_timeline_holds_what_showed_before`](../../../src/doc/project.rs#L2948) | Mid-timeline, what showed before the playhead holds over the new frames, and a shorter loop stays on its drawings. |
-| [`frame_ops_move_camera_and_transform_keys_too`](../../../src/doc/project.rs#L2963) | Adding, duplicating and deleting frames on every layer move the camera's and the layers' transform keys with the drawings; a key on a deleted frame goes with it. |
-| [`padding_the_timeline_leaves_pins_alone`](../../../src/doc/project.rs#L2981) | Padding the timeline leaves pins alone. |
+| [`a_clone_shares_cells_until_one_is_written`](../../../src/doc/project.rs#L1769) | A clone shares cells until one is written. |
+| [`a_duplicated_key_shares_its_drawing_until_drawn_on`](../../../src/doc/project.rs#L1779) | A duplicated key shares its drawing until drawn on. |
+| [`compacting_drops_unshown_cells_and_renumbers_the_rest`](../../../src/doc/project.rs#L1790) | Compacting drops unshown cells and renumbers the rest. |
+| [`step_wraps_at_both_ends_when_looping`](../../../src/doc/project.rs#L1813) | Step wraps at both ends when looping. |
+| [`step_clamps_at_both_ends_when_not_looping`](../../../src/doc/project.rs#L1826) | Step clamps at both ends when not looping. |
+| [`a_camera_key_moves_with_its_ease_and_takes_the_place_of_one_it_lands_on`](../../../src/doc/project.rs#L1840) | A camera key moves with its ease and takes the place of one it lands on. |
+| [`the_smooth_path_is_only_taken_when_asked_for`](../../../src/doc/project.rs#L1879) | The smooth path is an option of the session: off, every frame is what the keys have always given; on, the frames between three keys curve. |
+| [`a_held_camera_stays_on_the_canvas_on_every_frame`](../../../src/doc/project.rs#L1907) | With the camera held on the canvas, a key that left it — and every frame tweened towards one — comes back inside; with it off, they are exactly what the keys say. |
+| [`keep_inside_starts_on_unless_the_camera_already_leaves_the_canvas`](../../../src/doc/project.rs#L1932) | Keep inside canvas starts on for a camera that stays on the canvas, and off for one keyed past its edge — on a key, or only between two. |
+| [`recenter_grows_symmetrically`](../../../src/doc/project.rs#L1965) | A symmetric grow leaves the old pixels centered, which is what keeps a layer visually still (its transform is defined about the cell center). |
+| [`a_new_layer_goes_just_above_the_selected_one`](../../../src/doc/project.rs#L1998) | A new layer goes just above the selected one. |
+| [`moving_a_layer_closes_up_behind_it_and_keeps_links`](../../../src/doc/project.rs#L2015) | Moving a layer closes up behind it and keeps links. |
+| [`draw_cell_size_matches_what_alloc_will_create`](../../../src/doc/project.rs#L2038) | Input mapping sizes an unkeyed slot by the layer's own cell size, not the frame size — otherwise the first stroke on a fresh oversized layer is mapped for one buffer and painted into a bigger one. |
+| [`recenter_shrinks_by_cropping`](../../../src/doc/project.rs#L2058) | Shrinking crops around the center rather than panicking on the copy. |
+| [`expanded_layer_allocates_bigger_cells`](../../../src/doc/project.rs#L2073) | New cells on an expanded layer come out at the layer's size, not the project's — otherwise the next key would silently shrink back. |
+| [`cut_blanks_the_slot_without_disturbing_the_grid`](../../../src/doc/project.rs#L2085) | Cut must not shorten this layer or touch any other: every layer's `exposures` stays `frame_count` long, which the whole timeline assumes. |
+| [`pasted_drawings_are_independent_copies`](../../../src/doc/project.rs#L2107) | Pasted drawings are independent copies. |
+| [`pasting_into_a_differently_sized_layer_recentres`](../../../src/doc/project.rs#L2125) | Pasting into a differently sized layer recentres. |
+| [`key_jump_skips_holds`](../../../src/doc/project.rs#L2153) | The point of the feature: from a held frame the jump reaches the bracketing drawings, not the neighbouring repeats. |
+| [`key_jump_is_strict_about_the_current_frame`](../../../src/doc/project.rs#L2163) | Strictly before / after: sitting on a key must still move off it, otherwise the button would be a no-op wherever it matters most. |
+| [`key_jump_clamps_at_both_ends`](../../../src/doc/project.rs#L2172) | Clamping, not wrapping — `None` is what greys the button out. |
+| [`camera_key_jump_is_strict_and_clamps`](../../../src/doc/project.rs#L2195) | Camera key jump is strict and clamps. |
+| [`camera_key_jump_ignores_keys_past_the_end`](../../../src/doc/project.rs#L2208) | A key past the last frame isn't somewhere the jump can land, so the button greys out instead of doing nothing. |
+| [`key_jump_on_an_untouched_layer_finds_nothing`](../../../src/doc/project.rs#L2219) | The jump reads the *active* layer only. A fresh `Project` keys its first layer on frame 0, so this needs a second, untouched one. |
+| [`a_linked_layer_jumps_through_its_own_and_the_linked_drawings`](../../../src/doc/project.rs#L2235) | The cleanup case: a layer linked to the rough under it stops at the rough's drawings and at its own, and nowhere else. |
+| [`a_broken_key_link_is_ignored`](../../../src/doc/project.rs#L2261) | A link that can't resolve is no link: its target deleted, itself, or a group header. |
+| [`a_block_is_a_key_and_its_hold`](../../../src/doc/project.rs#L2326) | A block is a key and its hold. |
+| [`inserting_frames_slides_only_that_layer`](../../../src/doc/project.rs#L2340) | Frames inserted on one layer slide only its drawings; the timeline grows by as many, and the other layers hold their last drawing to the new end. |
+| [`a_key_pushed_off_the_end_grows_every_layer`](../../../src/doc/project.rs#L2352) | A key pushed off the end grows every layer. |
+| [`removing_frames_keeps_what_showed_after_the_cut`](../../../src/doc/project.rs#L2362) | Removing frames keeps what showed after the cut. |
+| [`retiming_a_drawing_slides_the_ones_after_it`](../../../src/doc/project.rs#L2381) | Lengthening a drawing slides the later ones and grows the timeline by as much; shortening it slides them back and keeps the length. |
+| [`retiming_moves_the_layers_transform_keys_with_its_drawings`](../../../src/doc/project.rs#L2393) | A retime moves the layer's transform keys along with the drawings after it, both ways. |
+| [`set_timing_grows_by_the_largest_net_gain`](../../../src/doc/project.rs#L2406) | Timing follows each layer's net change: one drawing longer and one shorter by as much leaves the length; across layers the largest gain counts, once. |
+| [`retiming_the_last_drawing_stops_it_or_grows_the_timeline`](../../../src/doc/project.rs#L2431) | Retiming the last drawing stops it or grows the timeline. |
+| [`set_timing_puts_a_run_on_twos`](../../../src/doc/project.rs#L2446) | Set timing puts a run on twos. |
+| [`reverse_plays_a_run_backwards_each_drawing_keeping_its_length`](../../../src/doc/project.rs#L2459) | Reverse plays a run backwards each drawing keeping its length. |
+| [`swing_goes_back_to_the_first_drawing`](../../../src/doc/project.rs#L2470) | Swing goes back to the first drawing. |
+| [`layers_swung_together_come_back_in_step`](../../../src/doc/project.rs#L2499) | Layers swung together come back in step. |
+| [`repeat_lays_the_run_down_again_as_copies`](../../../src/doc/project.rs#L2521) | Repeat lays the run down again as copies. |
+| [`stretch_shares_the_new_length_out_in_proportion`](../../../src/doc/project.rs#L2534) | Stretch shares the new length out in proportion. |
+| [`a_shortened_run_that_held_to_the_end_is_stopped`](../../../src/doc/project.rs#L2549) | A shortened run that held to the end is stopped. |
+| [`a_gap_in_the_selection_splits_it_into_runs`](../../../src/doc/project.rs#L2558) | A gap in the selection splits it into runs. |
+| [`range_ops_follow_the_timeline_rule_across_layers`](../../../src/doc/project.rs#L2568) | Range ops follow the timeline rule across layers. |
+| [`stretch_lengths_add_up_and_keep_a_frame_each`](../../../src/doc/project.rs#L2586) | Stretch lengths add up and keep a frame each. |
+| [`a_key_can_show_another_of_its_layers_drawings`](../../../src/doc/project.rs#L2602) | A key can show another of its layers drawings. |
+| [`a_drawing_is_never_shared_with_another_layer`](../../../src/doc/project.rs#L2617) | A drawing is never shared with another layer. |
+| [`unlinking_gives_each_picked_key_its_own_drawing`](../../../src/doc/project.rs#L2627) | Unlinking gives each picked key its own drawing. |
+| [`clearing_leaves_blank_frames_and_moves_nothing`](../../../src/doc/project.rs#L2651) | Clearing leaves blank frames and moves nothing. |
+| [`closing_the_gap_slides_later_drawings_up`](../../../src/doc/project.rs#L2666) | Closing the gap slides later drawings up. |
+| [`moving_within_a_layer_closes_the_gap_and_leaves_no_blank`](../../../src/doc/project.rs#L2691) | Moving within a layer closes the gap and leaves no blank. |
+| [`dragging_onto_the_next_drawing_swaps_them`](../../../src/doc/project.rs#L2703) | Dragging onto the next drawing swaps them. |
+| [`landing_in_a_hold_splits_it`](../../../src/doc/project.rs#L2714) | A copy dropped into another layer's hold splits it: the held drawing picks up again after it, and the timeline grows so that drawing keeps all its frames. |
+| [`a_drawing_moved_into_an_earlier_hold_splits_it`](../../../src/doc/project.rs#L2731) | A drawing moved into an earlier hold splits it. |
+| [`moving_to_an_empty_layer_hands_the_buffer_over_and_stops_it`](../../../src/doc/project.rs#L2741) | Moving to an empty layer hands the buffer over and stops it with a blank; the target gained frames, so the timeline grows, and the source closes up and keeps its length. |
+| [`a_cross_layer_move_copies_when_it_has_to`](../../../src/doc/project.rs#L2756) | A cross layer move copies when it has to. |
+| [`a_last_drawing_moved_to_another_layer_keeps_its_length`](../../../src/doc/project.rs#L2777) | A last drawing moved to the front of another layer keeps its length, and that layer's own drawing keeps all its frames behind it as the timeline grows. |
+| [`a_last_drawing_moved_left_splits_the_hold_it_lands_in`](../../../src/doc/project.rs#L2790) | A last drawing moved left splits the hold it lands in. |
+| [`the_last_drawings_hold_does_not_pick_up_past_the_end`](../../../src/doc/project.rs#L2800) | A move along one layer gains nothing, so a drop into the last drawing's hold near the end doesn't pick it up again past the end, and the timeline keeps its length. |
+| [`moving_a_run_lands_it_back_to_back_in_either_direction`](../../../src/doc/project.rs#L2809) | Moving a run lands it back to back in either direction. |
+| [`scattered_drawings_land_together_in_order`](../../../src/doc/project.rs#L2823) | Scattered drawings land together in order. |
+| [`a_drawing_on_the_last_step_is_pushed_along_never_erased`](../../../src/doc/project.rs#L2835) | The reported bug: with a drawing on the last step, copying and moving drawings in front of it erased it instead of pushing it along. |
+| [`dropping_just_past_the_end_appends`](../../../src/doc/project.rs#L2860) | Dropping just past the end appends. |
+| [`moving_a_rectangle_down_a_layer_moves_the_lower_row_first`](../../../src/doc/project.rs#L2869) | Moving a rectangle down a layer moves the lower row first. |
+| [`locked_layers_are_never_edited_by_a_drag`](../../../src/doc/project.rs#L2886) | Locked layers are never edited by a drag. |
+| [`pins_follow_their_drawings_through_frame_inserts`](../../../src/doc/project.rs#L2916) | Pins follow their drawings through frame inserts. |
+| [`a_pin_on_a_removed_frame_goes_with_it`](../../../src/doc/project.rs#L2932) | A pin on a removed frame goes with it. |
+| [`inserting_before_the_first_frame_slides_every_layer_and_key`](../../../src/doc/project.rs#L2957) | Frames inserted before the first one go in on every layer, blank: every drawing slides, every key with it, and the playhead stays on the drawing it was on. |
+| [`inserting_before_mid_timeline_holds_what_showed_before`](../../../src/doc/project.rs#L2981) | Mid-timeline, what showed before the playhead holds over the new frames, and a shorter loop stays on its drawings. |
+| [`frame_ops_move_camera_and_transform_keys_too`](../../../src/doc/project.rs#L2996) | Adding, duplicating and deleting frames on every layer move the camera's and the layers' transform keys with the drawings; a key on a deleted frame goes with it. |
+| [`padding_the_timeline_leaves_pins_alone`](../../../src/doc/project.rs#L3014) | Padding the timeline leaves pins alone. |
 
 **Test helpers** (used only by the tests above):
 
-- [`names`](../../../src/doc/project.rs#L1975) — Names.
-- [`abc`](../../../src/doc/project.rs#L1980) — Three layers named A (bottom), B, C (top); C's fills read B's lines.
-- [`keyed_on_fours`](../../../src/doc/project.rs#L2137) — Keys on 0 / 4 / 8 of an 11-frame layer — the shape the jump buttons navigate.
-- [`camera_keyed`](../../../src/doc/project.rs#L2182) — Camera keys on 2 and 7 of a 10-frame timeline, plus one left past the end the way a frame delete leaves it.
-- [`key`](../../../src/doc/project.rs#L2276) — Key a fresh drawing on (`layer`, `f`) whose first byte is `mark`, so a test can tell which drawing shows where after it has moved.
-- [`sheet`](../../../src/doc/project.rs#L2285) — One layer, `frames` long, with a drawing keyed on each of `keys`, marked with its key frame + 1.
-- [`key_frames`](../../../src/doc/project.rs#L2295) — Key frames.
-- [`row`](../../../src/doc/project.rs#L2300) — The mark of the drawing showing on every frame; 0 for nothing or blank.
-- [`assert_sound`](../../../src/doc/project.rs#L2308) — What the whole timeline assumes: every layer exactly as long as the timeline, and no cell shown on two layers.
-- [`mv`](../../../src/doc/project.rs#L2651) — Move (or copy) the drawing keyed on `from` so it starts on (`to_layer`, `to_frame`).
-- [`pin_frames`](../../../src/doc/project.rs#L2864) — Pin frames.
-- [`pinned`](../../../src/doc/project.rs#L2868) — Pinned.
-- [`cam_key`](../../../src/doc/project.rs#L2908) — Cam key.
-- [`cam_frames`](../../../src/doc/project.rs#L2916) — Cam frames.
+- [`names`](../../../src/doc/project.rs#L1978) — Names.
+- [`abc`](../../../src/doc/project.rs#L1983) — Three layers named A (bottom), B, C (top); C's fills read B's lines.
+- [`keyed_on_fours`](../../../src/doc/project.rs#L2140) — Keys on 0 / 4 / 8 of an 11-frame layer — the shape the jump buttons navigate.
+- [`camera_keyed`](../../../src/doc/project.rs#L2185) — Camera keys on 2 and 7 of a 10-frame timeline, plus one left past the end the way a frame delete leaves it.
+- [`key`](../../../src/doc/project.rs#L2279) — Key a fresh drawing on (`layer`, `f`) whose first byte is `mark`, so a test can tell which drawing shows where after it has moved.
+- [`sheet`](../../../src/doc/project.rs#L2288) — One layer, `frames` long, with a drawing keyed on each of `keys`, marked with its key frame + 1.
+- [`key_frames`](../../../src/doc/project.rs#L2298) — Key frames.
+- [`row`](../../../src/doc/project.rs#L2303) — The mark of the drawing showing on every frame; 0 for nothing or blank.
+- [`assert_sound`](../../../src/doc/project.rs#L2311) — What the whole timeline assumes: every layer exactly as long as the timeline, and no cell shown on two layers.
+- [`mv`](../../../src/doc/project.rs#L2684) — Move (or copy) the drawing keyed on `from` so it starts on (`to_layer`, `to_frame`).
+- [`pin_frames`](../../../src/doc/project.rs#L2897) — Pin frames.
+- [`pinned`](../../../src/doc/project.rs#L2901) — Pinned.
+- [`cam_key`](../../../src/doc/project.rs#L2941) — Cam key.
+- [`cam_frames`](../../../src/doc/project.rs#L2949) — Cam frames.
 
 ### `mod inbetween_tests`
 
@@ -1170,19 +1171,36 @@ Run with `cargo test doc::project::inbetween_tests` · 11 tests
 
 | Test | What it checks |
 |---|---|
-| [`the_in_between_goes_in_the_middle_of_the_gap`](../../../src/doc/project.rs#L3015) | The in between goes in the middle of the gap. |
-| [`from_inside_a_hold_it_still_goes_between_its_drawing_and_the_next`](../../../src/doc/project.rs#L3028) | From inside a hold it still goes between its drawing and the next. |
-| [`on_twos_it_takes_the_frame_between`](../../../src/doc/project.rs#L3037) | On twos it takes the frame between. |
-| [`neighbouring_drawings_make_room_by_sliding`](../../../src/doc/project.rs#L3044) | Neighbouring drawings make room by sliding. |
-| [`nothing_to_go_between_changes_nothing`](../../../src/doc/project.rs#L3054) | Nothing to go between changes nothing. |
-| [`inserting_before_on_some_layers_leaves_the_rest`](../../../src/doc/project.rs#L3065) | Inserting before on some layers leaves the rest. |
-| [`inserting_before_frame_one_leaves_blank_frames`](../../../src/doc/project.rs#L3083) | Inserting before frame one leaves blank frames. |
-| [`a_duplicate_shows_the_drawing_before_it_again`](../../../src/doc/project.rs#L3091) | A duplicate shows the drawing before it again. |
-| [`removing_frames_on_some_layers_keeps_the_length_and_moves_their_keys`](../../../src/doc/project.rs#L3101) | Removing frames on some layers keeps the length and moves their keys. |
-| [`deleting_from_a_layer_s_last_drawing_takes_it_out`](../../../src/doc/project.rs#L3117) | A delete starting on a layer's last drawing takes it out, the one before holding to the end; inside its hold, or on a drawing with one after it, frames come out as before. |
-| [`in_betweens_on_several_layers_grow_the_timeline_once`](../../../src/doc/project.rs#L3142) | In betweens on several layers grow the timeline once. |
+| [`the_in_between_goes_in_the_middle_of_the_gap`](../../../src/doc/project.rs#L3048) | The in between goes in the middle of the gap. |
+| [`from_inside_a_hold_it_still_goes_between_its_drawing_and_the_next`](../../../src/doc/project.rs#L3061) | From inside a hold it still goes between its drawing and the next. |
+| [`on_twos_it_takes_the_frame_between`](../../../src/doc/project.rs#L3070) | On twos it takes the frame between. |
+| [`neighbouring_drawings_make_room_by_sliding`](../../../src/doc/project.rs#L3077) | Neighbouring drawings make room by sliding. |
+| [`nothing_to_go_between_changes_nothing`](../../../src/doc/project.rs#L3087) | Nothing to go between changes nothing. |
+| [`inserting_before_on_some_layers_leaves_the_rest`](../../../src/doc/project.rs#L3098) | Inserting before on some layers leaves the rest. |
+| [`inserting_before_frame_one_leaves_blank_frames`](../../../src/doc/project.rs#L3116) | Inserting before frame one leaves blank frames. |
+| [`a_duplicate_shows_the_drawing_before_it_again`](../../../src/doc/project.rs#L3124) | A duplicate shows the drawing before it again. |
+| [`removing_frames_on_some_layers_keeps_the_length_and_moves_their_keys`](../../../src/doc/project.rs#L3134) | Removing frames on some layers keeps the length and moves their keys. |
+| [`deleting_from_a_layer_s_last_drawing_takes_it_out`](../../../src/doc/project.rs#L3150) | A delete starting on a layer's last drawing takes it out, the one before holding to the end; inside its hold, or on a drawing with one after it, frames come out as before. |
+| [`in_betweens_on_several_layers_grow_the_timeline_once`](../../../src/doc/project.rs#L3175) | In betweens on several layers grow the timeline once. |
 
 **Test helpers** (used only by the tests above):
 
-- [`keyed`](../../../src/doc/project.rs#L2994) — `layers` layers over `frames` frames, each keyed on `keys`.
-- [`keys`](../../../src/doc/project.rs#L3010) — Keys.
+- [`keyed`](../../../src/doc/project.rs#L3027) — `layers` layers over `frames` frames, each keyed on `keys`.
+- [`keys`](../../../src/doc/project.rs#L3043) — Keys.
+
+### `mod range_probe`
+
+Run with `cargo test doc::project::range_probe` · 1 tests
+
+| Test | What it checks |
+|---|---|
+| [`probe_range_ops`](../../../src/doc/project.rs#L3318) | Probe range ops. |
+
+**Test helpers** (used only by the tests above):
+
+- [`seq`](../../../src/doc/project.rs#L3201) — Each drawing on the layer in order: (cell, frames it shows).
+- [`canon`](../../../src/doc/project.rs#L3219) — Which of `base`'s drawings on layer `l` has `id`'s pixels (by index), or BLANK.
+- [`fmt`](../../../src/doc/project.rs#L3227) — Fmt.
+- [`check`](../../../src/doc/project.rs#L3240) — Run `op` on the drawings keyed before `pick` and check every layer against `plan` (drawing index, hold, copy?) for its picked run.
+
+**Test-only types and constants:** [`BLANK`](../../../src/doc/project.rs#L3216)

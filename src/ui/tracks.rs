@@ -1475,8 +1475,8 @@ fn context_menu(state: &mut AppState, ui: &mut egui::Ui) {
             if ui
                 .add(egui::Button::new("Swing").shortcut_text(swing))
                 .on_hover_text(
-                    "Forward, then back: A B C D C B. Stops before the first drawing, so a \
-                     loop doesn't play it twice. The way back is copies.",
+                    "Forward, then back to the start: A B C D C B A. Only the turn plays \
+                     once. The way back is copies.",
                 )
                 .clicked()
             {
