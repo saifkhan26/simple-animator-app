@@ -1,6 +1,6 @@
 # `src/krita_stress.rs` — stress tests for the Krita link (test-only)
 
-> **Source:** [src/krita_stress.rs](../../src/krita_stress.rs) · **Module:** `crate::krita_stress` · **Size:** 960 lines · Line links as of commit `5e6d40c`
+> **Source:** [src/krita_stress.rs](../../src/krita_stress.rs) · **Module:** `crate::krita_stress` · **Size:** 960 lines · Line links as of commit `25e3990`
 
 ## What this file is for
 

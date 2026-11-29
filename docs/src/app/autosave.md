@@ -1,6 +1,6 @@
 # `src/app/autosave.rs` — autosave, crash recovery and the unsaved-changes prompt
 
-> **Source:** [src/app/autosave.rs](../../../src/app/autosave.rs) · **Module:** `crate::app::autosave` · **Size:** 741 lines · Line links as of commit `5e6d40c`
+> **Source:** [src/app/autosave.rs](../../../src/app/autosave.rs) · **Module:** `crate::app::autosave` · **Size:** 741 lines · Line links as of commit `25e3990`
 
 ## What this file is for
 

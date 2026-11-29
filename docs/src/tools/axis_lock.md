@@ -1,6 +1,6 @@
 # `src/tools/axis_lock.rs` — Shift-lock geometry for drags
 
-> **Source:** [src/tools/axis_lock.rs](../../../src/tools/axis_lock.rs) · **Module:** `crate::tools::axis_lock` · **Size:** 121 lines · Line links as of commit `5e6d40c`
+> **Source:** [src/tools/axis_lock.rs](../../../src/tools/axis_lock.rs) · **Module:** `crate::tools::axis_lock` · **Size:** 121 lines · Line links as of commit `25e3990`
 
 ## What this file is for
 

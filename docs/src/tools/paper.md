@@ -1,6 +1,6 @@
 # `src/tools/paper.rs` — paper grain texture
 
-> **Source:** [src/tools/paper.rs](../../../src/tools/paper.rs) · **Module:** `crate::tools::paper` · **Size:** 198 lines · Line links as of commit `5e6d40c`
+> **Source:** [src/tools/paper.rs](../../../src/tools/paper.rs) · **Module:** `crate::tools::paper` · **Size:** 198 lines · Line links as of commit `25e3990`
 
 ## What this file is for
 

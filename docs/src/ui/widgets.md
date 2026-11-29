@@ -1,6 +1,6 @@
 # `src/ui/widgets.rs` — custom widgets
 
-> **Source:** [src/ui/widgets.rs](../../../src/ui/widgets.rs) · **Module:** `crate::ui::widgets` · **Size:** 72 lines · Line links as of commit `5e6d40c`
+> **Source:** [src/ui/widgets.rs](../../../src/ui/widgets.rs) · **Module:** `crate::ui::widgets` · **Size:** 72 lines · Line links as of commit `25e3990`
 
 ## What this file is for
 

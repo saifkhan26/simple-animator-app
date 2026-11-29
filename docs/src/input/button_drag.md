@@ -1,6 +1,6 @@
 # `src/input/button_drag.rs` — what middle / right button (and pen barrel button) drags do
 
-> **Source:** [src/input/button_drag.rs](../../../src/input/button_drag.rs) · **Module:** `crate::input::button_drag` · **Size:** 218 lines · Line links as of commit `5e6d40c`
+> **Source:** [src/input/button_drag.rs](../../../src/input/button_drag.rs) · **Module:** `crate::input::button_drag` · **Size:** 225 lines · Line links as of commit `25e3990`
 
 ## What this file is for
 
@@ -123,7 +123,7 @@ the user's choice survives restarts.
 | `SwatchPie` | Opens a ring of the pinned colour swatches around the pen; let go over one to pick it, or in the middle to keep the current colour. |
 
 ### `const ButtonDrag::ALL`
-[src/input/button_drag.rs:34](../../../src/input/button_drag.rs#L34)
+[src/input/button_drag.rs:36](../../../src/input/button_drag.rs#L36)
 
 ```rust
 pub const ALL: [ButtonDrag; 8] = [
@@ -139,7 +139,7 @@ All eight variants in the order the Settings picker lists them: Pan, Zoom, Rotat
 ToolAdjust, SwatchPie, None.
 
 ### `const DEAD_ZONE`
-[src/input/button_drag.rs:86](../../../src/input/button_drag.rs#L86)
+[src/input/button_drag.rs:93](../../../src/input/button_drag.rs#L93)
 
 ```rust
 const DEAD_ZONE: f32 = 8.0;
@@ -149,7 +149,7 @@ const DEAD_ZONE: f32 = 8.0;
 small wander of a plain press never changes a value. Private to this file.
 
 ### `const STEP_PX`
-[src/input/button_drag.rs:88](../../../src/input/button_drag.rs#L88)
+[src/input/button_drag.rs:95](../../../src/input/button_drag.rs#L95)
 
 ```rust
 const STEP_PX: f32 = 12.0;
@@ -159,7 +159,7 @@ const STEP_PX: f32 = 12.0;
 points). Private to this file.
 
 ### `const SCRUB_PX_PER_FRAME`
-[src/input/button_drag.rs:108](../../../src/input/button_drag.rs#L108)
+[src/input/button_drag.rs:115](../../../src/input/button_drag.rs#L115)
 
 ```rust
 pub const SCRUB_PX_PER_FRAME: f32 = 10.0;
@@ -168,7 +168,7 @@ pub const SCRUB_PX_PER_FRAME: f32 = 10.0;
 `10.0` screen points of sideways drag per frame when scrubbing.
 
 ### `const FLIP_PX_PER_KEY`
-[src/input/button_drag.rs:111](../../../src/input/button_drag.rs#L111)
+[src/input/button_drag.rs:118](../../../src/input/button_drag.rs#L118)
 
 ```rust
 pub const FLIP_PX_PER_KEY: f32 = 24.0;
@@ -177,7 +177,7 @@ pub const FLIP_PX_PER_KEY: f32 = 24.0;
 `24.0` screen points of sideways drag per key drawing when flipping, or when scrubbing with Shift.
 
 ### `const PIE_HOLE`
-[src/input/button_drag.rs:116](../../../src/input/button_drag.rs#L116)
+[src/input/button_drag.rs:123](../../../src/input/button_drag.rs#L123)
 
 ```rust
 pub const PIE_HOLE: f32 = 26.0;
@@ -187,10 +187,10 @@ The pie's geometry, in screen points from where the button was pressed.
 
 | Constant | Line | Value | Meaning |
 |---|---|---|---|
-| `PIE_HOLE` | [116](../../../src/input/button_drag.rs#L116) | `26.0` | Radius of the centre "cancel" spot: let go inside it to keep the colour. |
-| `PIE_RING` | [117](../../../src/input/button_drag.rs#L117) | `78.0` | Outer edge of the inner ring of swatches. |
-| `PIE_OUTER` | [118](../../../src/input/button_drag.rs#L118) | `128.0` | Outer edge of the outer ring (used when there are more swatches than fit on the inner ring). |
-| `PIE_INNER` | [121](../../../src/input/button_drag.rs#L121) | `8` | How many swatches usually go on the inner ring. When the colour wheel is pinned, its own colour set goes there instead, however many that is (the caller passes a different `cap`). |
+| `PIE_HOLE` | [123](../../../src/input/button_drag.rs#L123) | `26.0` | Radius of the centre "cancel" spot: let go inside it to keep the colour. |
+| `PIE_RING` | [124](../../../src/input/button_drag.rs#L124) | `78.0` | Outer edge of the inner ring of swatches. |
+| `PIE_OUTER` | [125](../../../src/input/button_drag.rs#L125) | `128.0` | Outer edge of the outer ring (used when there are more swatches than fit on the inner ring). |
+| `PIE_INNER` | [128](../../../src/input/button_drag.rs#L128) | `8` | How many swatches usually go on the inner ring. When the colour wheel is pinned, its own colour set goes there instead, however many that is (the caller passes a different `cap`). |
 
 ```text
             outer ring: swatches 8.. (only if there are more than `cap`)
@@ -204,7 +204,7 @@ The pie's geometry, in screen points from where the button was pressed.
 ```
 
 ### `const PIE_RING`
-[src/input/button_drag.rs:117](../../../src/input/button_drag.rs#L117)
+[src/input/button_drag.rs:124](../../../src/input/button_drag.rs#L124)
 
 ```rust
 pub const PIE_RING: f32 = 78.0;
@@ -214,10 +214,10 @@ The pie's geometry, in screen points from where the button was pressed.
 
 | Constant | Line | Value | Meaning |
 |---|---|---|---|
-| `PIE_HOLE` | [116](../../../src/input/button_drag.rs#L116) | `26.0` | Radius of the centre "cancel" spot: let go inside it to keep the colour. |
-| `PIE_RING` | [117](../../../src/input/button_drag.rs#L117) | `78.0` | Outer edge of the inner ring of swatches. |
-| `PIE_OUTER` | [118](../../../src/input/button_drag.rs#L118) | `128.0` | Outer edge of the outer ring (used when there are more swatches than fit on the inner ring). |
-| `PIE_INNER` | [121](../../../src/input/button_drag.rs#L121) | `8` | How many swatches usually go on the inner ring. When the colour wheel is pinned, its own colour set goes there instead, however many that is (the caller passes a different `cap`). |
+| `PIE_HOLE` | [123](../../../src/input/button_drag.rs#L123) | `26.0` | Radius of the centre "cancel" spot: let go inside it to keep the colour. |
+| `PIE_RING` | [124](../../../src/input/button_drag.rs#L124) | `78.0` | Outer edge of the inner ring of swatches. |
+| `PIE_OUTER` | [125](../../../src/input/button_drag.rs#L125) | `128.0` | Outer edge of the outer ring (used when there are more swatches than fit on the inner ring). |
+| `PIE_INNER` | [128](../../../src/input/button_drag.rs#L128) | `8` | How many swatches usually go on the inner ring. When the colour wheel is pinned, its own colour set goes there instead, however many that is (the caller passes a different `cap`). |
 
 ```text
             outer ring: swatches 8.. (only if there are more than `cap`)
@@ -231,7 +231,7 @@ The pie's geometry, in screen points from where the button was pressed.
 ```
 
 ### `const PIE_OUTER`
-[src/input/button_drag.rs:118](../../../src/input/button_drag.rs#L118)
+[src/input/button_drag.rs:125](../../../src/input/button_drag.rs#L125)
 
 ```rust
 pub const PIE_OUTER: f32 = 128.0;
@@ -241,10 +241,10 @@ The pie's geometry, in screen points from where the button was pressed.
 
 | Constant | Line | Value | Meaning |
 |---|---|---|---|
-| `PIE_HOLE` | [116](../../../src/input/button_drag.rs#L116) | `26.0` | Radius of the centre "cancel" spot: let go inside it to keep the colour. |
-| `PIE_RING` | [117](../../../src/input/button_drag.rs#L117) | `78.0` | Outer edge of the inner ring of swatches. |
-| `PIE_OUTER` | [118](../../../src/input/button_drag.rs#L118) | `128.0` | Outer edge of the outer ring (used when there are more swatches than fit on the inner ring). |
-| `PIE_INNER` | [121](../../../src/input/button_drag.rs#L121) | `8` | How many swatches usually go on the inner ring. When the colour wheel is pinned, its own colour set goes there instead, however many that is (the caller passes a different `cap`). |
+| `PIE_HOLE` | [123](../../../src/input/button_drag.rs#L123) | `26.0` | Radius of the centre "cancel" spot: let go inside it to keep the colour. |
+| `PIE_RING` | [124](../../../src/input/button_drag.rs#L124) | `78.0` | Outer edge of the inner ring of swatches. |
+| `PIE_OUTER` | [125](../../../src/input/button_drag.rs#L125) | `128.0` | Outer edge of the outer ring (used when there are more swatches than fit on the inner ring). |
+| `PIE_INNER` | [128](../../../src/input/button_drag.rs#L128) | `8` | How many swatches usually go on the inner ring. When the colour wheel is pinned, its own colour set goes there instead, however many that is (the caller passes a different `cap`). |
 
 ```text
             outer ring: swatches 8.. (only if there are more than `cap`)
@@ -258,7 +258,7 @@ The pie's geometry, in screen points from where the button was pressed.
 ```
 
 ### `const PIE_INNER`
-[src/input/button_drag.rs:121](../../../src/input/button_drag.rs#L121)
+[src/input/button_drag.rs:128](../../../src/input/button_drag.rs#L128)
 
 ```rust
 pub const PIE_INNER: usize = 8;
@@ -268,10 +268,10 @@ The pie's geometry, in screen points from where the button was pressed.
 
 | Constant | Line | Value | Meaning |
 |---|---|---|---|
-| `PIE_HOLE` | [116](../../../src/input/button_drag.rs#L116) | `26.0` | Radius of the centre "cancel" spot: let go inside it to keep the colour. |
-| `PIE_RING` | [117](../../../src/input/button_drag.rs#L117) | `78.0` | Outer edge of the inner ring of swatches. |
-| `PIE_OUTER` | [118](../../../src/input/button_drag.rs#L118) | `128.0` | Outer edge of the outer ring (used when there are more swatches than fit on the inner ring). |
-| `PIE_INNER` | [121](../../../src/input/button_drag.rs#L121) | `8` | How many swatches usually go on the inner ring. When the colour wheel is pinned, its own colour set goes there instead, however many that is (the caller passes a different `cap`). |
+| `PIE_HOLE` | [123](../../../src/input/button_drag.rs#L123) | `26.0` | Radius of the centre "cancel" spot: let go inside it to keep the colour. |
+| `PIE_RING` | [124](../../../src/input/button_drag.rs#L124) | `78.0` | Outer edge of the inner ring of swatches. |
+| `PIE_OUTER` | [125](../../../src/input/button_drag.rs#L125) | `128.0` | Outer edge of the outer ring (used when there are more swatches than fit on the inner ring). |
+| `PIE_INNER` | [128](../../../src/input/button_drag.rs#L128) | `8` | How many swatches usually go on the inner ring. When the colour wheel is pinned, its own colour set goes there instead, however many that is (the caller passes a different `cap`). |
 
 ```text
             outer ring: swatches 8.. (only if there are more than `cap`)
@@ -287,7 +287,7 @@ The pie's geometry, in screen points from where the button was pressed.
 ## `impl ButtonDrag`
 
 ### `ButtonDrag::label`
-[src/input/button_drag.rs:45](../../../src/input/button_drag.rs#L45)
+[src/input/button_drag.rs:47](../../../src/input/button_drag.rs#L47)
 
 ```rust
 pub fn label(self) -> &'static str
@@ -300,7 +300,7 @@ The short name shown in the Settings drop-down: "Nothing", "Pan canvas", "Zoom c
 pickers in Settings.
 
 ### `ButtonDrag::hint`
-[src/input/button_drag.rs:58](../../../src/input/button_drag.rs#L58)
+[src/input/button_drag.rs:60](../../../src/input/button_drag.rs#L60)
 
 ```rust
 pub fn hint(self) -> &'static str
@@ -316,7 +316,7 @@ options.
 ## Free functions
 
 ### `past_dead_zone`
-[src/input/button_drag.rs:92](../../../src/input/button_drag.rs#L92)
+[src/input/button_drag.rs:99](../../../src/input/button_drag.rs#L99)
 
 ```rust
 pub fn past_dead_zone(d: f32) -> f32
@@ -336,7 +336,7 @@ zone, and `NaN`, gives `0.0`.
 brush size, opacity and liquify strength changes).
 
 ### `drag_steps`
-[src/input/button_drag.rs:103](../../../src/input/button_drag.rs#L103)
+[src/input/button_drag.rs:110](../../../src/input/button_drag.rs#L110)
 
 ```rust
 pub fn drag_steps(d: f32) -> i32
@@ -363,7 +363,7 @@ expand); [app.rs](../app.md) (`fill_drag_to`); [app/select.rs](../app/select.md)
 (`wand_drag_to`).
 
 ### `pie_rings`
-[src/input/button_drag.rs:125](../../../src/input/button_drag.rs#L125)
+[src/input/button_drag.rs:132](../../../src/input/button_drag.rs#L132)
 
 ```rust
 pub fn pie_rings(n: usize, cap: usize) -> (usize, usize)
@@ -378,7 +378,7 @@ outer ring (the rest).
 **Used by:** `pie_slot`; [ui/shell.rs](../ui/shell.md) (`draw_swatch_pie`).
 
 ### `pie_heading`
-[src/input/button_drag.rs:132](../../../src/input/button_drag.rs#L132)
+[src/input/button_drag.rs:139](../../../src/input/button_drag.rs#L139)
 
 ```rust
 pub fn pie_heading(off: [f32; 2]) -> f32
@@ -394,7 +394,7 @@ zero angle and "right" a quarter turn (π/2). `rem_euclid(TAU)` then wraps negat
 **Used by:** `pie_slot`.
 
 ### `wedge`
-[src/input/button_drag.rs:137](../../../src/input/button_drag.rs#L137)
+[src/input/button_drag.rs:144](../../../src/input/button_drag.rs#L144)
 
 ```rust
 fn wedge(heading: f32, n: usize) -> usize
@@ -410,7 +410,7 @@ half-wedge (just left of the top) back into wedge 0.
 **Used by:** `pie_slot`. Private.
 
 ### `pie_slot`
-[src/input/button_drag.rs:145](../../../src/input/button_drag.rs#L145)
+[src/input/button_drag.rs:152](../../../src/input/button_drag.rs#L152)
 
 ```rust
 pub fn pie_slot(n: usize, cap: usize, off: [f32; 2]) -> Option<usize>
@@ -452,11 +452,11 @@ Run with `cargo test input::button_drag`.
 
 | Test | What it checks |
 |---|---|
-| [`the_hole_cancels_and_an_empty_pie_picks_nothing`](../../../src/input/button_drag.rs#L164) | The centre and a point inside `PIE_HOLE` give `None`, and so does any point when there are no swatches. |
-| [`inner_wedges_run_clockwise_from_the_top`](../../../src/input/button_drag.rs#L171) | With 8 swatches: up = 0, right = 2, down = 4, left = 6; a little left of up is still 0; with 3 swatches, right is wedge 1. |
-| [`the_outer_ring_holds_the_rest_and_a_flick_past_it_still_counts`](../../../src/input/button_drag.rs#L187) | 20 swatches split 8 + 12; outer-ring indices start at 8; a point far past the outer edge still picks by direction; with no outer ring, far out still means the inner ring. |
-| [`a_smaller_cap_moves_the_rest_out`](../../../src/input/button_drag.rs#L198) | A `cap` of 2 (a pinned wheel's pair) puts 2 swatches inside and 3 on the outer ring, and indexes them accordingly. |
-| [`drag_steps_wait_out_the_dead_zone`](../../../src/input/button_drag.rs#L206) | `drag_steps` is 0 up to 19.9 points, then ±1 at ±20 and 2 at 40, 0 for `NaN`; `past_dead_zone(-20)` is `-12` and `past_dead_zone(5)` is `0`. |
+| [`the_hole_cancels_and_an_empty_pie_picks_nothing`](../../../src/input/button_drag.rs#L171) | The centre and a point inside `PIE_HOLE` give `None`, and so does any point when there are no swatches. |
+| [`inner_wedges_run_clockwise_from_the_top`](../../../src/input/button_drag.rs#L178) | With 8 swatches: up = 0, right = 2, down = 4, left = 6; a little left of up is still 0; with 3 swatches, right is wedge 1. |
+| [`the_outer_ring_holds_the_rest_and_a_flick_past_it_still_counts`](../../../src/input/button_drag.rs#L194) | 20 swatches split 8 + 12; outer-ring indices start at 8; a point far past the outer edge still picks by direction; with no outer ring, far out still means the inner ring. |
+| [`a_smaller_cap_moves_the_rest_out`](../../../src/input/button_drag.rs#L205) | A `cap` of 2 (a pinned wheel's pair) puts 2 swatches inside and 3 on the outer ring, and indexes them accordingly. |
+| [`drag_steps_wait_out_the_dead_zone`](../../../src/input/button_drag.rs#L213) | `drag_steps` is 0 up to 19.9 points, then ±1 at ±20 and 2 at 40, 0 for `NaN`; `past_dead_zone(-20)` is `-12` and `past_dead_zone(5)` is `0`. |
 
 ### `mod tests`
 
@@ -464,8 +464,8 @@ Run with `cargo test input::button_drag::tests` · 5 tests
 
 | Test | What it checks |
 |---|---|
-| [`the_hole_cancels_and_an_empty_pie_picks_nothing`](../../../src/input/button_drag.rs#L164) | The hole cancels and an empty pie picks nothing. |
-| [`inner_wedges_run_clockwise_from_the_top`](../../../src/input/button_drag.rs#L171) | Inner wedges run clockwise from the top. |
-| [`the_outer_ring_holds_the_rest_and_a_flick_past_it_still_counts`](../../../src/input/button_drag.rs#L187) | The outer ring holds the rest and a flick past it still counts. |
-| [`a_smaller_cap_moves_the_rest_out`](../../../src/input/button_drag.rs#L198) | A smaller cap moves the rest out. |
-| [`drag_steps_wait_out_the_dead_zone`](../../../src/input/button_drag.rs#L206) | Drag steps wait out the dead zone. |
+| [`the_hole_cancels_and_an_empty_pie_picks_nothing`](../../../src/input/button_drag.rs#L171) | The hole cancels and an empty pie picks nothing. |
+| [`inner_wedges_run_clockwise_from_the_top`](../../../src/input/button_drag.rs#L178) | Inner wedges run clockwise from the top. |
+| [`the_outer_ring_holds_the_rest_and_a_flick_past_it_still_counts`](../../../src/input/button_drag.rs#L194) | The outer ring holds the rest and a flick past it still counts. |
+| [`a_smaller_cap_moves_the_rest_out`](../../../src/input/button_drag.rs#L205) | A smaller cap moves the rest out. |
+| [`drag_steps_wait_out_the_dead_zone`](../../../src/input/button_drag.rs#L213) | Drag steps wait out the dead zone. |
