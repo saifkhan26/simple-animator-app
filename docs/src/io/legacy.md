@@ -1,6 +1,6 @@
 # `src/io/legacy.rs` — frozen layouts of old `.anim` versions
 
-> **Source:** [src/io/legacy.rs](../../../src/io/legacy.rs) · **Module:** `crate::io::legacy` · **Size:** 649 lines · Line links as of commit `08b7aef`
+> **Source:** [src/io/legacy.rs](../../../src/io/legacy.rs) · **Module:** `crate::io::legacy` · **Size:** 655 lines · Line links as of commit `5e6d40c`
 
 ## What this file is for
 
@@ -256,7 +256,7 @@ carries it through instead of defaulting it. Same fields as `ProjectV3` with
 | `camera_keys` | `Vec<CameraKey>` | Camera keyframes. |
 
 ### `struct LayerV6`
-[src/io/legacy.rs:296](../../../src/io/legacy.rs#L296)
+[src/io/legacy.rs:299](../../../src/io/legacy.rs#L299)
 
 `Layer` as formats v5 and v6 wrote it — before `clip` and `alpha_lock`. Same fields as
 [`LayerV4`](#struct-layerv4) except `transform_keys` is the live `Vec<TransformKey>`
@@ -277,7 +277,7 @@ carries it through instead of defaulting it. Same fields as `ProjectV3` with
 | `cell_h` | `u32` | As `Layer::cell_h` in the current format ([layer.md](../doc/layer.md)), at this version's position. |
 
 ### `struct ProjectV6`
-[src/io/legacy.rs:317](../../../src/io/legacy.rs#L317)
+[src/io/legacy.rs:320](../../../src/io/legacy.rs#L320)
 
 `Project` as formats v5 and v6 wrote it. Same fields as `ProjectV4` with
 `layers: Vec<LayerV6>`. (v5 and v6 differ only in that v6's body is compressed.)
@@ -298,7 +298,7 @@ carries it through instead of defaulting it. Same fields as `ProjectV3` with
 | `camera_keys` | `Vec<CameraKey>` | As `Project::camera_keys` in the current format ([project.md](../doc/project.md)), at this version's position. |
 
 ### `struct LayerV7`
-[src/io/legacy.rs:386](../../../src/io/legacy.rs#L386)
+[src/io/legacy.rs:390](../../../src/io/legacy.rs#L390)
 
 `Layer` as format v7 wrote it — before `kind`, `in_group` and `collapsed` (layer groups).
 Same fields as [`LayerV6`](#struct-layerv6) plus:
@@ -320,7 +320,7 @@ Same fields as [`LayerV6`](#struct-layerv6) plus:
 | `alpha_lock` | `bool` | Painting only recolours existing paint. |
 
 ### `struct ProjectV7`
-[src/io/legacy.rs:411](../../../src/io/legacy.rs#L411)
+[src/io/legacy.rs:415](../../../src/io/legacy.rs#L415)
 
 `Project` as format v7 wrote it. Same fields as `ProjectV6` with `layers: Vec<LayerV7>`.
 
@@ -340,7 +340,7 @@ Same fields as [`LayerV6`](#struct-layerv6) plus:
 | `camera_keys` | `Vec<CameraKey>` | As `Project::camera_keys` in the current format ([project.md](../doc/project.md)), at this version's position. |
 
 ### `struct LayerV8`
-[src/io/legacy.rs:473](../../../src/io/legacy.rs#L473)
+[src/io/legacy.rs:478](../../../src/io/legacy.rs#L478)
 
 `Layer` as serialized by format v8 — before `blend` was appended.
 
@@ -364,7 +364,7 @@ Same fields as [`LayerV6`](#struct-layerv6) plus:
 | `collapsed` | `bool` | A group header shown folded. |
 
 ### `struct ProjectV8`
-[src/io/legacy.rs:504](../../../src/io/legacy.rs#L504)
+[src/io/legacy.rs:509](../../../src/io/legacy.rs#L509)
 
 `Project` as serialized by format v8.
 
@@ -384,7 +384,7 @@ Same fields as [`LayerV6`](#struct-layerv6) plus:
 | `camera_keys` | `Vec<CameraKey>` | As `Project::camera_keys` in the current format ([project.md](../doc/project.md)), at this version's position. |
 
 ### `struct LayerV8Ref`
-[src/io/legacy.rs:570](../../../src/io/legacy.rs#L570)
+[src/io/legacy.rs:576](../../../src/io/legacy.rs#L576)
 
 `LayerV8` borrowed from a live `Layer`, for writing a v8 file: the same bytes, nothing copied.
 
@@ -408,7 +408,7 @@ Same fields as [`LayerV6`](#struct-layerv6) plus:
 | `collapsed` | `bool` | A group header shown folded. |
 
 ### `struct ProjectV8Ref`
-[src/io/legacy.rs:593](../../../src/io/legacy.rs#L593)
+[src/io/legacy.rs:599](../../../src/io/legacy.rs#L599)
 
 `ProjectV8` borrowed from a live `Project`: what a project whose layers are all Normal is written as, so builds from before blend modes still open it. Its bytes are exactly the ones those builds wrote.
 
@@ -490,7 +490,7 @@ camera (`Camera::default()`), no camera keys and default `camera_opts`.
 ## `impl From<LayerV3> for Layer`
 
 ### `Layer::from`
-[src/io/legacy.rs:196](../../../src/io/legacy.rs#L196)
+[src/io/legacy.rs:197](../../../src/io/legacy.rs#L197)
 
 ```rust
 fn from(l: LayerV3) -> Self
@@ -503,7 +503,7 @@ Like the v2 conversion, but keeps the file's `track_points`.
 ## `impl From<LayerV4> for Layer`
 
 ### `Layer::from`
-[src/io/legacy.rs:225](../../../src/io/legacy.rs#L225)
+[src/io/legacy.rs:226](../../../src/io/legacy.rs#L226)
 
 ```rust
 fn from(l: LayerV4) -> Self
@@ -517,7 +517,7 @@ through [`keys`](#keys) because v4 keys have no `ease`.
 ## `impl From<ProjectV4> for Project`
 
 ### `Project::from`
-[src/io/legacy.rs:254](../../../src/io/legacy.rs#L254)
+[src/io/legacy.rs:255](../../../src/io/legacy.rs#L255)
 
 ```rust
 fn from(p: ProjectV4) -> Self
@@ -531,7 +531,7 @@ were added in v4). `camera_opts` is default.
 ## `impl From<ProjectV3> for Project`
 
 ### `Project::from`
-[src/io/legacy.rs:274](../../../src/io/legacy.rs#L274)
+[src/io/legacy.rs:276](../../../src/io/legacy.rs#L276)
 
 ```rust
 fn from(p: ProjectV3) -> Self
@@ -545,7 +545,7 @@ converted by [`Layer::from(LayerV3)`](#impl-fromlayerv3-for-layer).
 ## `impl From<LayerV6> for Layer`
 
 ### `Layer::from`
-[src/io/legacy.rs:335](../../../src/io/legacy.rs#L335)
+[src/io/legacy.rs:338](../../../src/io/legacy.rs#L338)
 
 ```rust
 fn from(l: LayerV6) -> Self
@@ -561,7 +561,7 @@ group, fresh `uid`).
 ## `impl From<ProjectV6> for Project`
 
 ### `Project::from`
-[src/io/legacy.rs:364](../../../src/io/legacy.rs#L364)
+[src/io/legacy.rs:367](../../../src/io/legacy.rs#L367)
 
 ```rust
 fn from(p: ProjectV6) -> Self
@@ -576,7 +576,7 @@ Same shape as the v4 project conversion (camera carried), with layers converted 
 ## `impl From<LayerV7> for Layer`
 
 ### `Layer::from`
-[src/io/legacy.rs:429](../../../src/io/legacy.rs#L429)
+[src/io/legacy.rs:433](../../../src/io/legacy.rs#L433)
 
 ```rust
 fn from(l: LayerV7) -> Self
@@ -593,7 +593,7 @@ so every v7 layer opens ungrouped.
 ## `impl From<ProjectV7> for Project`
 
 ### `Project::from`
-[src/io/legacy.rs:452](../../../src/io/legacy.rs#L452)
+[src/io/legacy.rs:456](../../../src/io/legacy.rs#L456)
 
 ```rust
 fn from(p: ProjectV7) -> Self
@@ -607,7 +607,7 @@ Same shape as the v6 project conversion, with layers converted by
 ## `impl From<LayerV8> for Layer`
 
 ### `Layer::from`
-[src/io/legacy.rs:522](../../../src/io/legacy.rs#L522)
+[src/io/legacy.rs:527](../../../src/io/legacy.rs#L527)
 
 ```rust
 fn from(l: LayerV8) -> Self
@@ -618,7 +618,7 @@ A v8 layer as a current one: every field carried over, blend Normal.
 ## `impl From<ProjectV8> for Project`
 
 ### `Project::from`
-[src/io/legacy.rs:548](../../../src/io/legacy.rs#L548)
+[src/io/legacy.rs:553](../../../src/io/legacy.rs#L553)
 
 ```rust
 fn from(p: ProjectV8) -> Self
@@ -629,7 +629,7 @@ A v8 project as a current one: cells shared, every layer Normal.
 ## `impl<'a> ProjectV8Ref<'a>`
 
 ### `ProjectV8Ref::of`
-[src/io/legacy.rs:611](../../../src/io/legacy.rs#L611)
+[src/io/legacy.rs:617](../../../src/io/legacy.rs#L617)
 
 ```rust
 pub fn of(p: &'a Project) -> Self

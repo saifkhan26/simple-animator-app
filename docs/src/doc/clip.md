@@ -1,6 +1,6 @@
 # `src/doc/clip.rs` — clipping masks and merged group images
 
-> **Source:** [src/doc/clip.rs](../../../src/doc/clip.rs) · **Module:** `crate::doc::clip` · **Size:** 649 lines · Line links as of commit `08b7aef`
+> **Source:** [src/doc/clip.rs](../../../src/doc/clip.rs) · **Module:** `crate::doc::clip` · **Size:** 649 lines · Line links as of commit `5e6d40c`
 
 ## What this file is for
 

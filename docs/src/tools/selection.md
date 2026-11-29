@@ -1,6 +1,6 @@
 # `src/tools/selection.rs` — floating selected pixels and the transform box
 
-> **Source:** [src/tools/selection.rs](../../../src/tools/selection.rs) · **Module:** `crate::tools::selection` · **Size:** 1563 lines · Line links as of commit `08b7aef`
+> **Source:** [src/tools/selection.rs](../../../src/tools/selection.rs) · **Module:** `crate::tools::selection` · **Size:** 1563 lines · Line links as of commit `5e6d40c`
 
 ## What this file is for
 
