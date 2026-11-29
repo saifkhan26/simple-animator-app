@@ -22,7 +22,9 @@ pub enum ButtonDrag {
     /// without losing the drawing being worked on.
     Flip,
     /// Sideways and up and down change the active tool's two main values:
-    /// size and opacity for a brush, gap and expand for the bucket.
+    /// size and opacity for a brush, gap and expand for the bucket,
+    /// tolerance and gap for the magic select, grow or shrink and feather
+    /// for a selection, and lines and opacity for a guide.
     ToolAdjust,
     /// A ring of the pinned swatches around the pen; let go over one to pick
     /// it, or in the middle to keep the colour.
@@ -71,7 +73,12 @@ impl ButtonDrag {
             }
             ButtonDrag::ToolAdjust => {
                 "Brushes: sideways sets the size, up and down the opacity.\n\
-                 Fill: sideways sets the gap, up and down the expand."
+                 Fill: sideways sets the gap, up and down the expand.\n\
+                 Magic select: sideways sets the tolerance, up and down the gap.\n\
+                 Lasso, rectangle, ellipse: sideways grows or shrinks the \
+                 selection, up feathers it.\n\
+                 Perspective: sideways sets the active guide's lines, up and \
+                 down its opacity."
             }
             ButtonDrag::SwatchPie => {
                 "Hold to open the pinned swatches around the pen, and let go \

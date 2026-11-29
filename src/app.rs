@@ -1526,6 +1526,9 @@ pub struct AppState {
     pub right_drag: ButtonDrag,
     /// A middle- or right-button drag under way on the canvas.
     pub button_drag: Option<ButtonDragState>,
+    /// What a tool adjust under way works from, for the tools whose values
+    /// are too big to keep in [`ButtonDragState`].
+    adjust_base: Option<button_drag::AdjustBase>,
     /// The eraser's line smoothing, latched into every new stroke; each pen
     /// slot keeps its own. See `tools::Smoothing` and [`Self::smoothing`].
     pub eraser_smoothing: SmoothingOptions,
@@ -2006,6 +2009,7 @@ impl AppState {
             middle_drag: prefs.middle_drag,
             right_drag: prefs.right_drag,
             button_drag: None,
+            adjust_base: None,
             loop_timeline: prefs.loop_timeline,
             eraser_smoothing: pen_smoothing[ERASER_SMOOTHING],
             eraser_before_stabilizer: Smoothing::Basic,

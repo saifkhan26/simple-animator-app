@@ -17,6 +17,7 @@
 use crate::doc::transform::Transform;
 use crate::tools::lasso::{self, Mask};
 use crate::tools::scan;
+use crate::doc::canvas::{par_rows, par_rows_as};
 
 /// Coverage at or above this counts as "inside" for the outline and for grow.
 pub const THRESHOLD: u8 = 128;
@@ -733,7 +734,9 @@ impl SelectionMask {
 
     /// Grow by `n` px: every pixel within `n` of the selection joins it, with
     /// rounded corners. Exact Euclidean distance, so the cost does not depend
-    /// on `n`.
+    /// on `n`. Rows and columns each go on several threads once the box is
+    /// big, which a tool adjust that grows live at every step needs on a 4K
+    /// canvas.
     pub fn grow(&self, n: u32) -> Option<Self> {
         if n == 0 || self.is_all() {
             return Some(self.clone());
@@ -742,24 +745,47 @@ impl SelectionMask {
         let pad = n as i32 + 1;
         let (px, py) = (x0 - pad, y0 - pad);
         let (w, h) = ((x1 - x0 + 2 * pad) as usize, (y1 - y0 + 2 * pad) as usize);
+        // Along the rows: 0 on the selection, far off it, then how far.
         let mut f = vec![0f64; w * h];
-        for j in 0..h {
-            for i in 0..w {
-                let inside = self.at(px + i as i32, py + j as i32) >= THRESHOLD;
-                f[j * w + i] = if inside { 0.0 } else { EDT_FAR };
+        par_rows_as(&mut f, w, EDT_COST, |j0, band| {
+            let mut row = vec![0u8; w];
+            let mut edt = EdtScratch::new(w);
+            for (k, out) in band.chunks_mut(w).enumerate() {
+                self.row_into(px, py + (j0 + k) as i32, &mut row);
+                for (o, &c) in out.iter_mut().zip(&row) {
+                    *o = if c >= THRESHOLD { 0.0 } else { EDT_FAR };
+                }
+                edt.in_place(out);
             }
-        }
-        edt_2d(&mut f, w, h);
+        });
+        // Down the columns, turned on their side so each is a row in memory,
+        // and straight on to the coverage that distance gives.
+        let ft = transposed(&f, w, h);
+        drop(f);
         let reach = n as f32 + 1.0;
-        let mut cov = vec![0u8; w * h];
-        for j in 0..h {
-            for i in 0..w {
-                let orig = self.at(px + i as i32, py + j as i32);
-                let d = (f[j * w + i] as f32).sqrt();
-                let grown = ((reach - d).clamp(0.0, 1.0) * 255.0).round() as u8;
-                cov[j * w + i] = orig.max(grown);
+        let mut gt = vec![0u8; w * h];
+        par_rows_as(&mut gt, h, EDT_COST, |i0, band| {
+            let mut edt = EdtScratch::new(h);
+            for (k, out) in band.chunks_mut(h).enumerate() {
+                let col = &ft[(i0 + k) * h..(i0 + k + 1) * h];
+                for (o, &d) in out.iter_mut().zip(edt.of(col)) {
+                    *o = ((reach - (d as f32).sqrt()).clamp(0.0, 1.0) * 255.0).round() as u8;
+                }
             }
-        }
+        });
+        drop(ft);
+        let mut cov = transposed(&gt, h, w);
+        drop(gt);
+        // Never less than it was: a soft edge keeps what it had.
+        par_rows(&mut cov, w, |j0, band| {
+            let mut row = vec![0u8; w];
+            for (k, out) in band.chunks_mut(w).enumerate() {
+                self.row_into(px, py + (j0 + k) as i32, &mut row);
+                for (o, &c) in out.iter_mut().zip(&row) {
+                    *o = (*o).max(c);
+                }
+            }
+        });
         Self {
             x: px,
             y: py,
@@ -785,7 +811,8 @@ impl SelectionMask {
     }
 
     /// Soften the edge over roughly `r` px: three box blurs, which approximate
-    /// a gaussian closely enough that the steps never show.
+    /// a gaussian closely enough that the steps never show. On several
+    /// threads once the box is big, as [`SelectionMask::grow`].
     pub fn feather(&self, r: u32) -> Option<Self> {
         if r == 0 || self.is_all() {
             return Some(self.clone());
@@ -795,70 +822,129 @@ impl SelectionMask {
         let pad = 3 * b as i32 + 1;
         let (px, py) = (x0 - pad, y0 - pad);
         let (w, h) = ((x1 - x0 + 2 * pad) as usize, (y1 - y0 + 2 * pad) as usize);
-        let mut buf = vec![0f32; w * h];
-        for j in 0..h {
-            for i in 0..w {
-                buf[j * w + i] = self.at(px + i as i32, py + j as i32) as f32;
-            }
-        }
-        let mut line = Vec::new();
-        for _ in 0..3 {
-            for j in 0..h {
-                box_blur(&mut buf[j * w..(j + 1) * w], b, &mut line);
-            }
-            let mut col = vec![0f32; h];
-            for i in 0..w {
-                for j in 0..h {
-                    col[j] = buf[j * w + i];
-                }
-                box_blur(&mut col, b, &mut line);
-                for j in 0..h {
-                    buf[j * w + i] = col[j];
+        let mut rows = vec![0f32; w * h];
+        par_rows_as(&mut rows, w, BLUR_COST, |j0, band| {
+            let mut row = vec![0u8; w];
+            for (k, out) in band.chunks_mut(w).enumerate() {
+                self.row_into(px, py + (j0 + k) as i32, &mut row);
+                for (o, &c) in out.iter_mut().zip(&row) {
+                    *o = c as f32;
                 }
             }
+        });
+        let blur = |buf: &mut [f32], len: usize| {
+            par_rows_as(buf, len, BLUR_COST, |_, band| {
+                let mut tmp = Vec::new();
+                for line in band.chunks_mut(len) {
+                    box_blur(line, b, &mut tmp);
+                }
+            })
+        };
+        // Each pass blurs every row and then every column, the columns
+        // turned on their side so each is a row in memory.
+        let mut cols = vec![0f32; w * h];
+        for pass in 0..3 {
+            if pass > 0 {
+                transpose_into(&cols, h, w, &mut rows);
+            }
+            blur(&mut rows, w);
+            transpose_into(&rows, w, h, &mut cols);
+            blur(&mut cols, h);
         }
+        drop(rows);
+        let mut side = vec![0u8; w * h];
+        par_rows(&mut side, h, |i0, band| {
+            let from = &cols[i0 * h..i0 * h + band.len()];
+            for (o, &v) in band.iter_mut().zip(from) {
+                *o = v.round().clamp(0.0, 255.0) as u8;
+            }
+        });
+        drop(cols);
         Self {
             x: px,
             y: py,
             w: w as u32,
             h: h as u32,
-            cov: buf
-                .iter()
-                .map(|&v| v.round().clamp(0.0, 255.0) as u8)
-                .collect(),
+            cov: transposed(&side, h, w),
             outside: self.outside,
         }
         .normalize()
     }
 }
 
+/// About what a pixel of a distance transform costs, in bytes moved, for
+/// [`par_rows_as`]: enough that a box a few hundred pixels across already
+/// goes on several threads.
+const EDT_COST: usize = 64;
+/// The same for a box blur's pixel.
+const BLUR_COST: usize = 32;
+
+/// `src`, `w` wide and `h` high, turned on its side: `h` wide and `w` high,
+/// row `i` of it being column `i` of `src`. Read a few columns at a time so
+/// each row of `src` is read in runs rather than a value per cache line.
+fn transposed<T: Copy + Default + Send + Sync>(src: &[T], w: usize, h: usize) -> Vec<T> {
+    let mut out = vec![T::default(); w * h];
+    transpose_into(src, w, h, &mut out);
+    out
+}
+
+/// [`transposed`] into `out`, which is as long as `src`.
+fn transpose_into<T: Copy + Send + Sync>(src: &[T], w: usize, h: usize, out: &mut [T]) {
+    /// Columns read together.
+    const RUN: usize = 16;
+    assert!(src.len() == w * h && out.len() == w * h);
+    if w == 0 || h == 0 {
+        return;
+    }
+    par_rows(out, h, |i0, band| {
+        let cols = band.len() / h;
+        for k0 in (0..cols).step_by(RUN) {
+            let run = RUN.min(cols - k0);
+            for j in 0..h {
+                let from = j * w + i0 + k0;
+                for (k, &v) in src[from..from + run].iter().enumerate() {
+                    band[(k0 + k) * h + j] = v;
+                }
+            }
+        }
+    });
+}
+
 /// Stand-in for "infinitely far" in the distance transform. Finite so the
 /// parabola arithmetic stays exact in f64; far beyond any image.
 const EDT_FAR: f64 = 1e12;
 
-/// Squared Euclidean distance transform, in place: on entry 0 marks a source
-/// and [`EDT_FAR`] everything else; on exit each cell holds its squared
-/// distance to the nearest source. Felzenszwalb & Huttenlocher's separable
-/// lower-envelope algorithm, rows then columns.
-fn edt_2d(f: &mut [f64], w: usize, h: usize) {
-    let n = w.max(h);
-    let mut line = vec![0f64; n];
-    let mut out = vec![0f64; n];
-    let mut v = vec![0usize; n];
-    let mut z = vec![0f64; n + 1];
-    for j in 0..h {
-        line[..w].copy_from_slice(&f[j * w..(j + 1) * w]);
-        edt_1d(&line[..w], &mut out[..w], &mut v, &mut z);
-        f[j * w..(j + 1) * w].copy_from_slice(&out[..w]);
+/// Room for [`edt_1d`] on lines up to some length, so a band of rows reuses
+/// it rather than allocating for every line.
+struct EdtScratch {
+    line: Vec<f64>,
+    out: Vec<f64>,
+    v: Vec<usize>,
+    z: Vec<f64>,
+}
+
+impl EdtScratch {
+    fn new(n: usize) -> Self {
+        Self {
+            line: vec![0.0; n],
+            out: vec![0.0; n],
+            v: vec![0; n],
+            z: vec![0.0; n + 1],
+        }
     }
-    for i in 0..w {
-        for j in 0..h {
-            line[j] = f[j * w + i];
-        }
-        edt_1d(&line[..h], &mut out[..h], &mut v, &mut z);
-        for j in 0..h {
-            f[j * w + i] = out[j];
-        }
+
+    /// The squared distance transform of line `f`, as [`edt_1d`] takes it.
+    fn of(&mut self, f: &[f64]) -> &[f64] {
+        let n = f.len();
+        edt_1d(f, &mut self.out[..n], &mut self.v, &mut self.z);
+        &self.out[..n]
+    }
+
+    /// [`EdtScratch::of`], over the line itself.
+    fn in_place(&mut self, f: &mut [f64]) {
+        let n = f.len();
+        self.line[..n].copy_from_slice(f);
+        edt_1d(&self.line[..n], f, &mut self.v, &mut self.z);
     }
 }
 
@@ -912,10 +998,21 @@ fn box_blur(data: &mut [f32], r: usize, tmp: &mut Vec<f32>) {
     let ri = r as isize;
     let norm = 1.0 / (2 * r + 1) as f32;
     let mut sum: f32 = (-ri..=ri).map(at).sum();
-    for (i, d) in data.iter_mut().enumerate() {
-        *d = sum * norm;
-        let ii = i as isize;
-        sum += at(ii + ri + 1) - at(ii - ri);
+    let edge = |i: usize, sum: &mut f32| *sum += at(i as isize + ri + 1) - at(i as isize - ri);
+    // Only the ends reach past the line; between them, no clamping.
+    let lo = r.min(n);
+    let hi = n.saturating_sub(r + 1).max(lo);
+    for i in 0..lo {
+        data[i] = sum * norm;
+        edge(i, &mut sum);
+    }
+    for i in lo..hi {
+        data[i] = sum * norm;
+        sum += tmp[i + r + 1] - tmp[i - r];
+    }
+    for i in hi..n {
+        data[i] = sum * norm;
+        edge(i, &mut sum);
     }
 }
 
@@ -993,6 +1090,151 @@ fn rdp(pts: &[(f32, f32)], eps: f32) -> Vec<(f32, f32)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // --- The one-thread grow and feather, as they were before the bands:
+    // what the banded ones must match exactly. ---
+
+    fn edt_2d(f: &mut [f64], w: usize, h: usize) {
+        let n = w.max(h);
+        let mut line = vec![0f64; n];
+        let mut out = vec![0f64; n];
+        let mut v = vec![0usize; n];
+        let mut z = vec![0f64; n + 1];
+        for j in 0..h {
+            line[..w].copy_from_slice(&f[j * w..(j + 1) * w]);
+            edt_1d(&line[..w], &mut out[..w], &mut v, &mut z);
+            f[j * w..(j + 1) * w].copy_from_slice(&out[..w]);
+        }
+        for i in 0..w {
+            for j in 0..h {
+                line[j] = f[j * w + i];
+            }
+            edt_1d(&line[..h], &mut out[..h], &mut v, &mut z);
+            for j in 0..h {
+                f[j * w + i] = out[j];
+            }
+        }
+    }
+
+    fn grow_serial(m: &SelectionMask, n: u32) -> Option<SelectionMask> {
+        if n == 0 || m.is_all() {
+            return Some(m.clone());
+        }
+        let (x0, y0, x1, y1) = m.bounds()?;
+        let pad = n as i32 + 1;
+        let (px, py) = (x0 - pad, y0 - pad);
+        let (w, h) = ((x1 - x0 + 2 * pad) as usize, (y1 - y0 + 2 * pad) as usize);
+        let mut f = vec![0f64; w * h];
+        for j in 0..h {
+            for i in 0..w {
+                let inside = m.at(px + i as i32, py + j as i32) >= THRESHOLD;
+                f[j * w + i] = if inside { 0.0 } else { EDT_FAR };
+            }
+        }
+        edt_2d(&mut f, w, h);
+        let reach = n as f32 + 1.0;
+        let mut cov = vec![0u8; w * h];
+        for j in 0..h {
+            for i in 0..w {
+                let orig = m.at(px + i as i32, py + j as i32);
+                let d = (f[j * w + i] as f32).sqrt();
+                let grown = ((reach - d).clamp(0.0, 1.0) * 255.0).round() as u8;
+                cov[j * w + i] = orig.max(grown);
+            }
+        }
+        SelectionMask { x: px, y: py, w: w as u32, h: h as u32, cov, outside: m.outside }.normalize()
+    }
+
+    fn feather_serial(m: &SelectionMask, r: u32) -> Option<SelectionMask> {
+        if r == 0 || m.is_all() {
+            return Some(m.clone());
+        }
+        let (x0, y0, x1, y1) = m.bounds()?;
+        let b = (r as usize).div_ceil(3).max(1);
+        let pad = 3 * b as i32 + 1;
+        let (px, py) = (x0 - pad, y0 - pad);
+        let (w, h) = ((x1 - x0 + 2 * pad) as usize, (y1 - y0 + 2 * pad) as usize);
+        let mut buf = vec![0f32; w * h];
+        for j in 0..h {
+            for i in 0..w {
+                buf[j * w + i] = m.at(px + i as i32, py + j as i32) as f32;
+            }
+        }
+        let mut line = Vec::new();
+        for _ in 0..3 {
+            for j in 0..h {
+                box_blur(&mut buf[j * w..(j + 1) * w], b, &mut line);
+            }
+            let mut col = vec![0f32; h];
+            for i in 0..w {
+                for j in 0..h {
+                    col[j] = buf[j * w + i];
+                }
+                box_blur(&mut col, b, &mut line);
+                for j in 0..h {
+                    buf[j * w + i] = col[j];
+                }
+            }
+        }
+        let cov = buf.iter().map(|&v| v.round().clamp(0.0, 255.0) as u8).collect();
+        SelectionMask { x: px, y: py, w: w as u32, h: h as u32, cov, outside: m.outside }.normalize()
+    }
+
+    /// Masks to check the banded grow and feather on: hard and soft edges,
+    /// holes, a Select All with a hole in it, and boxes big enough to go on
+    /// several threads and small enough not to.
+    fn oracle_masks() -> Vec<SelectionMask> {
+        let mut out = vec![
+            rect(10.0, 10.0, 20.0, 20.0),
+            rect(3.0, 5.0, 4.0, 61.0),
+            SelectionMask::from_path(&ellipse_path((-40.0, 7.0), (600.0, 410.0)), (-100, -100, 800, 800)).unwrap(),
+        ];
+        // Speckled and soft, with holes: every coverage, scattered.
+        let (w, h) = (513u32, 301u32);
+        let mut seed = 0x9e37_79b9u32;
+        let cov = (0..w * h)
+            .map(|i| {
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                let (x, y) = ((i % w) as i32 - 256, (i / w) as i32 - 150);
+                if x * x + 3 * y * y < 140 * 140 { (seed >> 24) as u8 | 0x80 } else { (seed >> 28) as u8 }
+            })
+            .collect();
+        out.push(SelectionMask { x: -17, y: 9, w, h, cov, outside: 0 });
+        let hole = rect(50.0, 60.0, 90.0, 70.0);
+        out.push(hole.inverted().unwrap());
+        out
+    }
+
+    #[test]
+    fn banded_grow_and_feather_match_one_thread_exactly() {
+        for m in oracle_masks() {
+            for n in [1, 2, 3, 7, 25, 200] {
+                assert_eq!(m.grow(n), grow_serial(&m, n), "grow {n} of {:?}", m.bounds());
+                if let Some(inv) = m.inverted() {
+                    assert_eq!(m.shrink(n), grow_serial(&inv, n).and_then(|g| g.inverted()), "shrink {n}");
+                }
+            }
+            for r in [1, 2, 4, 9, 30] {
+                assert_eq!(m.feather(r), feather_serial(&m, r), "feather {r} of {:?}", m.bounds());
+            }
+        }
+    }
+
+    #[test]
+    fn transposed_turns_rows_into_columns() {
+        for (w, h) in [(0, 3), (1, 1), (5, 3), (17, 40), (40, 17), (1500, 1400)] {
+            let src: Vec<u32> = (0..(w * h) as u32).collect();
+            let t = transposed(&src, w, h);
+            for j in 0..h {
+                for i in 0..w {
+                    assert_eq!(t[i * h + j], src[j * w + i], "{w}x{h} at {i},{j}");
+                }
+            }
+            assert_eq!(transposed(&t, h, w), src);
+        }
+    }
 
     // --- The mask methods as first written, per pixel: what the faster ones
     // must match exactly. ---

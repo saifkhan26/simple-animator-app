@@ -461,7 +461,7 @@ impl Action {
             Action::CanvasZoom => "Canvas: zoom (drag)",
             Action::CanvasPan => "Canvas: pan (drag)",
             Action::CanvasRotate => "Canvas: rotate (drag)",
-            Action::HoldToolAdjust => "Canvas: brush size / opacity (drag)",
+            Action::HoldToolAdjust => "Canvas: adjust tool (drag)",
             Action::HoldScrub => "Canvas: scrub frames (drag)",
             Action::HoldFlip => "Canvas: flip drawings (drag)",
             Action::HoldSwatchPie => "Canvas: swatch pie (drag)",
