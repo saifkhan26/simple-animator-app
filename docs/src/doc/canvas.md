@@ -1,6 +1,6 @@
 # `src/doc/canvas.rs` — Pixel storage for one drawing (a cell)
 
-> **Source:** [src/doc/canvas.rs](../../../src/doc/canvas.rs) · **Module:** `crate::doc::canvas` · **Size:** 879 lines · Line links as of commit `08b7aef`
+> **Source:** [src/doc/canvas.rs](../../../src/doc/canvas.rs) · **Module:** `crate::doc::canvas` · **Size:** 923 lines · Line links as of commit `3d405fc`
 
 ## What this file is for
 
@@ -1062,8 +1062,26 @@ Nothing drawn: no pixel has any alpha. Runs [`no_alpha`](#no_alpha) on whichever
 (an empty packed buffer is trivially blank). **Used by:** [../app.md](../app.md)
 (`cell_is_blank`).
 
+### `Canvas::marked`
+[src/doc/canvas.rs:662](../../../src/doc/canvas.rs#L662)
+
+```rust
+pub fn marked(width: u32, height: u32) -> Self
+```
+
+A canvas with one covered pixel: a drawing, where a blank one would be a gap in the timeline.
+
+### `Canvas::surely_blank`
+[src/doc/canvas.rs:671](../../../src/doc/canvas.rs#L671)
+
+```rust
+pub fn surely_blank(&self) -> bool
+```
+
+Blank for certain without reading a pixel: packed to nothing, as a fresh or cleared canvas is. `false` only means it would take a read to tell — see `Canvas::is_blank`.
+
 ### `Canvas::clear`
-[src/doc/canvas.rs:655](../../../src/doc/canvas.rs#L655)
+[src/doc/canvas.rs:680](../../../src/doc/canvas.rs#L680)
 
 ```rust
 pub fn clear(&mut self)
@@ -1074,7 +1092,7 @@ with an empty packed one (freeing the buffer), takes a new rev, drops `unwritten
 whole canvas dirty.
 
 ### `Canvas::mark_dirty`
-[src/doc/canvas.rs:670](../../../src/doc/canvas.rs#L670)
+[src/doc/canvas.rs:695](../../../src/doc/canvas.rs#L695)
 
 ```rust
 pub fn mark_dirty(&mut self, x: u32, y: u32, w: u32, h: u32)
@@ -1118,22 +1136,23 @@ Run with `cargo test doc::canvas`.
 
 ### `mod tests`
 
-Run with `cargo test doc::canvas::tests` · 8 tests
+Run with `cargo test doc::canvas::tests` · 9 tests
 
 | Test | What it checks |
 |---|---|
-| [`orienting_a_packed_cell_matches_the_unpacked_one`](../../../src/doc/canvas.rs#L712) | Orienting reads only what a packed canvas holds, and must come out the same as turning the whole buffer over. |
-| [`writes_the_bytes_the_derive_wrote`](../../../src/doc/canvas.rs#L749) | Writes the bytes the derive wrote. |
-| [`reads_what_the_derive_wrote_packed`](../../../src/doc/canvas.rs#L768) | Reads what the derive wrote packed. |
-| [`packing_loses_nothing_and_reads_the_same`](../../../src/doc/canvas.rs#L785) | Packing loses nothing and reads the same. |
-| [`unpacking_ahead_of_a_write_packs_back_for_free`](../../../src/doc/canvas.rs#L813) | Unpacked ahead of a write, a canvas reads the same, keeps its rev, and packs back for free; once written, it packs as ever. |
-| [`a_blank_canvas_holds_nothing`](../../../src/doc/canvas.rs#L837) | A blank canvas holds nothing. |
-| [`pixels_that_dont_fit_the_size_are_an_error`](../../../src/doc/canvas.rs#L848) | Pixels that dont fit the size are an error. |
-| [`content_bounds_wraps_every_inked_pixel`](../../../src/doc/canvas.rs#L858) | Content bounds wraps every inked pixel. |
+| [`orienting_a_packed_cell_matches_the_unpacked_one`](../../../src/doc/canvas.rs#L737) | Orienting reads only what a packed canvas holds, and must come out the same as turning the whole buffer over. |
+| [`writes_the_bytes_the_derive_wrote`](../../../src/doc/canvas.rs#L774) | Writes the bytes the derive wrote. |
+| [`reads_what_the_derive_wrote_packed`](../../../src/doc/canvas.rs#L793) | Reads what the derive wrote packed. |
+| [`packing_loses_nothing_and_reads_the_same`](../../../src/doc/canvas.rs#L810) | Packing loses nothing and reads the same. |
+| [`unpacking_ahead_of_a_write_packs_back_for_free`](../../../src/doc/canvas.rs#L838) | Unpacked ahead of a write, a canvas reads the same, keeps its rev, and packs back for free; once written, it packs as ever. |
+| [`blank_reads_the_same_however_the_pixels_are_held`](../../../src/doc/canvas.rs#L865) | Blank — a gap in the timeline — reads the same packed, unpacked ahead of a write, and written; and `surely_blank` never says yes to a drawing. |
+| [`a_blank_canvas_holds_nothing`](../../../src/doc/canvas.rs#L881) | A blank canvas holds nothing. |
+| [`pixels_that_dont_fit_the_size_are_an_error`](../../../src/doc/canvas.rs#L892) | Pixels that dont fit the size are an error. |
+| [`content_bounds_wraps_every_inked_pixel`](../../../src/doc/canvas.rs#L902) | Content bounds wraps every inked pixel. |
 
 **Test helpers** (used only by the tests above):
 
-- [`inked`](../../../src/doc/canvas.rs#L701) — Inked.
-- [`sparse`](../../../src/doc/canvas.rs#L735) — A drawing in one corner, with colour under zero alpha around it.
+- [`inked`](../../../src/doc/canvas.rs#L726) — Inked.
+- [`sparse`](../../../src/doc/canvas.rs#L760) — A drawing in one corner, with colour under zero alpha around it.
 
-**Test-only types and constants:** [`Derived`](../../../src/doc/canvas.rs#L695)
+**Test-only types and constants:** [`Derived`](../../../src/doc/canvas.rs#L720)

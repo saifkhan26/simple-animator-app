@@ -1,6 +1,6 @@
 # `src/undo.rs` — undo and redo history
 
-> **Source:** [src/undo.rs](../../src/undo.rs) · **Module:** `crate::undo` · **Size:** 462 lines · Line links as of commit `08b7aef`
+> **Source:** [src/undo.rs](../../src/undo.rs) · **Module:** `crate::undo` · **Size:** 462 lines · Line links as of commit `3d405fc`
 
 ## What this file is for
 

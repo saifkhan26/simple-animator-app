@@ -48,6 +48,12 @@ pub struct Project {
     /// is what it was and a load brings back the defaults.
     #[serde(skip)]
     pub camera_opts: CameraOpts,
+    /// Blank drawings made on purpose — Insert blank key, an in-between —
+    /// to be drawn on: shown as drawings in the timeline, where any other
+    /// blank key is a gap ([`Project::is_gap_cell`]). Session-only, so no
+    /// file change: reopened, one still blank reads as a gap.
+    #[serde(skip)]
+    pub blank_drawings: std::collections::HashSet<CellId>,
 }
 
 /// What frames inserted on some layers show
@@ -80,6 +86,7 @@ impl Project {
             camera: Camera::default(),
             camera_keys: Vec::new(),
             camera_opts: CameraOpts::default(),
+            blank_drawings: Default::default(),
         }
     }
 
@@ -253,6 +260,11 @@ impl Project {
         for e in self.layers.iter_mut().flat_map(|l| l.exposures.iter_mut().flatten()) {
             *e = renumber[*e];
         }
+        self.blank_drawings = std::mem::take(&mut self.blank_drawings)
+            .into_iter()
+            .filter(|&id| used.get(id).copied().unwrap_or(false))
+            .map(|id| renumber[id])
+            .collect();
     }
 
     /// Allocates a new blank cell sized for the active layer.
@@ -340,7 +352,9 @@ impl Project {
     /// rectangular.
     pub fn cut_active_cell(&mut self) -> Option<Canvas> {
         let taken = self.copy_active_cell()?;
-        self.insert_blank_key_here();
+        // A gap, as a delete leaves: not a blank drawing to draw on.
+        let id = self.insert_blank_key_here();
+        self.blank_drawings.remove(&id);
         Some(taken)
     }
 
@@ -364,12 +378,14 @@ impl Project {
     }
 
     /// Force a new *empty* key at (current_layer, current_frame).
-    /// Breaks any hold and starts with a blank cell.
+    /// Breaks any hold and starts with a blank cell — a blank drawing, made
+    /// to be drawn on, so the timeline shows it ([`Project::blank_drawings`]).
     pub fn insert_blank_key_here(&mut self) -> CellId {
         let cur_layer = self.current_layer;
         let cur_frame = self.current_frame;
         let id = self.alloc_cell();
         self.layers[cur_layer].set_key(cur_frame, id);
+        self.blank_drawings.insert(id);
         id
     }
 
@@ -624,8 +640,40 @@ impl Project {
     /// linked to its rough steps through the rough's timing before it has a
     /// drawing of its own, and through any inbetween it adds after.
     pub fn jumps_at(&self, li: usize, f: usize) -> bool {
-        self.layers.get(li).is_some_and(|l| l.is_key(f))
-            || self.key_link(li).is_some_and(|s| self.layers[s].is_key(f))
+        self.is_drawing_key(li, f) || self.key_link(li).is_some_and(|s| self.is_drawing_key(s, f))
+    }
+
+    /// Whether cell `id` has nothing painted on it. A missing cell counts as
+    /// blank. Reads the pixels unless the cell is packed to nothing, as a
+    /// fresh one is.
+    pub fn cell_blank(&self, id: CellId) -> bool {
+        self.cell(id).map_or(true, Canvas::is_blank)
+    }
+
+    /// Whether cell `id`, keyed somewhere, makes a gap there: blank, and not
+    /// a blank drawing made on purpose ([`Project::blank_drawings`]).
+    pub fn is_gap_cell(&self, id: CellId) -> bool {
+        !self.blank_drawings.contains(&id) && self.cell_blank(id)
+    }
+
+    /// Whether `layer` has a key on `frame` that shows nothing: a gap. A gap
+    /// is a blank cell keyed there — what a delete leaves — and it is empty
+    /// space in the timeline: it only stops the drawing before it.
+    pub fn is_gap_key(&self, layer: usize, frame: usize) -> bool {
+        self.layers
+            .get(layer)
+            .and_then(|l| l.exposures.get(frame).copied().flatten())
+            .is_some_and(|id| self.is_gap_cell(id))
+    }
+
+    /// Whether `layer` has a key on `frame` that shows a drawing: a key, and
+    /// not a gap. Key jumps stop only at these — a blank drawing made on
+    /// purpose among them.
+    pub fn is_drawing_key(&self, layer: usize, frame: usize) -> bool {
+        self.layers
+            .get(layer)
+            .and_then(|l| l.exposures.get(frame).copied().flatten())
+            .is_some_and(|id| !self.is_gap_cell(id))
     }
 
     /// Link layer `li`'s key jumps to the nearest drawing layer under it in
@@ -940,23 +988,140 @@ impl Project {
     }
 
     /// Remove `n` frames starting at `at` from `layers` only — see
-    /// [`Project::remove_layer_frames`]. The timeline keeps its length.
+    /// [`Project::remove_layer_frames`]. Time goes, never a drawing as such:
+    /// later drawings slide up, and the timeline keeps its length.
     ///
-    /// Except on a layer's last drawing: a delete starting on it takes the
-    /// drawing out, and the one before holds to the end. Its hold runs open
-    /// to the timeline's end, so frames taken from it would only refill, and
-    /// the delete would change nothing anyone sees.
+    /// Inside a layer's last drawing — on it or in its hold — that drawing
+    /// ends `n` frames sooner, with a gap after it. Its hold runs open to the
+    /// timeline's end, so the frames would otherwise only refill and the
+    /// delete change nothing anyone sees. Taking all of it leaves the drawing
+    /// before ending where it began. Before the last drawing, the last one
+    /// slides up and holds longer, as ever.
     pub fn remove_layer_frames_at(&mut self, layers: &[usize], at: usize, n: usize) {
         for &i in layers {
             let Some(l) = self.layers.get(i).filter(|l| !l.is_group()) else {
                 continue;
             };
-            let last = l.exposures.get(at).is_some_and(Option::is_some)
-                && l.exposures[at + 1..].iter().all(Option::is_none);
+            let len = l.exposures.len();
+            let in_open_last = l
+                .exposures
+                .iter()
+                .rposition(Option::is_some)
+                .is_some_and(|k| k <= at && !self.is_gap_key(i, k));
+            let removed = (at + n).min(len).saturating_sub(at);
             self.remove_layer_frames(i, at, n);
-            if last {
-                self.layers[i].exposures[at] = None;
+            if in_open_last && removed > 0 {
+                self.empty_frames(i, len - removed..len);
             }
+            self.tidy_gaps(i);
+        }
+    }
+
+    /// Make `range` of `layer` show nothing — a gap — and move nothing else.
+    /// Its end should be a key or the layer's end: what showed from there on
+    /// is left as it was.
+    ///
+    /// Emptiness is never doubled up: right after other empty frames (or at
+    /// the layer's start) the range simply joins them, and a gap right after
+    /// it joins it. Otherwise it gets a fresh blank of its own, never one
+    /// shared with another gap — painting into a shared blank would paint
+    /// every place it shows.
+    pub fn empty_frames(&mut self, layer: usize, range: std::ops::Range<usize>) {
+        let Some(l) = self.layers.get(layer).filter(|l| !l.is_group()) else {
+            return;
+        };
+        let end = range.end.min(l.exposures.len());
+        let start = range.start;
+        if start >= end {
+            return;
+        }
+        let after_empty = start == 0 || l.resolve(start - 1).map_or(true, |id| self.is_gap_cell(id));
+        let blank = (!after_empty).then(|| self.alloc_cell_for(layer));
+        let l = &mut self.layers[layer];
+        l.exposures[start..end].iter_mut().for_each(|e| *e = None);
+        l.exposures[start] = blank;
+        self.tidy_gaps(layer);
+    }
+
+    /// Empty the drawing showing on `frame` of `layer` from `frame` to the
+    /// end of its hold — the whole drawing when `frame` is its key. See
+    /// [`Project::empty_frames`].
+    pub fn empty_from(&mut self, layer: usize, frame: usize) {
+        if let Some(b) = self.block_at(layer, frame) {
+            let end = b.span(self.frame_count).end;
+            self.empty_frames(layer, frame.max(b.start)..end);
+        }
+    }
+
+    /// Cut the frames at the timeline's end where nothing shows on any layer
+    /// and no camera or transform key sits — but never below `keep`, for keys
+    /// the project doesn't hold (the grids'), nor below one frame. Returns
+    /// how many frames went.
+    ///
+    /// A layer reaches the end when its last drawing holds open to it, so
+    /// nothing is cut then; it stops sooner only on a gap, or with no key at
+    /// all. A blank drawing made on purpose is a drawing here too. For after
+    /// an edit that can shorten what shows — a move, delete, retime — so the
+    /// length follows the drawings; never after an add, which would grow the
+    /// end only to lose it again.
+    pub fn trim_empty_end(&mut self, keep: usize) -> usize {
+        let fc = self.frame_count;
+        let mut end = keep.max(1);
+        for (i, l) in self.layers.iter().enumerate() {
+            let reach = match l.exposures.iter().take(fc).rposition(Option::is_some) {
+                None => 0,
+                Some(f) if self.is_gap_key(i, f) => f,
+                Some(_) => fc,
+            };
+            let keyed = l.transform_keys.iter().filter(|k| k.frame < fc).map(|k| k.frame + 1).max();
+            end = end.max(reach).max(keyed.unwrap_or(0));
+        }
+        let cam = self.camera_keys.iter().filter(|k| k.frame < fc).map(|k| k.frame + 1).max();
+        end = end.max(cam.unwrap_or(0));
+        if end >= fc {
+            return 0;
+        }
+        for l in &mut self.layers {
+            l.exposures.truncate(end);
+            l.track_points.truncate(end);
+            l.pins_remove_frames(end, fc - end);
+        }
+        // A loop over the whole timeline stays whole; a shorter one keeps
+        // what is left of it, or the whole when nothing is.
+        if self.loop_start == 0 && self.loop_end >= fc {
+            self.loop_end = end;
+        } else {
+            self.loop_end = self.loop_end.min(end);
+            if self.loop_start >= self.loop_end {
+                (self.loop_start, self.loop_end) = (0, end);
+            }
+        }
+        self.frame_count = end;
+        self.current_frame = self.current_frame.min(end - 1);
+        fc - end
+    }
+
+    /// Merge emptiness on `layer`: a gap key with nothing showing before it —
+    /// at the layer's start, or right after another gap — is dropped, its
+    /// frames joining the empty ones before. Nothing that shows changes.
+    pub fn tidy_gaps(&mut self, layer: usize) {
+        let Some(l) = self.layers.get(layer) else {
+            return;
+        };
+        let mut after_empty = true;
+        let mut drop = Vec::new();
+        for (f, e) in l.exposures.iter().enumerate() {
+            if let Some(id) = *e {
+                let gap = self.is_gap_cell(id);
+                if gap && after_empty {
+                    drop.push(f);
+                }
+                after_empty = gap;
+            }
+        }
+        let l = &mut self.layers[layer];
+        for f in drop {
+            l.exposures[f] = None;
         }
     }
 
@@ -1006,6 +1171,7 @@ impl Project {
         for &(i, at) in &made {
             let id = self.alloc_cell_for(i);
             self.layers[i].set_key(at, id);
+            self.blank_drawings.insert(id);
         }
         made
     }
@@ -1029,11 +1195,13 @@ impl Project {
         };
         let (w, h) = l.cell_size(self.width, self.height);
         let fc = self.frame_count;
+        let gap_after = b.len.is_some_and(|n| self.is_gap_key(b.layer, b.start + n));
         let cells = &mut self.cells;
-        layer_retime(&mut self.layers[b.layer], fc, b, new_len, || {
+        layer_retime(&mut self.layers[b.layer], fc, b, new_len, gap_after, || {
             cells.push(Canvas::new(w, h).into());
             cells.len() - 1
         });
+        self.tidy_gaps(b.layer);
         let need = self.layers[b.layer].exposures.len();
         self.settle_length(need);
     }
@@ -1068,19 +1236,21 @@ impl Project {
             let mut shift: isize = 0;
             for f in frames {
                 let at = (f as isize + shift).max(0) as usize;
-                let l = &mut self.layers[layer];
-                let len = l.exposures.len();
-                let Some(b) = block_keyed_on(l, layer, len, at) else {
+                let len = self.layers[layer].exposures.len();
+                let Some(b) = block_keyed_on(&self.layers[layer], layer, len, at) else {
                     continue;
                 };
+                let gap_after = b.len.is_some_and(|n| self.is_gap_key(layer, b.start + n));
+                let l = &mut self.layers[layer];
                 let cells = &mut self.cells;
-                shift += layer_retime(l, len, b, n, || {
+                shift += layer_retime(l, len, b, n, gap_after, || {
                     cells.push(Canvas::new(w, h).into());
                     cells.len() - 1
                 });
                 out.push((layer, at));
             }
             need = need.max(layer_fit(&mut self.layers[layer], fc + shift.max(0) as usize));
+            self.tidy_gaps(layer);
         }
         self.settle_length(need);
         out
@@ -1207,7 +1377,11 @@ impl Project {
     fn copy_cell(&mut self, id: CellId) -> CellId {
         let c = self.cells[id].clone();
         self.cells.push(c);
-        self.cells.len() - 1
+        let copy = self.cells.len() - 1;
+        if self.blank_drawings.contains(&id) {
+            self.blank_drawings.insert(copy);
+        }
+        copy
     }
 
     /// Show drawing `id` from `frame` on layer `layer`: the key there points
@@ -1258,43 +1432,24 @@ impl Project {
         keys
     }
 
-    /// Delete the drawings keyed at `starts`, leaving blank frames: each run
-    /// of adjacent ones becomes one fresh blank key, and nothing else moves.
-    /// Returns the blank runs' starts.
-    ///
-    /// One blank per run, never one shared by several runs: painting into a
-    /// shared blank would paint every place it shows.
-    pub fn clear_blocks(&mut self, starts: &[(usize, usize)]) -> Vec<(usize, usize)> {
-        let mut out = Vec::new();
+    /// Delete the drawings keyed at `starts`, leaving their frames empty — a
+    /// gap, where nothing shows — and moving nothing else. Gaps that end up
+    /// side by side become one ([`Project::empty_frames`]).
+    pub fn clear_blocks(&mut self, starts: &[(usize, usize)]) {
+        let fc = self.frame_count;
         for layer in distinct_layers(starts) {
-            let mut blocks: Vec<Block> = starts
+            // Every span first: emptying one can merge away the key of a
+            // gap after it, and its frames would then be found as part of it.
+            let spans: Vec<std::ops::Range<usize>> = starts
                 .iter()
                 .filter(|s| s.0 == layer)
                 .filter_map(|&(_, f)| self.block_at(layer, f).filter(|b| b.start == f))
+                .map(|b| b.span(fc))
                 .collect();
-            blocks.sort_by_key(|b| b.start);
-            blocks.dedup();
-            let fc = self.frame_count;
-            let mut i = 0;
-            while i < blocks.len() {
-                let run_start = blocks[i].start;
-                let mut end = blocks[i].span(fc).end;
-                let mut j = i + 1;
-                while j < blocks.len() && blocks[j].start == end {
-                    end = blocks[j].span(fc).end;
-                    j += 1;
-                }
-                let blank = self.alloc_cell_for(layer);
-                let l = &mut self.layers[layer];
-                l.exposures[run_start] = Some(blank);
-                for f in run_start + 1..end {
-                    l.exposures[f] = None;
-                }
-                out.push((layer, run_start));
-                i = j;
+            for span in spans {
+                self.empty_frames(layer, span);
             }
         }
-        out
     }
 
     /// Delete the drawings keyed at `starts` and close the gap: later
@@ -1320,6 +1475,8 @@ impl Project {
                 let span = b.span(self.frame_count);
                 self.remove_layer_frames(layer, span.start, span.len());
             }
+            // Gaps on either side of what was closed now touch.
+            self.tidy_gaps(layer);
         }
     }
 
@@ -1384,6 +1541,9 @@ impl Project {
             .collect();
         let fc = self.frame_count;
         let cells = &mut self.cells;
+        let marked = &self.blank_drawings;
+        // Copies of a blank drawing made on purpose are ones too.
+        let mut copied_marks = Vec::new();
         let (need, landed) = ripple_move(&mut self.layers, fc, starts, dl, df, copy, |req| match req {
             CellReq::Blank { layer } => {
                 let (w, h) = sizes[layer];
@@ -1405,11 +1565,18 @@ impl Project {
                         recenter(&cells[id], w, h).into()
                     };
                     cells.push(c);
+                    if marked.contains(&id) {
+                        copied_marks.push(cells.len() - 1);
+                    }
                     cells.len() - 1
                 }
             }
         });
+        self.blank_drawings.extend(copied_marks);
         self.settle_length(need);
+        for layer in 0..self.layers.len() {
+            self.tidy_gaps(layer);
+        }
         Some(landed)
     }
 }
@@ -1727,15 +1894,24 @@ pub fn layer_fit(l: &mut Layer, min_len: usize) -> usize {
 /// Later drawings slide, and the layer's transform keys with them. Returns
 /// the frames the layer gained (negative: lost); it is left that much longer
 /// when it gained, and as long as it was when it lost — the timeline rule.
+///
+/// `gap_after` says the key right after `b` is a gap (see
+/// [`Project::is_gap_key`]). Then the edge moves into the gap and back out
+/// of it, and nothing slides: the gap is empty space, used up before any
+/// later drawing is pushed, and given back when `b` gets shorter.
 pub fn layer_retime(
     l: &mut Layer,
     frame_count: usize,
     b: Block,
     new_len: usize,
+    gap_after: bool,
     blank: impl FnOnce() -> CellId,
 ) -> isize {
     let new_len = new_len.max(1);
     let old = b.len.unwrap_or(frame_count.saturating_sub(b.start));
+    if let (Some(old), true) = (b.len, gap_after) {
+        return retime_into_gap(l, frame_count, b.start, old, new_len);
+    }
     match b.len {
         Some(old) if new_len > old => {
             layer_insert(l, b.start + old - 1, new_len - old);
@@ -1752,6 +1928,33 @@ pub fn layer_retime(
     }
     let gain = new_len as isize - old as isize;
     layer_fit(l, frame_count + gain.max(0) as usize);
+    gain
+}
+
+/// [`layer_retime`] for a drawing on `start`, `old` frames long, with a gap
+/// keyed right after it.
+fn retime_into_gap(l: &mut Layer, frame_count: usize, start: usize, old: usize, new_len: usize) -> isize {
+    let len = l.exposures.len();
+    let gap_at = start + old;
+    let gap = l.exposures[gap_at];
+    let gap_end = (gap_at + 1..len).find(|&i| l.is_key(i)).unwrap_or(len);
+    let to = start + new_len;
+    l.exposures[gap_at] = None;
+    let gain = if to < gap_end {
+        // The gap starts later, or sooner, and keeps its end.
+        l.exposures[to] = gap;
+        0
+    } else {
+        // Used up. Past it, what follows slides, as without a gap; at the
+        // layer's end the drawing simply holds on.
+        let more = to - gap_end;
+        if more > 0 && gap_end < len {
+            layer_insert_at(l, gap_end, more);
+            l.transform_keys_insert_frames(gap_end, more);
+        }
+        more as isize
+    };
+    layer_fit(l, frame_count + gain as usize);
     gain
 }
 
@@ -2142,9 +2345,15 @@ mod tests {
         p.ensure_frame_count(11);
         for f in [0, 4, 8] {
             p.current_frame = f;
-            p.insert_blank_key_here();
+            let id = p.insert_blank_key_here();
+            drawn_on(&mut p, id);
         }
         p
+    }
+
+    /// Put a mark on cell `id`, so it is a drawing and not a gap.
+    fn drawn_on(p: &mut Project, id: CellId) {
+        p.cell_mut(id).unwrap().pixels_mut()[3] = 255;
     }
 
     /// The point of the feature: from a held frame the jump reaches the
@@ -2224,8 +2433,12 @@ mod tests {
         p.current_frame = 2;
         assert_eq!(p.prev_key_frame(), None);
         assert_eq!(p.next_key_frame(), None);
-        // …while layer 0 still has its seed key.
+        // …while layer 0 still has its seed key, once drawn on: a blank
+        // one is a gap, and the jumps pass over gaps.
         p.current_layer = 0;
+        assert_eq!(p.prev_key_frame(), None);
+        let seed = p.layers[0].exposures[0].unwrap();
+        drawn_on(&mut p, seed);
         assert_eq!(p.prev_key_frame(), Some(0));
     }
 
@@ -2242,7 +2455,9 @@ mod tests {
         assert_eq!(p.key_link(1), Some(0));
         assert_eq!(p.next_key_frame(), Some(4), "the rough's drawing");
         assert_eq!(p.prev_key_frame(), Some(0));
-        // An inbetween the cleanup adds that the rough lacks counts too.
+        // An inbetween the cleanup adds that the rough lacks counts too —
+        // even before anything is drawn on it: a blank key made on purpose is
+        // a drawing, not a gap.
         p.current_frame = 6;
         p.insert_blank_key_here();
         p.current_frame = 4;
@@ -2278,7 +2493,10 @@ mod tests {
     /// test can tell which drawing shows where after it has moved.
     fn key(p: &mut Project, layer: usize, f: usize, mark: u8) -> CellId {
         let id = p.alloc_cell_for(layer);
-        p.cell_mut(id).unwrap().pixels_mut()[0] = mark;
+        let px = p.cell_mut(id).unwrap().pixels_mut();
+        // Coverage too: a cell with no alpha is blank, which shows as a gap.
+        px[0] = mark;
+        px[3] = 255;
         p.layers[layer].set_key(f, id);
         id
     }
@@ -2648,18 +2866,200 @@ mod tests {
     }
 
     #[test]
-    fn clearing_leaves_blank_frames_and_moves_nothing() {
+    fn clearing_leaves_empty_frames_and_moves_nothing() {
         let mut p = sheet(10, &[0, 2, 4, 6, 8]);
-        let out = p.clear_blocks(&[(0, 2), (0, 4), (0, 8)]);
-        // 2 and 4 touch, so they become one blank; 8 gets its own.
-        assert_eq!(out, vec![(0, 2), (0, 8)]);
+        p.clear_blocks(&[(0, 2), (0, 4), (0, 8)]);
+        // 2 and 4 touch, so they become one gap; 8 gets its own.
         assert_eq!(key_frames(&p, 0), vec![0, 2, 6, 8]);
+        assert!(p.is_gap_key(0, 2) && p.is_gap_key(0, 8));
         assert_eq!(row(&p, 0), vec![1, 1, 0, 0, 0, 0, 7, 7, 0, 0]);
         assert_ne!(
             p.layers[0].exposures[2], p.layers[0].exposures[8],
-            "painting one blank must not paint the other"
+            "painting one gap must not paint the other"
         );
         assert_sound(&p);
+    }
+
+    /// Emptiness never doubles up: a gap next to a gap is one gap, and
+    /// nothing at a layer's start needs a key to say so.
+    #[test]
+    fn gaps_merge_with_the_emptiness_around_them() {
+        let mut p = sheet(10, &[0, 2, 4, 6, 8]);
+        p.clear_blocks(&[(0, 4)]);
+        p.clear_blocks(&[(0, 2)]);
+        assert_eq!(key_frames(&p, 0), vec![0, 2, 6, 8], "4 joined the gap before it");
+        p.clear_blocks(&[(0, 6)]);
+        assert_eq!(key_frames(&p, 0), vec![0, 2, 8], "6 joined it too");
+        assert_eq!(row(&p, 0), vec![1, 1, 0, 0, 0, 0, 0, 0, 9, 9]);
+        // The first drawing goes: the layer simply starts later.
+        p.clear_blocks(&[(0, 0)]);
+        assert_eq!(key_frames(&p, 0), vec![8]);
+        assert_eq!(p.block_at(0, 3), None, "nothing before the first drawing");
+        // The last one too: nothing left at all.
+        p.clear_blocks(&[(0, 8)]);
+        assert_eq!(key_frames(&p, 0), Vec::<usize>::new());
+        assert_eq!(row(&p, 0), vec![0; 10]);
+        assert_sound(&p);
+    }
+
+    #[test]
+    fn deleting_the_last_drawing_empties_to_the_end() {
+        let mut p = sheet(10, &[0, 4]);
+        p.clear_blocks(&[(0, 4)]);
+        assert_eq!(row(&p, 0), vec![1, 1, 1, 1, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(p.frame_count, 10, "the timeline keeps its length");
+        assert_sound(&p);
+    }
+
+    /// From a held frame: the drawing keeps what came before it.
+    #[test]
+    fn emptying_from_a_held_frame_keeps_the_frames_before() {
+        let mut p = sheet(10, &[0, 3, 6]);
+        p.empty_from(0, 4);
+        assert_eq!(row(&p, 0), vec![1, 1, 1, 4, 0, 0, 7, 7, 7, 7]);
+        // On the drawing's own frame, all of it.
+        let mut p = sheet(10, &[0, 3, 6]);
+        p.empty_from(0, 3);
+        assert_eq!(row(&p, 0), vec![1, 1, 1, 0, 0, 0, 7, 7, 7, 7]);
+        // The last drawing's open hold, from a held frame.
+        let mut p = sheet(10, &[0, 3]);
+        p.empty_from(0, 5);
+        assert_eq!(row(&p, 0), vec![1, 1, 1, 4, 4, 0, 0, 0, 0, 0]);
+        assert_sound(&p);
+    }
+
+    #[test]
+    fn closing_between_two_gaps_leaves_one() {
+        let mut p = sheet(10, &[0, 2, 4, 6, 8]);
+        p.clear_blocks(&[(0, 2), (0, 6)]);
+        p.close_blocks(&[(0, 4)]);
+        assert_eq!(key_frames(&p, 0), vec![0, 2, 6], "the gaps touch, and are one");
+        assert_eq!(row(&p, 0), vec![1, 1, 0, 0, 0, 0, 9, 9, 9, 9]);
+        assert_sound(&p);
+    }
+
+    /// A drawing's edge moves into a gap and back out of it; the drawings
+    /// after the gap stay put until it is used up.
+    #[test]
+    fn retiming_into_a_gap_uses_it_up_first() {
+        // 1 on 0-1, a gap on 2-5, 7 on 6-9.
+        let gapped = || {
+            let mut p = sheet(10, &[0, 2, 6]);
+            p.clear_blocks(&[(0, 2)]);
+            p
+        };
+        let a = |p: &Project| p.block_at(0, 0).unwrap();
+        let mut p = gapped();
+        p.retime_block(a(&p), 4);
+        assert_eq!(row(&p, 0), vec![1, 1, 1, 1, 0, 0, 7, 7, 7, 7], "into the gap; 7 stays");
+        p.retime_block(a(&p), 6);
+        assert_eq!(row(&p, 0), vec![1, 1, 1, 1, 1, 1, 7, 7, 7, 7], "the gap all used");
+        assert_eq!(key_frames(&p, 0), vec![0, 6]);
+        let mut p = gapped();
+        p.retime_block(a(&p), 8);
+        assert_eq!(row(&p, 0)[..8], [1; 8], "past the gap, what follows slides");
+        assert_eq!(p.frame_count, 12, "and the timeline grows by what it slid");
+        assert_eq!(row(&p, 0)[8..], [7; 4]);
+        // Shorter: the gap gets the frames back, 7 still stays.
+        let mut p = gapped();
+        p.retime_block(a(&p), 1);
+        assert_eq!(row(&p, 0), vec![1, 0, 0, 0, 0, 0, 7, 7, 7, 7]);
+        assert_eq!(p.frame_count, 10);
+        // A gap that runs to the end: the drawing can take all of it.
+        let mut p = sheet(10, &[0, 2]);
+        p.clear_blocks(&[(0, 2)]);
+        p.retime_block(a(&p), 5);
+        assert_eq!(row(&p, 0), vec![1, 1, 1, 1, 1, 0, 0, 0, 0, 0]);
+        p.retime_block(a(&p), 10);
+        assert_eq!(row(&p, 0), vec![1; 10]);
+        assert_eq!(p.frame_count, 10);
+        assert_sound(&p);
+    }
+
+    #[test]
+    fn set_timing_uses_a_gap_up_first_too() {
+        let mut p = sheet(10, &[0, 2, 6]);
+        p.clear_blocks(&[(0, 2)]);
+        p.set_timing(&[(0, 0)], 3);
+        assert_eq!(row(&p, 0), vec![1, 1, 1, 0, 0, 0, 7, 7, 7, 7]);
+        assert_eq!(p.frame_count, 10);
+        assert_sound(&p);
+    }
+
+    /// Insert blank key makes a blank drawing to draw on, not a gap: key
+    /// jumps stop at it and emptying beside it leaves it alone, through a
+    /// compaction too. A cut, like a delete, leaves a gap.
+    #[test]
+    fn a_blank_key_made_on_purpose_is_a_drawing_not_a_gap() {
+        let mut p = sheet(10, &[0, 6]);
+        p.goto(3);
+        let id = p.insert_blank_key_here();
+        assert!(!p.is_gap_key(0, 3) && p.is_drawing_key(0, 3));
+        p.goto(0);
+        assert_eq!(p.next_key_frame(), Some(3));
+        p.clear_blocks(&[(0, 0)]);
+        assert_eq!(key_frames(&p, 0), vec![3, 6], "the blank key stayed");
+        assert_eq!(p.layers[0].exposures[3], Some(id));
+        p.compact_cells();
+        let id = p.layers[0].exposures[3].unwrap();
+        assert!(p.blank_drawings.contains(&id) && !p.is_gap_key(0, 3), "renumbered, still marked");
+        p.goto(6);
+        p.cut_active_cell();
+        assert!(p.is_gap_key(0, 6), "a cut leaves a gap");
+    }
+
+    /// The empty end goes: down to where the furthest layer stops showing
+    /// anything, with the loop following a whole-timeline loop.
+    #[test]
+    fn trimming_cuts_the_empty_end_to_the_furthest_layer() {
+        let mut p = sheet(12, &[0, 3, 6]);
+        p.layers.push(Layer::new("L2", 12));
+        key(&mut p, 1, 0, 50);
+        p.clear_blocks(&[(0, 6)]);
+        // L2's only drawing holds open: it reaches the end, nothing goes.
+        assert_eq!(p.trim_empty_end(0), 0);
+        p.clear_blocks(&[(1, 0)]);
+        assert_eq!(p.trim_empty_end(0), 6, "layer 1 stops at 6, layer 2 shows nothing");
+        assert_eq!(p.frame_count, 6);
+        assert_eq!(p.loop_end, 6);
+        assert_eq!(row(&p, 0), vec![1, 1, 1, 4, 4, 4], "its last drawing now holds to the end");
+        assert_sound(&p);
+    }
+
+    /// Keys past the drawings keep their frames: the camera's, a layer's
+    /// transform keys, and what the caller says to keep (the grids').
+    #[test]
+    fn trimming_stops_at_keys_and_never_empties_the_timeline() {
+        let mut p = sheet(12, &[0, 3]);
+        p.clear_blocks(&[(0, 3)]);
+        p.set_camera_key(7, crate::doc::camera::Camera::default());
+        assert_eq!(p.trim_empty_end(0), 4);
+        assert_eq!(p.frame_count, 8);
+        p.layers[0].set_transform_key(9, crate::doc::transform::Transform::default());
+        assert_eq!(p.trim_empty_end(0), 0, "a key on 9 is past the end already, 8 is kept");
+        p.camera_keys.clear();
+        assert_eq!(p.trim_empty_end(5), 3, "kept to 5 for the caller");
+        // Nothing shows anywhere: one frame stays.
+        let mut p = sheet(6, &[0]);
+        p.clear_blocks(&[(0, 0)]);
+        p.trim_empty_end(0);
+        assert_eq!(p.frame_count, 1);
+        assert_sound(&p);
+        // A blank drawing made on purpose is something to keep.
+        let mut p = sheet(10, &[0]);
+        p.goto(6);
+        p.insert_blank_key_here();
+        assert_eq!(p.trim_empty_end(0), 0);
+    }
+
+    #[test]
+    fn key_jumps_pass_over_gaps() {
+        let mut p = sheet(10, &[0, 2, 4, 6]);
+        p.clear_blocks(&[(0, 4)]);
+        p.goto(2);
+        assert_eq!(p.next_key_frame(), Some(6), "not the gap on 4");
+        p.goto(6);
+        assert_eq!(p.prev_key_frame(), Some(2));
     }
 
     #[test]
@@ -3034,6 +3434,8 @@ mod inbetween_tests {
             }
             for &f in keys {
                 let id = p.alloc_cell_for(i);
+                // Something on it: a blank drawing would be a gap.
+                p.cell_mut(id).unwrap().pixels_mut()[3] = 255;
                 p.layers[i].set_key(f, id);
             }
         }
@@ -3055,6 +3457,7 @@ mod inbetween_tests {
         assert_eq!(p.frame_count, 8);
         let new = p.layers[0].exposures[2].unwrap();
         assert!(p.cell(new).unwrap().is_blank());
+        assert!(!p.is_gap_key(0, 2), "a drawing to draw on, not a gap");
     }
 
     #[test]
@@ -3143,29 +3546,35 @@ mod inbetween_tests {
         assert_eq!(p.frame_count, 8);
     }
 
-    /// A delete starting on a layer's last drawing takes it out, the one
-    /// before holding to the end; inside its hold, or on a drawing with one
-    /// after it, frames come out as before.
+    /// A delete inside a layer's last drawing takes time from it: it ends
+    /// that much sooner, a gap after it, rather than refilling to the end.
+    /// Mid-shot, the last drawing slides up and holds longer, as before.
     #[test]
-    fn deleting_from_a_layer_s_last_drawing_takes_it_out() {
+    fn deleting_from_a_layer_s_last_drawing_shortens_it() {
         let mut p = keyed(2, 12, &[0, 2, 4]);
         p.remove_layer_frames_at(&[0], 4, 2);
-        assert_eq!(keys(&p, 0), [0, 2], "the last drawing went");
+        assert_eq!(keys(&p, 0), [0, 2, 4, 10], "on its key: 2 frames shorter");
+        assert!(p.is_gap_key(0, 10));
         assert_eq!(keys(&p, 1), [0, 2, 4], "an unpicked layer kept it");
         assert_eq!(p.frame_count, 12);
-        // One frame of it is enough: its hold has no length to shorten.
-        let mut p = keyed(1, 12, &[0, 2, 4]);
-        p.remove_layer_frames_at(&[0], 4, 1);
-        assert_eq!(keys(&p, 0), [0, 2]);
-        // The only drawing leaves the layer empty.
-        let mut p = keyed(1, 6, &[0]);
-        p.remove_layer_frames_at(&[0], 0, 2);
-        assert!(keys(&p, 0).is_empty());
-        // Inside the last hold there is no drawing to take: nothing changes.
+        // Inside its hold: the same.
         let mut p = keyed(1, 12, &[0, 4]);
         p.remove_layer_frames_at(&[0], 6, 2);
+        assert_eq!(keys(&p, 0), [0, 4, 10]);
+        // All of it: the drawing before ends where it began.
+        let mut p = keyed(1, 12, &[0, 2, 10]);
+        p.remove_layer_frames_at(&[0], 10, 2);
+        assert_eq!(keys(&p, 0), [0, 2, 10]);
+        assert!(p.is_gap_key(0, 10) && !p.is_gap_key(0, 2));
+        // The only drawing: shorter, not gone.
+        let mut p = keyed(1, 6, &[0]);
+        p.remove_layer_frames_at(&[0], 0, 2);
         assert_eq!(keys(&p, 0), [0, 4]);
-        // Mid-shot, the drawing at the playhead keeps what is left of it.
+        // Inside a gap that ends the layer: just fewer empty frames.
+        p.remove_layer_frames_at(&[0], 4, 1);
+        assert_eq!(keys(&p, 0), [0, 4]);
+        // Mid-shot, the drawing at the playhead keeps what is left of it and
+        // the last one holds on to the end.
         let mut p = keyed(1, 12, &[0, 2, 4]);
         p.remove_layer_frames_at(&[0], 2, 1);
         assert_eq!(keys(&p, 0), [0, 2, 3]);

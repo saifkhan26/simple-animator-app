@@ -2789,10 +2789,13 @@ impl AppState {
     }
 
     /// Delete frame: the step size's worth of frames from the playhead on,
-    /// on the selected layers ([`AppState::frame_scope`]). There the later
-    /// drawings and transform keys slide up, and the timeline keeps its
-    /// length — but a delete starting on a layer's last drawing takes that
-    /// drawing out ([`Project::remove_layer_frames_at`]). With every layer
+    /// on the selected layers ([`AppState::frame_scope`]). Time goes, not a
+    /// drawing: the later drawings and transform keys slide up, and inside a
+    /// layer's last drawing it ends that much sooner
+    /// ([`Project::remove_layer_frames_at`]). The timeline keeps its length,
+    /// unless that leaves its end empty everywhere. The playhead steps back
+    /// to the frame before the ones taken, as a backspace does, so what it
+    /// shows is what now runs into the cut. With every layer
     /// selected the frames leave the whole scene —
     /// camera and grid keys with them — and the timeline is that much
     /// shorter; the only frame left is cleared instead. One undo step.
@@ -2817,11 +2820,18 @@ impl AppState {
                         for _ in 0..n {
                             p.delete_frame();
                         }
+                        p.goto(at.saturating_sub(1));
                     },
                 );
             }
             Some(FrameScope::Layers(layers)) => {
-                self.structural_edit(false, |p| p.remove_layer_frames_at(&layers, at, n));
+                let keep = self.grid_keys_end();
+                self.structural_edit(false, |p| {
+                    p.remove_layer_frames_at(&layers, at, n);
+                    p.trim_empty_end(keep);
+                    // Inside the edit, so undo puts the playhead back too.
+                    p.goto(at.saturating_sub(1));
+                });
             }
             None => {}
         }
@@ -5304,28 +5314,37 @@ impl AppState {
         if !self.project.paintable(li) {
             return None;
         }
-        // Auto-key: break the hold first, so the stroke starts a drawing of
-        // this frame's own instead of editing the cell every frame in the hold
-        // shares. Blank, not a duplicate: the point is to draw the next
-        // drawing without reaching for the X-sheet, and a duplicate would put
-        // the previous drawing's strokes on the new frame. Seeing the previous
-        // drawing is what onion skin is for.
+        // Break the hold first where the stroke starts a drawing of its own
+        // (`starts_drawing_on`). Blank, not a duplicate: the point is to draw
+        // the next drawing without reaching for the X-sheet, and a duplicate
+        // would put the previous drawing's strokes on the new frame. Seeing
+        // the previous drawing is what onion skin is for.
         let f = self.project.current_frame;
         let mut key = None;
-        if self.auto_key_draw {
-            let holding = self
-                .project
-                .layers
-                .get(li)
-                .is_some_and(|l| l.resolve(f).is_some() && !l.is_key(f));
-            if holding {
-                key = Some(self.structural_command(false, |p| {
-                    let id = p.alloc_cell_for(li);
-                    p.layers[li].set_key(f, id);
-                }));
-            }
+        if self.starts_drawing_on(li).is_some() {
+            key = Some(self.structural_command(false, |p| {
+                let id = p.alloc_cell_for(li);
+                p.layers[li].set_key(f, id);
+            }));
         }
         Some((self.project.ensure_cell(li, f), key))
+    }
+
+    /// The cell layer `li` holds on the playhead's frame when a stroke there
+    /// starts a drawing of that frame's own instead of painting it. With
+    /// auto-key on, on any held frame: the stroke would otherwise edit the
+    /// drawing every frame of the hold shares. And always inside a gap,
+    /// where nothing shows to paint into: the drawing starts on the frame
+    /// painted, not back where the gap does. `None` on a key, or where the
+    /// layer holds nothing yet (`ensure_cell` keys that frame anyway).
+    fn starts_drawing_on(&self, li: usize) -> Option<CellId> {
+        let l = self.project.layers.get(li)?;
+        let f = self.project.current_frame;
+        if l.is_key(f) {
+            return None;
+        }
+        let held = l.resolve(f)?;
+        (self.auto_key_draw || self.known_gap(held)).then_some(held)
     }
 
     pub fn pointer_down(&mut self, sample: PointerSample) {
@@ -5723,8 +5742,8 @@ impl AppState {
     }
 
     /// Where the pen would paint if it went down now: `Some(Some(id))` on
-    /// drawing `id`, `Some(None)` on a new blank one (what auto-key or an
-    /// empty slot makes), and `None` nowhere. See `begin_edit_cell`.
+    /// drawing `id`, `Some(None)` on a new blank one (what auto-key, a gap or
+    /// an empty slot makes), and `None` nowhere. See `begin_edit_cell`.
     fn pen_cell(&self) -> Option<Option<CellId>> {
         let p = &self.project;
         let l = p.layers.get(p.current_layer)?;
@@ -5737,17 +5756,15 @@ impl AppState {
         }
     }
 
-    /// The drawing this frame holds when the pen, with auto-key on, would
-    /// start a new one here instead: the drawing about to become the one
-    /// before. See `begin_edit_cell`.
+    /// The drawing this frame holds when the pen would start a new one here
+    /// instead — with auto-key on, or inside a gap: the drawing about to
+    /// become the one before. See `starts_drawing_on`.
     fn held_for_auto_key(&self) -> Option<CellId> {
         let p = &self.project;
-        let l = p.layers.get(p.current_layer)?;
-        let f = p.current_frame;
-        if !self.auto_key_draw || !p.paintable(p.current_layer) || l.is_key(f) {
+        if !p.paintable(p.current_layer) {
             return None;
         }
-        l.resolve(f)
+        self.starts_drawing_on(p.current_layer)
     }
 
     /// The onion ghost the next stroke would bring on: with auto-key about
@@ -5759,7 +5776,8 @@ impl AppState {
         let on = self.onion.enabled
             && self.onion.is_shown(1, OnionDirection::Prev)
             && !self.playback.playing;
-        let id = self.held_for_auto_key().filter(|_| on)?;
+        // A gap has nothing to ghost.
+        let id = self.held_for_auto_key().filter(|&id| on && !self.known_blank(id))?;
         Some((id, self.onion.tint_rgb(OnionDirection::Prev)))
     }
 
@@ -6028,9 +6046,51 @@ impl AppState {
         self.blank_cache.clear();
     }
 
-    /// The track selection as (layer, key frame) pairs, in sheet order.
+    /// The track selection as (layer, key frame) pairs, in sheet order. A
+    /// gap is never part of it, even when a key was picked as a drawing and
+    /// has since been emptied — the tracks don't draw gaps, and nothing
+    /// should act on what can't be seen picked.
     pub fn track_selection(&self) -> Vec<(usize, usize)> {
-        self.track_sel.iter().copied().collect()
+        self.track_sel
+            .iter()
+            .copied()
+            .filter(|&(l, f)| {
+                let id = self.project.layers.get(l).and_then(|l| l.exposures.get(f).copied().flatten());
+                !id.is_some_and(|id| self.known_gap(id))
+            })
+            .collect()
+    }
+
+    /// Whether cell `id` is known to be blank without reading it now: packed
+    /// to nothing, or already scanned blank for the tracks. Cheap enough for
+    /// every frame and for pen-down; a blank nobody has scanned yet reads as
+    /// a drawing.
+    pub fn known_blank(&self, id: CellId) -> bool {
+        self.blank_cache.get(&id).copied().unwrap_or(false)
+            || self.project.cell(id).map_or(true, Canvas::surely_blank)
+    }
+
+    /// Whether cell `id`, keyed somewhere, is known to make a gap there:
+    /// [`Self::known_blank`], and not a blank drawing made on purpose
+    /// ([`Project::blank_drawings`]), which shows as a drawing.
+    pub fn known_gap(&self, id: CellId) -> bool {
+        !self.project.blank_drawings.contains(&id) && self.known_blank(id)
+    }
+
+    /// The one picked drawing and the playhead's frame, when a delete goes
+    /// from the playhead on rather than taking the whole drawing: exactly one
+    /// drawing is picked, on the active layer, and the playhead sits partway
+    /// through its hold — where a click on a held frame leaves them. The
+    /// Drawing picker reads a held frame the same way.
+    fn delete_from_playhead(&self) -> Option<(usize, usize)> {
+        let li = self.project.current_layer;
+        let at = self.project.current_frame;
+        match self.track_selection().as_slice() {
+            &[(l, k)] if l == li && at > k => {
+                self.project.block_at(li, at).filter(|b| b.start == k).map(|_| (li, at))
+            }
+            _ => None,
+        }
     }
 
     /// Scans `cell_is_blank` may start in one frame. A blank cell has to be
@@ -6045,6 +6105,11 @@ impl AppState {
     pub fn cell_is_blank(&mut self, id: CellId) -> Option<bool> {
         if let Some(&blank) = self.blank_cache.get(&id) {
             return Some(blank);
+        }
+        // Packed to nothing — every gap a delete leaves — takes no read, so
+        // it doesn't wait its turn and show as a drawing for a frame.
+        if self.project.cell(id).map_or(true, Canvas::surely_blank) {
+            return Some(true);
         }
         if self.blank_scans_left == 0 {
             return None;
@@ -6077,6 +6142,35 @@ impl AppState {
         self.track_sel = selected.into_iter().collect();
     }
 
+    /// [`Self::track_edit`] for an edit that can shorten what shows — a
+    /// move, delete, retime — which then cuts the empty frames it leaves at
+    /// the timeline's end, in the same undo step
+    /// ([`Project::trim_empty_end`]). What it picks is kept only while still
+    /// on the timeline.
+    fn track_edit_trim(&mut self, edit: impl FnOnce(&mut Project) -> Vec<(usize, usize)>) {
+        let keep = self.grid_keys_end();
+        self.track_edit(|p| {
+            let picked = edit(p);
+            p.trim_empty_end(keep);
+            let fc = p.frame_count;
+            picked.into_iter().filter(|&(_, f)| f < fc).collect()
+        });
+    }
+
+    /// The frame after the last perspective-grid key on the timeline: a trim
+    /// stops there, as the grids' keys aren't the project's to move.
+    fn grid_keys_end(&self) -> usize {
+        let fc = self.project.frame_count;
+        self.perspective
+            .grids
+            .iter()
+            .flat_map(|g| g.keys.iter().map(|k| k.frame))
+            .filter(|&f| f < fc)
+            .map(|f| f + 1)
+            .max()
+            .unwrap_or(0)
+    }
+
     /// Drop the selected drawings `dl` layers and `df` frames away, moving or
     /// copying them, and put the cursor on `cursor` (layer, frame).
     pub fn move_track_selection(&mut self, dl: isize, df: isize, copy: bool, cursor: (usize, usize)) {
@@ -6084,7 +6178,7 @@ impl AppState {
         if !self.project.can_move_blocks(&starts, dl, df, copy) {
             return;
         }
-        self.track_edit(|p| {
+        self.track_edit_trim(|p| {
             let landed = p.move_blocks(&starts, dl, df, copy).unwrap_or_default();
             // Inside the edit, so undo puts the cursor back too.
             p.current_layer = cursor.0.min(p.layers.len().saturating_sub(1));
@@ -6099,7 +6193,7 @@ impl AppState {
         if new_len.max(1) == old || !self.layers_editable([b.layer]) {
             return;
         }
-        self.track_edit(|p| match p.block_at(b.layer, b.start).filter(|x| x.start == b.start) {
+        self.track_edit_trim(|p| match p.block_at(b.layer, b.start).filter(|x| x.start == b.start) {
             Some(b) => {
                 p.retime_block(b, new_len);
                 vec![(b.layer, b.start)]
@@ -6115,7 +6209,7 @@ impl AppState {
         if starts.is_empty() || !self.layers_editable(starts.iter().map(|s| s.0)) {
             return;
         }
-        self.track_edit(|p| edit(p, &starts));
+        self.track_edit_trim(|p| edit(p, &starts));
     }
 
     /// Range ▸ Reverse: see [`Project::reverse_runs`].
@@ -6158,26 +6252,50 @@ impl AppState {
         if starts.is_empty() || !self.layers_editable(starts.iter().map(|s| s.0)) {
             return;
         }
-        self.track_edit(|p| p.set_timing(&starts, n));
+        self.track_edit_trim(|p| p.set_timing(&starts, n));
     }
 
-    /// Delete the selected drawings, leaving their frames blank.
+    /// Delete the selected drawings, leaving their frames empty — a gap —
+    /// and moving nothing else. With one drawing picked and the playhead
+    /// partway through its hold, it keeps the frames before the playhead and
+    /// only the rest empties ([`AppState::delete_from_playhead`]). Nothing is
+    /// left selected: a gap can't be.
     pub fn clear_track_selection(&mut self) {
         let starts = self.track_selection();
         if starts.is_empty() || !self.layers_editable(starts.iter().map(|s| s.0)) {
             return;
         }
-        self.track_edit(|p| p.clear_blocks(&starts));
+        let from = self.delete_from_playhead();
+        self.track_edit_trim(|p| {
+            match from {
+                Some((li, at)) => p.empty_from(li, at),
+                None => p.clear_blocks(&starts),
+            }
+            Vec::new()
+        });
     }
 
-    /// Delete the selected drawings and close the gap they leave.
+    /// Delete the selected drawings and close the gap they leave: later
+    /// drawings slide up. From the playhead on, as [`Self::clear_track_selection`]
+    /// — though a layer's last drawing has nothing after it to slide up, so
+    /// there its frames from the playhead simply empty.
     pub fn close_track_selection(&mut self) {
         let starts = self.track_selection();
         if starts.is_empty() || !self.layers_editable(starts.iter().map(|s| s.0)) {
             return;
         }
-        self.track_edit(|p| {
-            p.close_blocks(&starts);
+        let from = self.delete_from_playhead();
+        self.track_edit_trim(|p| {
+            match from.and_then(|(li, at)| Some((li, at, p.block_at(li, at)?))) {
+                Some((li, at, b)) => match b.len {
+                    Some(n) => {
+                        p.remove_layer_frames(li, at, b.start + n - at);
+                        p.tidy_gaps(li);
+                    }
+                    None => p.empty_from(li, at),
+                },
+                None => p.close_blocks(&starts),
+            }
             Vec::new()
         });
     }
@@ -7743,7 +7861,7 @@ impl AppState {
                 // in the tracks claim it, and otherwise the selection does —
                 // a selection can now stay up for as long as the user likes,
                 // so it cannot be the one to win whenever it exists.
-                let tracks_own_delete = !self.track_sel.is_empty();
+                let tracks_own_delete = !self.track_selection().is_empty();
                 // Backspace takes back a polygon corner while one is being
                 // placed, rather than clearing the drawing under it.
                 let polygon = self.polygon_active() || self.fill_polygon_active();
@@ -13623,6 +13741,8 @@ mod inbetween_tests {
             }
             for f in [0, 4] {
                 let id = p.alloc_cell_for(i);
+                // Something on it: a blank drawing is a gap.
+                p.cell_mut(id).unwrap().pixels_mut()[3] = 255;
                 p.layers[i].set_key(f, id);
             }
         }
@@ -13729,18 +13849,175 @@ mod inbetween_tests {
     /// out (its open hold would only refill), the others keep theirs, and
     /// one undo brings it back with its pixels.
     #[test]
-    fn delete_on_the_active_layer_s_last_drawing_takes_it_out() {
+    fn delete_on_the_active_layer_s_last_drawing_shortens_it() {
         let mut st = three_layers();
         st.frame_step = 2;
         let cell = st.project.layers[2].exposures[4];
         st.project.goto(4);
         st.dispatch(Action::FrameDelete);
-        assert_eq!(keys(&st, 2), [0], "the drawing on 4 went; 0 holds to the end");
+        assert_eq!(keys(&st, 2), [0, 4, 6], "the drawing on 4 ends 2 frames sooner");
+        assert_eq!(st.project.layers[2].exposures[4], cell, "the same drawing, kept");
+        assert!(st.project.is_gap_key(2, 6));
         assert_eq!((keys(&st, 0), keys(&st, 1)), (vec![0, 4], vec![0, 4]));
-        assert_eq!(st.project.frame_count, 8);
+        assert_eq!(st.project.frame_count, 8, "the other layers still reach the end");
         st.undo();
         assert_eq!(keys(&st, 2), [0, 4]);
-        assert_eq!(st.project.layers[2].exposures[4], cell, "the same drawing back");
+        // Every layer picked is the whole scene: the timeline itself shortens.
+        let mut st = three_layers();
+        st.frame_step = 2;
+        for l in 0..3 {
+            pick(&mut st, l);
+        }
+        st.project.goto(4);
+        st.dispatch(Action::FrameDelete);
+        assert_eq!(st.project.frame_count, 6);
+    }
+
+    /// Delete with one drawing picked and the playhead partway through its
+    /// hold: the frames before the playhead stay, the rest go empty, and
+    /// nothing is left picked. One undo step.
+    #[test]
+    fn delete_partway_through_a_hold_keeps_the_frames_before() {
+        let mut st = three_layers();
+        st.track_sel = [(2, 0)].into_iter().collect();
+        st.project.goto(2);
+        let steps = st.history.undo_len();
+        st.dispatch(Action::TrackClear);
+        assert_eq!(keys(&st, 2), [0, 2, 4]);
+        assert!(!st.project.is_gap_key(2, 0) && st.project.is_gap_key(2, 2));
+        assert!(st.track_selection().is_empty(), "a gap can't be picked");
+        assert_eq!(st.history.undo_len(), steps + 1);
+        st.undo();
+        assert_eq!(keys(&st, 2), [0, 4]);
+        assert!(!st.project.is_gap_key(2, 0));
+    }
+
+    /// On the drawing's own frame, or with several picked, whole drawings
+    /// go — and a layer's first one leaves nothing keyed before the next.
+    #[test]
+    fn delete_on_the_key_or_of_several_takes_whole_drawings() {
+        let mut st = three_layers();
+        st.track_sel = [(2, 0), (1, 0)].into_iter().collect();
+        st.project.goto(2);
+        st.dispatch(Action::TrackClear);
+        assert_eq!((keys(&st, 1), keys(&st, 2)), (vec![4], vec![4]));
+        assert_eq!(keys(&st, 0), [0, 4], "an unpicked layer kept its drawing");
+        let mut st = three_layers();
+        st.track_sel = [(2, 4)].into_iter().collect();
+        st.project.goto(4);
+        st.dispatch(Action::TrackClear);
+        assert_eq!(keys(&st, 2), [0, 4]);
+        assert!(st.project.is_gap_key(2, 4), "the last drawing empties to the end");
+    }
+
+    /// Ctrl+Delete partway through a hold closes up from the playhead; on a
+    /// layer's last drawing there is nothing to slide up, so it empties.
+    #[test]
+    fn close_gap_partway_through_a_hold_closes_from_the_playhead() {
+        let mut st = three_layers();
+        st.track_sel = [(2, 0)].into_iter().collect();
+        st.project.goto(2);
+        st.dispatch(Action::TrackCloseGap);
+        assert_eq!(keys(&st, 2), [0, 2], "the drawing on 4 slid up to 2");
+        assert!(!st.project.is_gap_key(2, 2));
+        assert_eq!(st.project.frame_count, 8);
+        let mut st = three_layers();
+        st.track_sel = [(2, 4)].into_iter().collect();
+        st.project.goto(6);
+        st.dispatch(Action::TrackCloseGap);
+        assert_eq!(keys(&st, 2), [0, 4, 6]);
+        assert!(st.project.is_gap_key(2, 6));
+    }
+
+    /// Painting inside a gap starts the drawing on the frame painted, with
+    /// auto-key on or off, and the gap keeps the frames before it. Off, a
+    /// held frame of a drawing still paints that drawing.
+    #[test]
+    fn painting_in_a_gap_starts_the_drawing_on_that_frame() {
+        for auto in [false, true] {
+            let mut st = three_layers();
+            st.auto_key_draw = auto;
+            st.track_sel = [(2, 4)].into_iter().collect();
+            st.project.goto(4);
+            st.clear_track_selection();
+            st.project.goto(6);
+            st.begin_edit_cell();
+            assert_eq!(keys(&st, 2), [0, 4, 6], "auto-key {auto}");
+            assert!(st.project.is_gap_key(2, 4));
+        }
+        let mut st = three_layers();
+        st.auto_key_draw = false;
+        st.project.goto(2);
+        let held = st.project.layers[2].exposures[0].unwrap();
+        assert_eq!(st.begin_edit_cell(), Some(held));
+        assert_eq!(keys(&st, 2), [0, 4]);
+    }
+
+    /// A shrinking edit cuts the empty frames it leaves at the end, in the
+    /// same undo step; an add at the empty end is kept, so the end can still
+    /// be grown to draw ahead.
+    #[test]
+    fn a_delete_trims_the_empty_end_and_an_add_keeps_it() {
+        let mut st = three_layers();
+        st.track_sel = [(0, 4), (1, 4), (2, 4)].into_iter().collect();
+        st.project.goto(4);
+        let steps = st.history.undo_len();
+        st.dispatch(Action::TrackClear);
+        assert_eq!(st.project.frame_count, 4, "every layer stops on 4");
+        assert_eq!(st.history.undo_len(), steps + 1);
+        st.project.goto(3);
+        st.frame_step = 2;
+        st.add_frames();
+        assert_eq!(st.project.frame_count, 6, "the add stays");
+        st.undo();
+        st.undo();
+        assert_eq!(st.project.frame_count, 8);
+        assert_eq!(keys(&st, 2), [0, 4]);
+    }
+
+    /// The report: every drawing slid earlier left an empty end. The move
+    /// cuts it.
+    #[test]
+    fn moving_drawings_back_trims_the_empty_end() {
+        let mut st = three_layers();
+        // Every layer: one drawing on 4, stopped by a gap on 6.
+        for l in 0..3 {
+            st.project.current_layer = l;
+            st.track_sel = [(l, 0)].into_iter().collect();
+            st.project.goto(0);
+            st.clear_track_selection();
+            st.track_sel = [(l, 4)].into_iter().collect();
+            st.project.goto(6);
+            st.clear_track_selection();
+        }
+        assert_eq!(st.project.frame_count, 6, "the last layer's delete left the end empty");
+        st.track_sel = [(0, 4), (1, 4), (2, 4)].into_iter().collect();
+        st.move_track_selection(0, -4, false, (2, 0));
+        assert_eq!(st.project.frame_count, 2, "the drawings end on 2 now");
+        assert_eq!(keys(&st, 2), [0], "and hold to the new end");
+        assert_eq!(st.track_selection().len(), 3, "still picked where they landed");
+    }
+
+    /// Delete frame steps the playhead back to the frame before the cut, on
+    /// some layers or the whole scene, and undo puts it back; at the start
+    /// there is nowhere further back.
+    #[test]
+    fn delete_frame_steps_the_playhead_back() {
+        let mut st = three_layers();
+        st.frame_step = 2;
+        st.project.goto(5);
+        st.dispatch(Action::FrameDelete);
+        assert_eq!(st.project.current_frame, 4);
+        st.undo();
+        assert_eq!(st.project.current_frame, 5);
+        for l in 0..3 {
+            pick(&mut st, l);
+        }
+        st.dispatch(Action::FrameDelete);
+        assert_eq!((st.project.frame_count, st.project.current_frame), (6, 4), "the whole scene");
+        st.project.goto(0);
+        st.dispatch(Action::FrameDelete);
+        assert_eq!(st.project.current_frame, 0);
     }
 
     #[test]
@@ -13798,6 +14075,8 @@ mod range_tests {
         p.layers[0].exposures.iter_mut().for_each(|e| *e = None);
         for f in [0, 2, 4] {
             let id = p.alloc_cell_for(0);
+            // Something on it: a blank drawing is a gap.
+            p.cell_mut(id).unwrap().pixels_mut()[3] = 255;
             p.layers[0].set_key(f, id);
         }
         let mut st = AppState::for_test();

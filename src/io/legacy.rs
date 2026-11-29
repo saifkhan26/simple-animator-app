@@ -188,6 +188,7 @@ impl From<ProjectV2> for Project {
             camera: Camera::default(),
             camera_keys: Vec::new(),
             camera_opts: Default::default(),
+            blank_drawings: Default::default(),
         }
     }
 }
@@ -266,6 +267,7 @@ impl From<ProjectV4> for Project {
             camera: p.camera,
             camera_keys: p.camera_keys,
             camera_opts: Default::default(),
+            blank_drawings: Default::default(),
         }
     }
 }
@@ -286,6 +288,7 @@ impl From<ProjectV3> for Project {
             camera: Camera::default(),
             camera_keys: Vec::new(),
             camera_opts: Default::default(),
+            blank_drawings: Default::default(),
         }
     }
 }
@@ -376,6 +379,7 @@ impl From<ProjectV6> for Project {
             camera: p.camera,
             camera_keys: p.camera_keys,
             camera_opts: Default::default(),
+            blank_drawings: Default::default(),
         }
     }
 }
@@ -464,6 +468,7 @@ impl From<ProjectV7> for Project {
             camera: p.camera,
             camera_keys: p.camera_keys,
             camera_opts: Default::default(),
+            blank_drawings: Default::default(),
         }
     }
 }
@@ -560,6 +565,7 @@ impl From<ProjectV8> for Project {
             camera: p.camera,
             camera_keys: p.camera_keys,
             camera_opts: Default::default(),
+            blank_drawings: Default::default(),
         }
     }
 }

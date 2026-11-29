@@ -1,6 +1,6 @@
 # `src/tools/scan.rs` — fast byte scans, eight bytes at a time
 
-> **Source:** [src/tools/scan.rs](../../../src/tools/scan.rs) · **Module:** `crate::tools::scan` · **Size:** 150 lines · Line links as of commit `08b7aef`
+> **Source:** [src/tools/scan.rs](../../../src/tools/scan.rs) · **Module:** `crate::tools::scan` · **Size:** 150 lines · Line links as of commit `3d405fc`
 
 ## What this file is for
 

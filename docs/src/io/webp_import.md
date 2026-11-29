@@ -1,6 +1,6 @@
 # `src/io/webp_import.rs` — animated WebP import
 
-> **Source:** [src/io/webp_import.rs](../../../src/io/webp_import.rs) · **Module:** `crate::io::webp_import` · **Size:** 98 lines · Line links as of commit `08b7aef`
+> **Source:** [src/io/webp_import.rs](../../../src/io/webp_import.rs) · **Module:** `crate::io::webp_import` · **Size:** 98 lines · Line links as of commit `3d405fc`
 
 ## What this file is for
 
