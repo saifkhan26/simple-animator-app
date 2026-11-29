@@ -131,6 +131,16 @@ pub enum Action {
     RotateReset,
     FlipHorizontal,
     FlipVertical,
+    /// Symmetry drawing: strokes paint their mirror image across the upright
+    /// axis, and across the level one. Session only, never in the file.
+    SymmetryLeftRight,
+    SymmetryTopBottom,
+    /// Radial copies about the axis centre. Unbound by default.
+    SymmetryRadial,
+    /// The axis back on the canvas centre, upright. Unbound by default.
+    SymmetryReset,
+    /// Open the Symmetrize window. Unbound by default.
+    Symmetrize,
     // The art itself: the selection, or the drawing. Unbound by default.
     ArtFlipH,
     ArtFlipV,
@@ -288,6 +298,11 @@ impl Action {
         Action::RotateReset,
         Action::FlipHorizontal,
         Action::FlipVertical,
+        Action::SymmetryLeftRight,
+        Action::SymmetryTopBottom,
+        Action::SymmetryRadial,
+        Action::SymmetryReset,
+        Action::Symmetrize,
         Action::ArtFlipH,
         Action::ArtFlipV,
         Action::ArtRotateCw,
@@ -424,6 +439,11 @@ impl Action {
             Action::RotateReset => "Reset rotation",
             Action::FlipHorizontal => "Flip view horizontally",
             Action::FlipVertical => "Flip view vertically",
+            Action::SymmetryLeftRight => "Symmetry: mirror left ↔ right",
+            Action::SymmetryTopBottom => "Symmetry: mirror top ↕ bottom",
+            Action::SymmetryRadial => "Symmetry: radial copies",
+            Action::SymmetryReset => "Symmetry: reset axis",
+            Action::Symmetrize => "Symmetrize…",
             Action::ArtFlipH => "Flip art horizontally (selection / drawing)",
             Action::ArtFlipV => "Flip art vertically (selection / drawing)",
             Action::ArtRotateCw => "Rotate art 90° clockwise",
@@ -1271,6 +1291,10 @@ impl Default for ShortcutMap {
         // Mirror the view — a drawing check, never applied to the document.
         b.insert(Action::FlipHorizontal, KeyCombo::plain(K::F));
         b.insert(Action::FlipVertical, KeyCombo::shift(K::F));
+        // Drawing in mirror: Alt over the view flip's keys, which only show
+        // the drawing mirrored.
+        b.insert(Action::SymmetryLeftRight, KeyCombo::alt(K::F));
+        b.insert(Action::SymmetryTopBottom, KeyCombo::shift_alt(K::F));
         // Pixel selection takes the standard clipboard keys.
         b.insert(Action::SelectionCut, KeyCombo::ctrl(K::X));
         b.insert(Action::SelectionCopy, KeyCombo::ctrl(K::C));

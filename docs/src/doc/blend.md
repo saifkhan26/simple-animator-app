@@ -1,6 +1,6 @@
 # `src/doc/blend.rs` — layer blend modes
 
-> **Source:** [src/doc/blend.rs](../../../src/doc/blend.rs) · **Module:** `crate::doc::blend` · **Size:** 219 lines · Line links as of commit `3d405fc`
+> **Source:** [src/doc/blend.rs](../../../src/doc/blend.rs) · **Module:** `crate::doc::blend` · **Size:** 219 lines · Line links as of commit `1fbf150`
 
 ## What this file is for
 

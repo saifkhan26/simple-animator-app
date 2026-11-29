@@ -1,6 +1,6 @@
 # `src/tools/krita/sensors.rs` — sensors: turning pen input into dab size, rotation, opacity
 
-> **Source:** [src/tools/krita/sensors.rs](../../../../src/tools/krita/sensors.rs) · **Module:** `crate::tools::krita::sensors` · **Size:** 560 lines · Line links as of commit `3d405fc`
+> **Source:** [src/tools/krita/sensors.rs](../../../../src/tools/krita/sensors.rs) · **Module:** `crate::tools::krita::sensors` · **Size:** 560 lines · Line links as of commit `1fbf150`
 
 ## What this file is for
 

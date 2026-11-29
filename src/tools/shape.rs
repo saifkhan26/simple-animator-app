@@ -12,7 +12,7 @@
 //! that box — or the ellipse inside it — is mapped onto the picture, so a
 //! rectangle's sides run to the vanishing points and a circle foreshortens.
 
-use crate::doc::canvas::Canvas;
+use crate::doc::canvas::{Canvas, DirtyRect};
 use crate::tools::perspective::Homography;
 use crate::tools::ribbon::{union_rect, SpineNode, StrokeWorkspace};
 use crate::tools::{BrushSettings, ShapeKind};
@@ -177,7 +177,7 @@ pub fn rasterize(
     pre: &[u8],
     spine: &[(f32, f32)],
     brush: &BrushSettings,
-) {
+) -> Option<DirtyRect> {
     let node = |p: &(f32, f32)| SpineNode {
         x: p.0,
         y: p.1,
@@ -207,6 +207,7 @@ pub fn rasterize(
             rect.max_y - rect.min_y,
         );
     }
+    rect
 }
 
 #[cfg(test)]

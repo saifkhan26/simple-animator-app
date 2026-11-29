@@ -1,6 +1,6 @@
 # `src/tools/fill.rs` — flood fill, gap closing and fill painting
 
-> **Source:** [src/tools/fill.rs](../../../src/tools/fill.rs) · **Module:** `crate::tools::fill` · **Size:** 3253 lines · Line links as of commit `3d405fc`
+> **Source:** [src/tools/fill.rs](../../../src/tools/fill.rs) · **Module:** `crate::tools::fill` · **Size:** 3306 lines · Line links as of commit `1fbf150`
 
 ## What this file is for
 
@@ -241,7 +241,7 @@ One press of the bucket. Built at pen-down; `apply` paints it, and may be called
 | `alpha_lock` | `bool` | Only recolour existing paint. |
 | `opacity` | `f32` | Fill opacity. |
 | `grain` | `Grain` | Paper grain settings. |
-| `boundary` | `Option<Vec<u8>>` | Lines from another layer, already in the cell's pixels — every pixel, since the flood reads them one by one all press long. `None` reads the cell's own pixels as they were before the press. |
+| `boundary` | `Option<Arc<Vec<u8>>>` | Lines from another layer, already in the cell's pixels — every pixel, since the flood reads them one by one all press long. `None` reads the cell's own pixels as they were before the press. |
 | `clip` | `Option<Arc<Mask>>` | The selection mask, if any. |
 | `inert` | `bool` | A same-layer refill with the colour already there: nothing to do. |
 | `plain` | `Option<Region>` | The plain flood, gap 0. Every gap region lies inside it. Over bare canvas it holds only clear pixels, short of the soft edges of its lines. |
@@ -250,9 +250,10 @@ One press of the bucket. Built at pen-down; `apply` paints it, and may be called
 | `region` | `Option<Region>` | The last gap region worked out, for a gap above 0. |
 | `written` | `Option<Bbox>` | Bounds of what the last `apply` painted. |
 | `touched` | `Option<DirtyRect>` | Everything any `apply` of this press changed, for the undo record. |
+| `last_gap` | `u8` | The gap the last `apply` painted with: which region `paints` reads. |
 
 ### `struct Ink`
-[src/tools/fill.rs:547](../../../src/tools/fill.rs#L547)
+[src/tools/fill.rs:600](../../../src/tools/fill.rs#L600)
 
 What a fill puts down, and how.
 
@@ -265,7 +266,7 @@ What a fill puts down, and how.
 | `tooth` | `Option<Tooth>` | Paper grain thinning the coverage, when there is any. |
 
 ### `const FREE`
-[src/tools/fill.rs:914](../../../src/tools/fill.rs#L914)
+[src/tools/fill.rs:967](../../../src/tools/fill.rs#L967)
 
 ```rust
 const FREE: u8 = 0;
@@ -274,7 +275,7 @@ const FREE: u8 = 0;
 Who a pixel belongs to while `gap_flood` runs.
 
 ### `const OURS`
-[src/tools/fill.rs:915](../../../src/tools/fill.rs#L915)
+[src/tools/fill.rs:968](../../../src/tools/fill.rs#L968)
 
 ```rust
 const OURS: u8 = 1;
@@ -283,7 +284,7 @@ const OURS: u8 = 1;
 `gap_flood` ownership: claimed by the clicked piece.
 
 ### `const THEIRS`
-[src/tools/fill.rs:916](../../../src/tools/fill.rs#L916)
+[src/tools/fill.rs:969](../../../src/tools/fill.rs#L969)
 
 ```rust
 const THEIRS: u8 = 2;
@@ -292,7 +293,7 @@ const THEIRS: u8 = 2;
 `gap_flood` ownership: claimed by some other piece.
 
 ### `const OUT`
-[src/tools/fill.rs:918](../../../src/tools/fill.rs#L918)
+[src/tools/fill.rs:971](../../../src/tools/fill.rs#L971)
 
 ```rust
 const OUT: u8 = 3;
@@ -301,7 +302,7 @@ const OUT: u8 = 3;
 A wall, or a pixel the plain flood never reached: nobody's.
 
 ### `const SOFT_EDGE`
-[src/tools/fill.rs:1117](../../../src/tools/fill.rs#L1117)
+[src/tools/fill.rs:1170](../../../src/tools/fill.rs#L1170)
 
 ```rust
 pub(super) const SOFT_EDGE: u8 = 128;
@@ -310,7 +311,7 @@ pub(super) const SOFT_EDGE: u8 = 128;
 How covered a pixel over bare canvas can be and still be the soft edge of a line rather than its body: half. A fill over bare canvas reaches this far into its lines, so it meets them without a gap.
 
 ### `const SPECK`
-[src/tools/fill.rs:1122](../../../src/tools/fill.rs#L1122)
+[src/tools/fill.rs:1175](../../../src/tools/fill.rs#L1175)
 
 ```rust
 const SPECK: usize = 16;
@@ -319,7 +320,7 @@ const SPECK: usize = 16;
 The most pixels a clear patch walled in by a line's soft edge can have and still be a speck of its grain or noise rather than a place of its own. A speck goes with the edge round it.
 
 ### `const RIDGE_BLUR`
-[src/tools/fill.rs:1126](../../../src/tools/fill.rs#L1126)
+[src/tools/fill.rs:1179](../../../src/tools/fill.rs#L1179)
 
 ```rust
 const RIDGE_BLUR: i32 = 4;
@@ -328,7 +329,7 @@ const RIDGE_BLUR: i32 = 4;
 How far round each soft pixel `soft_edges` averages the coverage it floods by.
 
 ### `struct Cover`
-[src/tools/fill.rs:1130](../../../src/tools/fill.rs#L1130)
+[src/tools/fill.rs:1183](../../../src/tools/fill.rs#L1183)
 
 How covered each pixel of a cell is: a byte every `stride` of `px`.
 
@@ -338,7 +339,7 @@ How covered each pixel of a cell is: a byte every `stride` of `px`.
 | `stride` | `usize` | Bytes per pixel (4 for RGBA alpha, 1 for a plain byte map). |
 
 ### `const UNSEEN`
-[src/tools/fill.rs:1325](../../../src/tools/fill.rs#L1325)
+[src/tools/fill.rs:1378](../../../src/tools/fill.rs#L1378)
 
 ```rust
 const UNSEEN: u8 = 0;
@@ -347,7 +348,7 @@ const UNSEEN: u8 = 0;
 `soft_edges` label: not looked at yet.
 
 ### `const SOFT`
-[src/tools/fill.rs:1327](../../../src/tools/fill.rs#L1327)
+[src/tools/fill.rs:1380](../../../src/tools/fill.rs#L1380)
 
 ```rust
 const SOFT: u8 = 1;
@@ -356,7 +357,7 @@ const SOFT: u8 = 1;
 Soft edge, or a speck in it, not yet shared out.
 
 ### `const OTHER`
-[src/tools/fill.rs:1329](../../../src/tools/fill.rs#L1329)
+[src/tools/fill.rs:1382](../../../src/tools/fill.rs#L1382)
 
 ```rust
 const OTHER: u8 = 2;
@@ -365,7 +366,7 @@ const OTHER: u8 = 2;
 Clear and someone else's, or soft and gone to them.
 
 ### `const MINE`
-[src/tools/fill.rs:1331](../../../src/tools/fill.rs#L1331)
+[src/tools/fill.rs:1384](../../../src/tools/fill.rs#L1384)
 
 ```rust
 const MINE: u8 = 3;
@@ -374,7 +375,7 @@ const MINE: u8 = 3;
 Soft and gone to the fill.
 
 ### `const BODY`
-[src/tools/fill.rs:1333](../../../src/tools/fill.rs#L1333)
+[src/tools/fill.rs:1386](../../../src/tools/fill.rs#L1386)
 
 ```rust
 const BODY: u8 = 4;
@@ -383,7 +384,7 @@ const BODY: u8 = 4;
 Too covered to be an edge.
 
 ### `const PATCH`
-[src/tools/fill.rs:1335](../../../src/tools/fill.rs#L1335)
+[src/tools/fill.rs:1388](../../../src/tools/fill.rs#L1388)
 
 ```rust
 const PATCH: u8 = 5;
@@ -392,7 +393,7 @@ const PATCH: u8 = 5;
 Clear, in a patch still being sized up.
 
 ### `struct Edges`
-[src/tools/fill.rs:1338](../../../src/tools/fill.rs#L1338)
+[src/tools/fill.rs:1391](../../../src/tools/fill.rs#L1391)
 
 `soft_edges` at work.
 
@@ -412,7 +413,7 @@ Clear, in a patch still being sized up.
 | `shared` | `bool` | Some soft pixel touches a clear place that isn't the fill's. |
 
 ### `const FAR`
-[src/tools/fill.rs:1485](../../../src/tools/fill.rs#L1485)
+[src/tools/fill.rs:1538](../../../src/tools/fill.rs#L1538)
 
 ```rust
 const FAR: f64 = 1e30;
@@ -421,7 +422,7 @@ const FAR: f64 = 1e30;
 Squared distance of a parabola that never touches down — a line with no wall on it. Finite, so the arithmetic below never meets `inf - inf`.
 
 ### `const TURN`
-[src/tools/fill.rs:1577](../../../src/tools/fill.rs#L1577)
+[src/tools/fill.rs:1630](../../../src/tools/fill.rs#L1630)
 
 ```rust
 const TURN: usize = 16;
@@ -430,7 +431,7 @@ const TURN: usize = 16;
 Rows or columns turned at a time by `wall_distance`.
 
 ### `struct EdtScratch`
-[src/tools/fill.rs:1580](../../../src/tools/fill.rs#L1580)
+[src/tools/fill.rs:1633](../../../src/tools/fill.rs#L1633)
 
 Reusable buffers for one line of the distance transform.
 
@@ -442,7 +443,7 @@ Reusable buffers for one line of the distance transform.
 | `z` | `Vec<f64>` | Boundaries between neighbouring envelope parabolas. |
 
 ### `struct Grown`
-[src/tools/fill.rs:1641](../../../src/tools/fill.rs#L1641)
+[src/tools/fill.rs:1694](../../../src/tools/fill.rs#L1694)
 
 A grown region: a window of the canvas and its bits.
 
@@ -519,7 +520,7 @@ The value `steps` rungs of `ladder` away from `base`, as `step_gap` counts them.
 ## `impl FillSession`
 
 ### `FillSession::new`
-[src/tools/fill.rs:296](../../../src/tools/fill.rs#L296)
+[src/tools/fill.rs:293](../../../src/tools/fill.rs#L293)
 
 ```rust
 pub fn new(
@@ -532,12 +533,49 @@ pub fn new(
 ) -> Option<Self>
 ```
 
+Test-only (`#[cfg(test)]`): `new_shared` with the boundary handed over as a `Canvas`, checked against the
+cell's size. The app builds every press with `new_shared`.
+
+### `FillSession::new_shared`
+[src/tools/fill.rs:331](../../../src/tools/fill.rs#L331)
+
+```rust
+pub fn new_shared(
+    pre: &[u8],
+    size: (u32, u32),
+    seed: (i32, i32),
+    opts: &FillOptions,
+    boundary: Option<Arc<Vec<u8>>>,
+    clip: Option<Arc<Mask>>,
+) -> Option<Self>
+```
+
 Starts a bucket press at `seed`: records the target colour and options, reads walls from `boundary` (lines on
 another layer, converted to this cell's pixels) or from the cell itself, notes the selection, and marks the
-press inert if it would just refill a same-colour area. `None` off the cell. Regions are computed lazily.
+press inert if it would just refill a same-colour area. `None` off the cell, outside the selection, or for a
+boundary of the wrong length. Regions are computed lazily. The boundary is an `Arc` so symmetry's copies of
+one press share the same lines rather than each cloning them (over 100 MB on an 8K cell).
+
+### `FillSession::seed`
+[src/tools/fill.rs:380](../../../src/tools/fill.rs#L380)
+
+```rust
+pub fn seed(&self) -> (i32, i32)
+```
+
+Where the press landed, in the cell's pixels.
+
+### `FillSession::paints`
+[src/tools/fill.rs:387](../../../src/tools/fill.rs#L387)
+
+```rust
+pub fn paints(&self, (x, y): (i32, i32)) -> bool
+```
+
+Whether the last `apply` filled pixel `p`: another press landing there is in the same region, and filling it again would lay a see-through fill on twice.
 
 ### `FillSession::apply`
-[src/tools/fill.rs:356](../../../src/tools/fill.rs#L356)
+[src/tools/fill.rs:408](../../../src/tools/fill.rs#L408)
 
 ```rust
 pub fn apply(
@@ -555,7 +593,7 @@ grows it by `expand`, and paints it with the session's ink. Returns the changed 
 Called again each time a drag changes the gap or expand.
 
 ### `FillSession::revert`
-[src/tools/fill.rs:404](../../../src/tools/fill.rs#L404)
+[src/tools/fill.rs:457](../../../src/tools/fill.rs#L457)
 
 ```rust
 pub fn revert(&mut self, canvas: &mut Canvas, pre: &[u8]) -> Option<DirtyRect>
@@ -564,7 +602,7 @@ pub fn revert(&mut self, canvas: &mut Canvas, pre: &[u8]) -> Option<DirtyRect>
 Put back what the last `apply` painted, as if the press never happened. Returns the pixels restored, also marked dirty.
 
 ### `FillSession::touched`
-[src/tools/fill.rs:416](../../../src/tools/fill.rs#L416)
+[src/tools/fill.rs:469](../../../src/tools/fill.rs#L469)
 
 ```rust
 pub fn touched(&self) -> Option<DirtyRect>
@@ -573,7 +611,7 @@ pub fn touched(&self) -> Option<DirtyRect>
 Everything this press has changed so far, over every `apply`.
 
 ### `FillSession::fits`
-[src/tools/fill.rs:420](../../../src/tools/fill.rs#L420)
+[src/tools/fill.rs:473](../../../src/tools/fill.rs#L473)
 
 ```rust
 fn fits(&self, canvas: &Canvas, pre: &[u8]) -> bool
@@ -582,7 +620,7 @@ fn fits(&self, canvas: &Canvas, pre: &[u8]) -> bool
 Whether `canvas` and `pre` still have the size this session was built for (a safety check).
 
 ### `FillSession::ensure_regions`
-[src/tools/fill.rs:428](../../../src/tools/fill.rs#L428)
+[src/tools/fill.rs:481](../../../src/tools/fill.rs#L481)
 
 ```rust
 fn ensure_regions(&mut self, pre: &[u8], gap: u8)
@@ -594,7 +632,7 @@ Computes the plain flood (and soft edges, and the gap region for `gap > 0` via `
 ## Free functions
 
 ### `flood`
-[src/tools/fill.rs:481](../../../src/tools/fill.rs#L481)
+[src/tools/fill.rs:534](../../../src/tools/fill.rs#L534)
 
 ```rust
 pub fn flood(canvas: &mut Canvas, boundary: Option<&Canvas>, x: i32, y: i32, opts: FillOptions)
@@ -603,7 +641,7 @@ pub fn flood(canvas: &mut Canvas, boundary: Option<&Canvas>, x: i32, y: i32, opt
 A one-shot bucket fill at `(x, y)` (no drag): builds a session and applies it once.
 
 ### `flood_clipped`
-[src/tools/fill.rs:489](../../../src/tools/fill.rs#L489)
+[src/tools/fill.rs:542](../../../src/tools/fill.rs#L542)
 
 ```rust
 pub fn flood_clipped(
@@ -620,7 +658,7 @@ pub fn flood_clipped(
 outside the selection does nothing.
 
 ### `fill_masked`
-[src/tools/fill.rs:512](../../../src/tools/fill.rs#L512)
+[src/tools/fill.rs:565](../../../src/tools/fill.rs#L565)
 
 ```rust
 pub fn fill_masked(
@@ -637,7 +675,7 @@ pub fn fill_masked(
 Fill everything `mask` covers with `color` at `opacity` — Fill selection, and the lasso fill. Fully covered pixels are replaced at full opacity, as the bucket does; a feathered edge or a lower opacity blends. With `alpha_lock`, only pixels that already have paint change, and keep their alpha. With `behind`, the fill goes under what is there instead (see `Ink::behind`). `grain` thins it where the paper dips. Returns whether anything was inside the canvas to fill.
 
 ### `paint`
-[src/tools/fill.rs:563](../../../src/tools/fill.rs#L563)
+[src/tools/fill.rs:616](../../../src/tools/fill.rs#L616)
 
 ```rust
 fn paint(
@@ -652,7 +690,7 @@ fn paint(
 Write `ink` over every pixel of `bbox` that `inside` says belongs to the fill, held to `clip` when there is one.
 
 ### `put`
-[src/tools/fill.rs:587](../../../src/tools/fill.rs#L587)
+[src/tools/fill.rs:640](../../../src/tools/fill.rs#L640)
 
 ```rust
 fn put(canvas: &mut Canvas, x: i32, y: i32, ink: &Ink, k: u8, grain: f32)
@@ -661,7 +699,7 @@ fn put(canvas: &mut Canvas, x: i32, y: i32, ink: &Ink, k: u8, grain: f32)
 Fill one pixel with `ink` at coverage `k`, scaled by its opacity and by `grain`, the paper's factor there (1 for none): replaced when fully covered at full opacity, otherwise blended toward the colour — over what is there, as a stroke at that opacity lands. With `alpha_lock` only the colour moves: the pixel's alpha stays, and a bare pixel stays bare.
 
 ### `put_behind`
-[src/tools/fill.rs:615](../../../src/tools/fill.rs#L615)
+[src/tools/fill.rs:668](../../../src/tools/fill.rs#L668)
 
 ```rust
 fn put_behind(canvas: &mut Canvas, x: i32, y: i32, color: [u8; 4], t: f32)
@@ -670,7 +708,7 @@ fn put_behind(canvas: &mut Canvas, x: i32, y: i32, color: [u8; 4], t: f32)
 `color` at strength `t` slid under pixel `(x, y)`: what is there composited over it.
 
 ### `enclose_fill`
-[src/tools/fill.rs:651](../../../src/tools/fill.rs#L651)
+[src/tools/fill.rs:704](../../../src/tools/fill.rs#L704)
 
 ```rust
 pub fn enclose_fill(
@@ -690,7 +728,7 @@ lasso stays bare. It floods the outside from the lasso's border inward; whatever
 is enclosed, and gets filled (with soft edges).
 
 ### `restore`
-[src/tools/fill.rs:769](../../../src/tools/fill.rs#L769)
+[src/tools/fill.rs:822](../../../src/tools/fill.rs#L822)
 
 ```rust
 fn restore(canvas: &mut Canvas, pre: &[u8], b: Bbox)
@@ -699,7 +737,7 @@ fn restore(canvas: &mut Canvas, pre: &[u8], b: Bbox)
 Copy `bbox` of `pre` back over `canvas`, row by row.
 
 ### `mark`
-[src/tools/fill.rs:779](../../../src/tools/fill.rs#L779)
+[src/tools/fill.rs:832](../../../src/tools/fill.rs#L832)
 
 ```rust
 fn mark(canvas: &mut Canvas, r: DirtyRect)
@@ -708,7 +746,7 @@ fn mark(canvas: &mut Canvas, r: DirtyRect)
 Marks rectangle `r` dirty on the canvas (so its texture is re-uploaded).
 
 ### `to_rect`
-[src/tools/fill.rs:783](../../../src/tools/fill.rs#L783)
+[src/tools/fill.rs:836](../../../src/tools/fill.rs#L836)
 
 ```rust
 fn to_rect(b: Bbox) -> DirtyRect
@@ -717,7 +755,7 @@ fn to_rect(b: Bbox) -> DirtyRect
 Converts an inclusive `Bbox` to an exclusive-end `DirtyRect`.
 
 ### `join`
-[src/tools/fill.rs:792](../../../src/tools/fill.rs#L792)
+[src/tools/fill.rs:845](../../../src/tools/fill.rs#L845)
 
 ```rust
 fn join(a: Bbox, b: Bbox) -> Bbox
@@ -726,7 +764,7 @@ fn join(a: Bbox, b: Bbox) -> Bbox
 The bounding box of two boxes.
 
 ### `blend_toward`
-[src/tools/fill.rs:799](../../../src/tools/fill.rs#L799)
+[src/tools/fill.rs:852](../../../src/tools/fill.rs#L852)
 
 ```rust
 fn blend_toward(canvas: &mut Canvas, x: i32, y: i32, color: [u8; 4], t: f32)
@@ -735,7 +773,7 @@ fn blend_toward(canvas: &mut Canvas, x: i32, y: i32, color: [u8; 4], t: f32)
 Move a pixel `t` of the way toward `color`, lerping premultiplied so a half-covered pixel over transparency keeps the fill's own colour rather than going muddy.
 
 ### `span_flood`
-[src/tools/fill.rs:839](../../../src/tools/fill.rs#L839)
+[src/tools/fill.rs:892](../../../src/tools/fill.rs#L892)
 
 ```rust
 pub(super) fn span_flood(
@@ -750,7 +788,7 @@ The scanline flood: from `(x, y)`, fills each horizontal run of pixels `pass` ac
 above and below that run for new runs to push. Returns the reached bitmap and its bounds.
 
 ### `neighbours`
-[src/tools/fill.rs:907](../../../src/tools/fill.rs#L907)
+[src/tools/fill.rs:960](../../../src/tools/fill.rs#L960)
 
 ```rust
 fn neighbours(x: i32, y: i32, w: i32, h: i32) -> impl Iterator<Item = (i32, i32)>
@@ -759,7 +797,7 @@ fn neighbours(x: i32, y: i32, w: i32, h: i32) -> impl Iterator<Item = (i32, i32)
 The in-bounds 4-neighbours of `(x, y)`.
 
 ### `gap_flood`
-[src/tools/fill.rs:932](../../../src/tools/fill.rs#L932)
+[src/tools/fill.rs:985](../../../src/tools/fill.rs#L985)
 
 ```rust
 pub(super) fn gap_flood(
@@ -779,7 +817,7 @@ goes to whoever reaches it first. Returns the clicked piece's final region.
 ## `impl<'a> Cover<'a>`
 
 ### `Cover::rgba`
-[src/tools/fill.rs:1137](../../../src/tools/fill.rs#L1137)
+[src/tools/fill.rs:1190](../../../src/tools/fill.rs#L1190)
 
 ```rust
 pub(super) fn rgba(src: &'a [u8]) -> Self
@@ -788,7 +826,7 @@ pub(super) fn rgba(src: &'a [u8]) -> Self
 The alpha of RGBA8 pixels.
 
 ### `Cover::bytes`
-[src/tools/fill.rs:1142](../../../src/tools/fill.rs#L1142)
+[src/tools/fill.rs:1195](../../../src/tools/fill.rs#L1195)
 
 ```rust
 pub(super) fn bytes(px: &'a [u8]) -> Self
@@ -797,7 +835,7 @@ pub(super) fn bytes(px: &'a [u8]) -> Self
 A byte a pixel.
 
 ### `Cover::at`
-[src/tools/fill.rs:1146](../../../src/tools/fill.rs#L1146)
+[src/tools/fill.rs:1199](../../../src/tools/fill.rs#L1199)
 
 ```rust
 fn at(self, i: usize) -> u8
@@ -806,7 +844,7 @@ fn at(self, i: usize) -> u8
 The coverage byte of pixel `i`.
 
 ### `Cover::sum`
-[src/tools/fill.rs:1151](../../../src/tools/fill.rs#L1151)
+[src/tools/fill.rs:1204](../../../src/tools/fill.rs#L1204)
 
 ```rust
 fn sum(self, i0: usize, i1: usize) -> u32
@@ -817,7 +855,7 @@ The coverage of pixels `i0..=i1`, added up.
 ## Free functions
 
 ### `soft_edges`
-[src/tools/fill.rs:1176](../../../src/tools/fill.rs#L1176)
+[src/tools/fill.rs:1229](../../../src/tools/fill.rs#L1229)
 
 ```rust
 fn soft_edges(
@@ -837,7 +875,7 @@ step then shares the soft pixels between the fill and neighbouring areas by a wa
 line's ridge), and lets tiny clear specks inside a line go with the edge around them.
 
 ### `soft_pixels`
-[src/tools/fill.rs:1193](../../../src/tools/fill.rs#L1193)
+[src/tools/fill.rs:1246](../../../src/tools/fill.rs#L1246)
 
 ```rust
 pub(super) fn soft_pixels(
@@ -855,7 +893,7 @@ pub(super) fn soft_pixels(
 The soft pixels `soft_edges` gives a fill. Here the fill is the pixels of `ours` that hold `mine`, and `cover` says how covered each pixel is.
 
 ### `take`
-[src/tools/fill.rs:1239](../../../src/tools/fill.rs#L1239)
+[src/tools/fill.rs:1292](../../../src/tools/fill.rs#L1292)
 
 ```rust
 pub(super) fn take(mask: &mut [bool], w: i32, bbox: Bbox, px: &[u32]) -> Bbox
@@ -864,7 +902,7 @@ pub(super) fn take(mask: &mut [bool], w: i32, bbox: Bbox, px: &[u32]) -> Bbox
 Add pixels `px` to `mask`, a `w` wide cell's, whose bounds were `bbox`. Returns the new bounds.
 
 ### `rim`
-[src/tools/fill.rs:1253](../../../src/tools/fill.rs#L1253)
+[src/tools/fill.rs:1306](../../../src/tools/fill.rs#L1306)
 
 ```rust
 fn rim(map: &[u8], mine: u8, w: i32, h: i32, bbox: Bbox) -> Vec<u32>
@@ -874,7 +912,7 @@ The pixels just outside a region (beside one of its pixels), found a row at a ti
 inside of a big fill costs little.
 
 ### `only_in`
-[src/tools/fill.rs:1287](../../../src/tools/fill.rs#L1287)
+[src/tools/fill.rs:1340](../../../src/tools/fill.rs#L1340)
 
 ```rust
 fn only_in(a: &[u8], b: &[u8], v: u8, mut hit: impl FnMut(usize))
@@ -883,7 +921,7 @@ fn only_in(a: &[u8], b: &[u8], v: u8, mut hit: impl FnMut(usize))
 Calls `hit(k)` for each index where `a[k] == v` and `b[k] != v`, skipping equal stretches eight bytes at a time.
 
 ### `bytes_eq`
-[src/tools/fill.rs:1316](../../../src/tools/fill.rs#L1316)
+[src/tools/fill.rs:1369](../../../src/tools/fill.rs#L1369)
 
 ```rust
 fn bytes_eq(x: u64, v: u8) -> u64
@@ -894,7 +932,7 @@ The top bit of each byte of `x` that equals `v` (a word trick: XOR with `v` repe
 ## `impl<F: Fn(usize) -> bool> Edges<'_, F>`
 
 ### `Edges::ours`
-[src/tools/fill.rs:1359](../../../src/tools/fill.rs#L1359)
+[src/tools/fill.rs:1412](../../../src/tools/fill.rs#L1412)
 
 ```rust
 fn ours(&self, i: usize) -> bool
@@ -903,7 +941,7 @@ fn ours(&self, i: usize) -> bool
 Whether pixel `i` belongs to the fill.
 
 ### `Edges::level`
-[src/tools/fill.rs:1366](../../../src/tools/fill.rs#L1366)
+[src/tools/fill.rs:1419](../../../src/tools/fill.rs#L1419)
 
 ```rust
 fn level(&self, i: usize) -> usize
@@ -912,7 +950,7 @@ fn level(&self, i: usize) -> usize
 How covered the neighbourhood of `i` is, on average: what the watershed floods by. A grainy line's own pixels jump about too much to find its ridge by, and the flood would race along every dip.
 
 ### `Edges::look`
-[src/tools/fill.rs:1377](../../../src/tools/fill.rs#L1377)
+[src/tools/fill.rs:1430](../../../src/tools/fill.rs#L1430)
 
 ```rust
 fn look(&mut self, x: i32, y: i32)
@@ -921,7 +959,7 @@ fn look(&mut self, x: i32, y: i32)
 Sort out the pixel at `(x, y)`, beside the fill or a soft pixel.
 
 ### `Edges::share`
-[src/tools/fill.rs:1432](../../../src/tools/fill.rs#L1432)
+[src/tools/fill.rs:1485](../../../src/tools/fill.rs#L1485)
 
 ```rust
 fn share(&mut self)
@@ -930,7 +968,7 @@ fn share(&mut self)
 The watershed: hand every soft pixel to the fill or to the clear places beside it, flooding up from them all at once by coverage.
 
 ### `Edges::claim`
-[src/tools/fill.rs:1468](../../../src/tools/fill.rs#L1468)
+[src/tools/fill.rs:1521](../../../src/tools/fill.rs#L1521)
 
 ```rust
 fn claim(&mut self, buckets: &mut [VecDeque<u32>], i: u32, from: u8) -> usize
@@ -941,7 +979,7 @@ Give the soft neighbours of `i` to `from`, queued by their `level`. Returns the 
 ## Free functions
 
 ### `wall_distance`
-[src/tools/fill.rs:1497](../../../src/tools/fill.rs#L1497)
+[src/tools/fill.rs:1550](../../../src/tools/fill.rs#L1550)
 
 ```rust
 pub(super) fn wall_distance(
@@ -960,7 +998,7 @@ distance transform (`edt_line` on every column, then every row) on several threa
 ## `impl EdtScratch`
 
 ### `EdtScratch::new`
-[src/tools/fill.rs:1588](../../../src/tools/fill.rs#L1588)
+[src/tools/fill.rs:1641](../../../src/tools/fill.rs#L1641)
 
 ```rust
 fn new(n: usize) -> Self
@@ -969,7 +1007,7 @@ fn new(n: usize) -> Self
 Scratch buffers for lines of length `n`.
 
 ### `EdtScratch::run`
-[src/tools/fill.rs:1597](../../../src/tools/fill.rs#L1597)
+[src/tools/fill.rs:1650](../../../src/tools/fill.rs#L1650)
 
 ```rust
 fn run(&mut self)
@@ -980,7 +1018,7 @@ Runs `edt_line` on the buffers.
 ## Free functions
 
 ### `edt_line`
-[src/tools/fill.rs:1605](../../../src/tools/fill.rs#L1605)
+[src/tools/fill.rs:1658](../../../src/tools/fill.rs#L1658)
 
 ```rust
 fn edt_line(f: &[f64], d: &mut [f64], v: &mut [usize], z: &mut [f64])
@@ -992,7 +1030,7 @@ One line of the exact squared distance transform (Felzenszwalb–Huttenlocher): 
 ## `impl Grown`
 
 ### `Grown::at`
-[src/tools/fill.rs:1650](../../../src/tools/fill.rs#L1650)
+[src/tools/fill.rs:1703](../../../src/tools/fill.rs#L1703)
 
 ```rust
 pub(super) fn at(&self, x: i32, y: i32) -> bool
@@ -1001,7 +1039,7 @@ pub(super) fn at(&self, x: i32, y: i32) -> bool
 Whether pixel `(x, y)` is in the grown region (false outside the window).
 
 ### `Grown::bbox`
-[src/tools/fill.rs:1654](../../../src/tools/fill.rs#L1654)
+[src/tools/fill.rs:1707](../../../src/tools/fill.rs#L1707)
 
 ```rust
 pub(super) fn bbox(&self) -> Bbox
@@ -1012,7 +1050,7 @@ The grown region's window as a `Bbox`.
 ## Free functions
 
 ### `dilate_window`
-[src/tools/fill.rs:1663](../../../src/tools/fill.rs#L1663)
+[src/tools/fill.rs:1716](../../../src/tools/fill.rs#L1716)
 
 ```rust
 pub(super) fn dilate_window(mask: &[bool], w: i32, h: i32, bbox: Bbox, r: i32) -> Grown
@@ -1021,7 +1059,7 @@ pub(super) fn dilate_window(mask: &[bool], w: i32, h: i32, bbox: Bbox, r: i32) -
 `mask` grown by `r` pixels with a square kernel, clamped to the canvas — the same pixels as a plain separable dilate of the whole canvas, but worked over the region's bounds grown by `r` only, with running counts, so the cost depends on neither `r` nor the canvas size.
 
 ### `read_px`
-[src/tools/fill.rs:1706](../../../src/tools/fill.rs#L1706)
+[src/tools/fill.rs:1759](../../../src/tools/fill.rs#L1759)
 
 ```rust
 fn read_px(canvas: &Canvas, x: i32, y: i32) -> [u8; 4]
@@ -1030,7 +1068,7 @@ fn read_px(canvas: &Canvas, x: i32, y: i32) -> [u8; 4]
 Reads pixel `(x, y)` of a canvas as RGBA.
 
 ### `src_px`
-[src/tools/fill.rs:1712](../../../src/tools/fill.rs#L1712)
+[src/tools/fill.rs:1765](../../../src/tools/fill.rs#L1765)
 
 ```rust
 pub(super) fn src_px(src: &[u8], w: i32, x: i32, y: i32) -> [u8; 4]
@@ -1039,7 +1077,7 @@ pub(super) fn src_px(src: &[u8], w: i32, x: i32, y: i32) -> [u8; 4]
 Pixel `(x, y)` of an RGBA8 buffer `w` pixels wide.
 
 ### `write_px`
-[src/tools/fill.rs:1718](../../../src/tools/fill.rs#L1718)
+[src/tools/fill.rs:1771](../../../src/tools/fill.rs#L1771)
 
 ```rust
 fn write_px(canvas: &mut Canvas, x: i32, y: i32, p: [u8; 4])
@@ -1048,7 +1086,7 @@ fn write_px(canvas: &mut Canvas, x: i32, y: i32, p: [u8; 4])
 Writes pixel `(x, y)` of a canvas.
 
 ### `over_bare`
-[src/tools/fill.rs:1726](../../../src/tools/fill.rs#L1726)
+[src/tools/fill.rs:1779](../../../src/tools/fill.rs#L1779)
 
 ```rust
 fn over_bare(target: [u8; 4]) -> bool
@@ -1057,7 +1095,7 @@ fn over_bare(target: [u8; 4]) -> bool
 Whether a fill started on `target` is over bare canvas, where only how covered a pixel is matters, not its colour.
 
 ### `is_clear`
-[src/tools/fill.rs:1735](../../../src/tools/fill.rs#L1735)
+[src/tools/fill.rs:1788](../../../src/tools/fill.rs#L1788)
 
 ```rust
 fn is_clear(src: &[u8], w: i32, x: i32, y: i32, target: [u8; 4], tol: u8) -> bool
@@ -1066,7 +1104,7 @@ fn is_clear(src: &[u8], w: i32, x: i32, y: i32, target: [u8; 4], tol: u8) -> boo
 Whether a fill started on `target` floods into the pixel at `(x, y)`: as `matches_target`, but over bare canvas only a pixel no more than `tol` more covered than `target` is clear. Paint past that is a line, and the fill reaches into its soft edge through `soft_edges` instead.
 
 ### `matches_target`
-[src/tools/fill.rs:1746](../../../src/tools/fill.rs#L1746)
+[src/tools/fill.rs:1799](../../../src/tools/fill.rs#L1799)
 
 ```rust
 pub(super) fn matches_target(src: &[u8], w: i32, x: i32, y: i32, target: [u8; 4], tol: u8) -> bool
@@ -1075,7 +1113,7 @@ pub(super) fn matches_target(src: &[u8], w: i32, x: i32, y: i32, target: [u8; 4]
 Whether the pixel at `(x, y)` is within `tol` of `target` on every channel, or over bare canvas, at most half covered whatever its colour — the rule the wand picks by. The bucket floods by `is_clear`.
 
 ### `px_eq`
-[src/tools/fill.rs:1761](../../../src/tools/fill.rs#L1761)
+[src/tools/fill.rs:1814](../../../src/tools/fill.rs#L1814)
 
 ```rust
 fn px_eq(a: [u8; 4], b: [u8; 4]) -> bool
@@ -1091,85 +1129,85 @@ Run with `cargo test tools::fill::tests` · 50 tests
 
 | Test | What it checks |
 |---|---|
-| [`the_fast_gap_matches_the_first_one_exactly`](../../../src/tools/fill.rs#L1996) | The threaded wall distance and the band-side watershed against the first ones, over random broken line art, presses and gaps — including fields big enough to be split between threads. |
-| [`enclose_fills_only_what_the_lines_shut_in`](../../../src/tools/fill.rs#L2068) | Enclose fills only what the lines shut in. |
-| [`enclose_counts_the_canvas_edge_as_a_line`](../../../src/tools/fill.rs#L2089) | Two strokes across a corner make a shape with the canvas's edges. |
-| [`enclose_leaves_a_shape_the_lasso_cuts_through`](../../../src/tools/fill.rs#L2111) | Enclose leaves a shape the lasso cuts through. |
-| [`enclose_reads_another_layer_s_lines_and_keeps_to_the_selection`](../../../src/tools/fill.rs#L2121) | Enclose reads another layer s lines and keeps to the selection. |
-| [`a_fill_behind_keeps_the_lines_and_fills_round_them`](../../../src/tools/fill.rs#L2134) | A fill behind keeps the lines and fills round them. |
-| [`masks_intersect_by_coverage`](../../../src/tools/fill.rs#L2155) | Masks intersect by coverage. |
-| [`grain_lets_the_paper_show_through_the_fill`](../../../src/tools/fill.rs#L2185) | Grain lets the paper show through the fill. |
-| [`grain_at_size_one_lines_up_with_pencil_5s_paper`](../../../src/tools/fill.rs#L2206) | At size 1 with no offset a fill's specks are the Pencil-5 paper's texels, where that pencil's dabs read them, so the two line up. |
-| [`every_fill_lands_on_the_same_paper`](../../../src/tools/fill.rs#L2222) | The paper belongs to the canvas, not to the gesture: every way of filling the same pixels gives the same specks. |
-| [`grain_under_an_alpha_lock_mottles_the_colour_and_keeps_the_alpha`](../../../src/tools/fill.rs#L2252) | Grain under an alpha lock mottles the colour and keeps the alpha. |
-| [`grain_size_and_contrast_shape_the_tooth`](../../../src/tools/fill.rs#L2265) | Grain size and contrast shape the tooth. |
-| [`boiling_gives_each_drawing_its_own_patch_of_paper`](../../../src/tools/fill.rs#L2281) | Boiling gives each drawing its own patch of paper. |
-| [`no_grain_is_flat_colour`](../../../src/tools/fill.rs#L2295) | No grain is flat colour. |
-| [`boundary_layer_walls_the_fill`](../../../src/tools/fill.rs#L2328) | Boundary layer walls the fill. |
-| [`no_boundary_floods_everything`](../../../src/tools/fill.rs#L2347) | No boundary floods everything. |
-| [`boundary_dimensions_must_match`](../../../src/tools/fill.rs#L2358) | Boundary dimensions must match. |
-| [`expand_grows_region_under_the_wall`](../../../src/tools/fill.rs#L2366) | Expand grows region under the wall. |
-| [`expand_clamps_to_canvas_edges`](../../../src/tools/fill.rs#L2382) | Expand clamps to canvas edges. |
-| [`expand_zero_matches_unexpanded`](../../../src/tools/fill.rs#L2395) | Expand zero matches unexpanded. |
-| [`same_colour_refill_is_a_noop_without_boundary`](../../../src/tools/fill.rs#L2405) | Same colour refill is a noop without boundary. |
-| [`an_alpha_locked_fill_recolours_only_what_is_painted`](../../../src/tools/fill.rs#L2429) | An alpha locked fill recolours only what is painted. |
-| [`a_selection_holds_the_fill_inside_it`](../../../src/tools/fill.rs#L2455) | A selection holds the fill inside it. |
-| [`a_click_outside_the_selection_fills_nothing`](../../../src/tools/fill.rs#L2464) | A click outside the selection fills nothing. |
-| [`a_feathered_selection_blends_the_fill`](../../../src/tools/fill.rs#L2473) | A feathered selection blends the fill. |
-| [`fill_selection_paints_only_the_mask`](../../../src/tools/fill.rs#L2482) | Fill selection paints only the mask. |
-| [`a_half_opacity_fill_goes_on_over_what_is_there`](../../../src/tools/fill.rs#L2513) | A half opacity fill goes on over what is there. |
-| [`an_alpha_locked_half_fill_moves_the_colour_half_way`](../../../src/tools/fill.rs#L2527) | An alpha locked half fill moves the colour half way. |
-| [`a_half_opacity_drag_never_builds_up`](../../../src/tools/fill.rs#L2545) | A half opacity drag never builds up. |
-| [`a_zero_opacity_fill_does_nothing`](../../../src/tools/fill.rs#L2563) | A zero opacity fill does nothing. |
-| [`fill_selection_takes_the_opacity_too`](../../../src/tools/fill.rs#L2577) | Fill selection takes the opacity too. |
-| [`a_grainy_line_holds_the_fill`](../../../src/tools/fill.rs#L2700) | A grainy line holds the fill. |
-| [`a_grainy_line_holds_a_fill_on_its_own_layer_too`](../../../src/tools/fill.rs#L2719) | A grainy line holds a fill on its own layer too. |
-| [`a_line_with_no_holes_fills_as_it_always_did`](../../../src/tools/fill.rs#L2738) | Where a flood through everything at most half covered stayed inside its lines, a fill takes exactly what it took. |
-| [`the_rim_is_every_pixel_beside_the_fill`](../../../src/tools/fill.rs#L2764) | The rim is every pixel beside the fill. |
-| [`enclose_fills_inside_a_grainy_line`](../../../src/tools/fill.rs#L2798) | Enclose fills inside a grainy line. |
-| [`closed_shapes_fill_the_same_at_any_gap`](../../../src/tools/fill.rs#L2807) | Closed shapes fill the same at any gap. |
-| [`a_gap_up_to_the_setting_holds_the_fill`](../../../src/tools/fill.rs#L2857) | A gap up to the setting holds the fill. |
-| [`a_line_ending_short_of_another_does_not_leak_along_it`](../../../src/tools/fill.rs#L2886) | A line ending short of another does not leak along it. |
-| [`a_click_beside_a_line_still_shuts_the_gap`](../../../src/tools/fill.rs#L2901) | A click beside a line still shuts the gap. |
-| [`a_shape_smaller_than_the_gap_still_fills`](../../../src/tools/fill.rs#L2909) | A shape smaller than the gap still fills. |
-| [`a_line_stopping_short_of_the_edge_counts_as_shut`](../../../src/tools/fill.rs#L2918) | A line stopping short of the edge counts as shut. |
-| [`a_session_redoes_the_fill_as_the_values_change`](../../../src/tools/fill.rs#L2933) | A session redoes the fill as the values change. |
-| [`a_same_layer_session_reads_its_lines_from_before_the_press`](../../../src/tools/fill.rs#L2954) | A same layer session reads its lines from before the press. |
-| [`an_inert_press_never_paints`](../../../src/tools/fill.rs#L2971) | An inert press never paints. |
-| [`the_window_dilate_matches_the_plain_one`](../../../src/tools/fill.rs#L2981) | The window dilate matches the plain one. |
-| [`a_wide_gap_holds_and_the_field_grows_to_serve_it`](../../../src/tools/fill.rs#L3034) | A wide gap holds and the field grows to serve it. |
-| [`gap_drags_climb_a_ladder_that_spreads_out`](../../../src/tools/fill.rs#L3058) | Gap drags climb a ladder that spreads out. |
-| [`fill_timing`](../../../src/tools/fill.rs#L3083) | Cost at a 1080p frame, for the record: `cargo test --release fill_timing -- --ignored --nocapture`. |
-| [`grain_render`](../../../src/tools/fill.rs#L3192) | Writes grainy fills, under line art on its own layer, over grey paper, as `fill_grain_render.png` into `SNAPSHOT_DIR`: flat; grain 0.6; grain 0.6 at size 2.5 and contrast 1.8; a lasso Enclose & fill, Behind, boiled. `SNAPSHOT_DIR=... cargo test -- --ignored grain_render` |
+| [`the_fast_gap_matches_the_first_one_exactly`](../../../src/tools/fill.rs#L2049) | The threaded wall distance and the band-side watershed against the first ones, over random broken line art, presses and gaps — including fields big enough to be split between threads. |
+| [`enclose_fills_only_what_the_lines_shut_in`](../../../src/tools/fill.rs#L2121) | Enclose fills only what the lines shut in. |
+| [`enclose_counts_the_canvas_edge_as_a_line`](../../../src/tools/fill.rs#L2142) | Two strokes across a corner make a shape with the canvas's edges. |
+| [`enclose_leaves_a_shape_the_lasso_cuts_through`](../../../src/tools/fill.rs#L2164) | Enclose leaves a shape the lasso cuts through. |
+| [`enclose_reads_another_layer_s_lines_and_keeps_to_the_selection`](../../../src/tools/fill.rs#L2174) | Enclose reads another layer s lines and keeps to the selection. |
+| [`a_fill_behind_keeps_the_lines_and_fills_round_them`](../../../src/tools/fill.rs#L2187) | A fill behind keeps the lines and fills round them. |
+| [`masks_intersect_by_coverage`](../../../src/tools/fill.rs#L2208) | Masks intersect by coverage. |
+| [`grain_lets_the_paper_show_through_the_fill`](../../../src/tools/fill.rs#L2238) | Grain lets the paper show through the fill. |
+| [`grain_at_size_one_lines_up_with_pencil_5s_paper`](../../../src/tools/fill.rs#L2259) | At size 1 with no offset a fill's specks are the Pencil-5 paper's texels, where that pencil's dabs read them, so the two line up. |
+| [`every_fill_lands_on_the_same_paper`](../../../src/tools/fill.rs#L2275) | The paper belongs to the canvas, not to the gesture: every way of filling the same pixels gives the same specks. |
+| [`grain_under_an_alpha_lock_mottles_the_colour_and_keeps_the_alpha`](../../../src/tools/fill.rs#L2305) | Grain under an alpha lock mottles the colour and keeps the alpha. |
+| [`grain_size_and_contrast_shape_the_tooth`](../../../src/tools/fill.rs#L2318) | Grain size and contrast shape the tooth. |
+| [`boiling_gives_each_drawing_its_own_patch_of_paper`](../../../src/tools/fill.rs#L2334) | Boiling gives each drawing its own patch of paper. |
+| [`no_grain_is_flat_colour`](../../../src/tools/fill.rs#L2348) | No grain is flat colour. |
+| [`boundary_layer_walls_the_fill`](../../../src/tools/fill.rs#L2381) | Boundary layer walls the fill. |
+| [`no_boundary_floods_everything`](../../../src/tools/fill.rs#L2400) | No boundary floods everything. |
+| [`boundary_dimensions_must_match`](../../../src/tools/fill.rs#L2411) | Boundary dimensions must match. |
+| [`expand_grows_region_under_the_wall`](../../../src/tools/fill.rs#L2419) | Expand grows region under the wall. |
+| [`expand_clamps_to_canvas_edges`](../../../src/tools/fill.rs#L2435) | Expand clamps to canvas edges. |
+| [`expand_zero_matches_unexpanded`](../../../src/tools/fill.rs#L2448) | Expand zero matches unexpanded. |
+| [`same_colour_refill_is_a_noop_without_boundary`](../../../src/tools/fill.rs#L2458) | Same colour refill is a noop without boundary. |
+| [`an_alpha_locked_fill_recolours_only_what_is_painted`](../../../src/tools/fill.rs#L2482) | An alpha locked fill recolours only what is painted. |
+| [`a_selection_holds_the_fill_inside_it`](../../../src/tools/fill.rs#L2508) | A selection holds the fill inside it. |
+| [`a_click_outside_the_selection_fills_nothing`](../../../src/tools/fill.rs#L2517) | A click outside the selection fills nothing. |
+| [`a_feathered_selection_blends_the_fill`](../../../src/tools/fill.rs#L2526) | A feathered selection blends the fill. |
+| [`fill_selection_paints_only_the_mask`](../../../src/tools/fill.rs#L2535) | Fill selection paints only the mask. |
+| [`a_half_opacity_fill_goes_on_over_what_is_there`](../../../src/tools/fill.rs#L2566) | A half opacity fill goes on over what is there. |
+| [`an_alpha_locked_half_fill_moves_the_colour_half_way`](../../../src/tools/fill.rs#L2580) | An alpha locked half fill moves the colour half way. |
+| [`a_half_opacity_drag_never_builds_up`](../../../src/tools/fill.rs#L2598) | A half opacity drag never builds up. |
+| [`a_zero_opacity_fill_does_nothing`](../../../src/tools/fill.rs#L2616) | A zero opacity fill does nothing. |
+| [`fill_selection_takes_the_opacity_too`](../../../src/tools/fill.rs#L2630) | Fill selection takes the opacity too. |
+| [`a_grainy_line_holds_the_fill`](../../../src/tools/fill.rs#L2753) | A grainy line holds the fill. |
+| [`a_grainy_line_holds_a_fill_on_its_own_layer_too`](../../../src/tools/fill.rs#L2772) | A grainy line holds a fill on its own layer too. |
+| [`a_line_with_no_holes_fills_as_it_always_did`](../../../src/tools/fill.rs#L2791) | Where a flood through everything at most half covered stayed inside its lines, a fill takes exactly what it took. |
+| [`the_rim_is_every_pixel_beside_the_fill`](../../../src/tools/fill.rs#L2817) | The rim is every pixel beside the fill. |
+| [`enclose_fills_inside_a_grainy_line`](../../../src/tools/fill.rs#L2851) | Enclose fills inside a grainy line. |
+| [`closed_shapes_fill_the_same_at_any_gap`](../../../src/tools/fill.rs#L2860) | Closed shapes fill the same at any gap. |
+| [`a_gap_up_to_the_setting_holds_the_fill`](../../../src/tools/fill.rs#L2910) | A gap up to the setting holds the fill. |
+| [`a_line_ending_short_of_another_does_not_leak_along_it`](../../../src/tools/fill.rs#L2939) | A line ending short of another does not leak along it. |
+| [`a_click_beside_a_line_still_shuts_the_gap`](../../../src/tools/fill.rs#L2954) | A click beside a line still shuts the gap. |
+| [`a_shape_smaller_than_the_gap_still_fills`](../../../src/tools/fill.rs#L2962) | A shape smaller than the gap still fills. |
+| [`a_line_stopping_short_of_the_edge_counts_as_shut`](../../../src/tools/fill.rs#L2971) | A line stopping short of the edge counts as shut. |
+| [`a_session_redoes_the_fill_as_the_values_change`](../../../src/tools/fill.rs#L2986) | A session redoes the fill as the values change. |
+| [`a_same_layer_session_reads_its_lines_from_before_the_press`](../../../src/tools/fill.rs#L3007) | A same layer session reads its lines from before the press. |
+| [`an_inert_press_never_paints`](../../../src/tools/fill.rs#L3024) | An inert press never paints. |
+| [`the_window_dilate_matches_the_plain_one`](../../../src/tools/fill.rs#L3034) | The window dilate matches the plain one. |
+| [`a_wide_gap_holds_and_the_field_grows_to_serve_it`](../../../src/tools/fill.rs#L3087) | A wide gap holds and the field grows to serve it. |
+| [`gap_drags_climb_a_ladder_that_spreads_out`](../../../src/tools/fill.rs#L3111) | Gap drags climb a ladder that spreads out. |
+| [`fill_timing`](../../../src/tools/fill.rs#L3136) | Cost at a 1080p frame, for the record: `cargo test --release fill_timing -- --ignored --nocapture`. |
+| [`grain_render`](../../../src/tools/fill.rs#L3245) | Writes grainy fills, under line art on its own layer, over grey paper, as `fill_grain_render.png` into `SNAPSHOT_DIR`: flat; grain 0.6; grain 0.6 at size 2.5 and contrast 1.8; a lasso Enclose & fill, Behind, boiled. `SNAPSHOT_DIR=... cargo test -- --ignored grain_render` |
 
 **Test helpers** (used only by the tests above):
 
-- [`old_wall_distance`](../../../src/tools/fill.rs#L1772) — Old wall distance.
-- [`old_gap_flood`](../../../src/tools/fill.rs#L1823) — Old gap flood.
-- [`next`](../../../src/tools/fill.rs#L1980) — Next.
-- [`below`](../../../src/tools/fill.rs#L1987) — Below.
-- [`two_boxes`](../../../src/tools/fill.rs#L2044) — A 40x40 canvas with two black squares drawn as 1px outlines: one closed, x 5..=15, and one with a 2px break in its top edge, x 22..=32.
-- [`lasso_box`](../../../src/tools/fill.rs#L2062) — A lasso box from `(x0, y0)` to `(x1, y1)`, fully covered.
-- [`grain`](../../../src/tools/fill.rs#L2164) — Grain.
-- [`alphas`](../../../src/tools/fill.rs#L2168) — Alphas.
-- [`roughness`](../../../src/tools/fill.rs#L2173) — Mean step between horizontal neighbours: low for a coarse tooth.
-- [`spread`](../../../src/tools/fill.rs#L2179) — Spread.
-- [`opts`](../../../src/tools/fill.rs#L2302) — Opts.
-- [`walled`](../../../src/tools/fill.rs#L2315) — 16x16 transparent canvas with an opaque black wall down column 5.
-- [`filled_at`](../../../src/tools/fill.rs#L2323) — Filled at.
-- [`left_half`](../../../src/tools/fill.rs#L2418) — Left half of a 16x16 canvas selected at coverage `k`.
-- [`half`](../../../src/tools/fill.rs#L2493) — Half.
-- [`solid`](../../../src/tools/fill.rs#L2500) — Solid.
-- [`near`](../../../src/tools/fill.rs#L2508) — Near.
-- [`lines`](../../../src/tools/fill.rs#L2597) — A `w`×`h` line layer with opaque ink wherever `wall` says.
-- [`fill_on`](../../../src/tools/fill.rs#L2610) — A fresh paint layer filled from `(x, y)` against `boundary`.
-- [`count_filled`](../../../src/tools/fill.rs#L2620) — Count filled.
-- [`box_outline`](../../../src/tools/fill.rs#L2626) — 1-px outline of the box `x0..=x1` × `y0..=y1`, its top edge broken by a hole `hole` pixels wide starting at `hole_x`.
-- [`seg_dist`](../../../src/tools/fill.rs#L2642) — Seg dist.
-- [`soft_ring`](../../../src/tools/fill.rs#L2650) — Anti-aliased ring of radius 20 round (32, 32): the core is solid and the rim fades, so the walls the flood sees are ragged.
-- [`grainy_lines`](../../../src/tools/fill.rs#L2669) — A `w`×`h` line layer of grainy pencil, `offset` being each pixel's signed distance from the middle of a line: about 80% covered at most, fading over 4 px each side, and thinned by a hash of the pixel to as little as a third — so pixels under half covered run right through it, as through a grainy pencil line.
-- [`grainy_ring`](../../../src/tools/fill.rs#L2688) — A grainy ring of radius 20 round (32, 32).
-- [`half_covered_flood`](../../../src/tools/fill.rs#L2694) — What a press at `seed` on `c` itself would have filled when anything at most half covered let it through.
-- [`reference`](../../../src/tools/fill.rs#L2983) — The whole-canvas dilate this module used to run.
+- [`old_wall_distance`](../../../src/tools/fill.rs#L1825) — Old wall distance.
+- [`old_gap_flood`](../../../src/tools/fill.rs#L1876) — Old gap flood.
+- [`next`](../../../src/tools/fill.rs#L2033) — Next.
+- [`below`](../../../src/tools/fill.rs#L2040) — Below.
+- [`two_boxes`](../../../src/tools/fill.rs#L2097) — A 40x40 canvas with two black squares drawn as 1px outlines: one closed, x 5..=15, and one with a 2px break in its top edge, x 22..=32.
+- [`lasso_box`](../../../src/tools/fill.rs#L2115) — A lasso box from `(x0, y0)` to `(x1, y1)`, fully covered.
+- [`grain`](../../../src/tools/fill.rs#L2217) — Grain.
+- [`alphas`](../../../src/tools/fill.rs#L2221) — Alphas.
+- [`roughness`](../../../src/tools/fill.rs#L2226) — Mean step between horizontal neighbours: low for a coarse tooth.
+- [`spread`](../../../src/tools/fill.rs#L2232) — Spread.
+- [`opts`](../../../src/tools/fill.rs#L2355) — Opts.
+- [`walled`](../../../src/tools/fill.rs#L2368) — 16x16 transparent canvas with an opaque black wall down column 5.
+- [`filled_at`](../../../src/tools/fill.rs#L2376) — Filled at.
+- [`left_half`](../../../src/tools/fill.rs#L2471) — Left half of a 16x16 canvas selected at coverage `k`.
+- [`half`](../../../src/tools/fill.rs#L2546) — Half.
+- [`solid`](../../../src/tools/fill.rs#L2553) — Solid.
+- [`near`](../../../src/tools/fill.rs#L2561) — Near.
+- [`lines`](../../../src/tools/fill.rs#L2650) — A `w`×`h` line layer with opaque ink wherever `wall` says.
+- [`fill_on`](../../../src/tools/fill.rs#L2663) — A fresh paint layer filled from `(x, y)` against `boundary`.
+- [`count_filled`](../../../src/tools/fill.rs#L2673) — Count filled.
+- [`box_outline`](../../../src/tools/fill.rs#L2679) — 1-px outline of the box `x0..=x1` × `y0..=y1`, its top edge broken by a hole `hole` pixels wide starting at `hole_x`.
+- [`seg_dist`](../../../src/tools/fill.rs#L2695) — Seg dist.
+- [`soft_ring`](../../../src/tools/fill.rs#L2703) — Anti-aliased ring of radius 20 round (32, 32): the core is solid and the rim fades, so the walls the flood sees are ragged.
+- [`grainy_lines`](../../../src/tools/fill.rs#L2722) — A `w`×`h` line layer of grainy pencil, `offset` being each pixel's signed distance from the middle of a line: about 80% covered at most, fading over 4 px each side, and thinned by a hash of the pixel to as little as a third — so pixels under half covered run right through it, as through a grainy pencil line.
+- [`grainy_ring`](../../../src/tools/fill.rs#L2741) — A grainy ring of radius 20 round (32, 32).
+- [`half_covered_flood`](../../../src/tools/fill.rs#L2747) — What a press at `seed` on `c` itself would have filled when anything at most half covered let it through.
+- [`reference`](../../../src/tools/fill.rs#L3036) — The whole-canvas dilate this module used to run.
 
-**Test-only types and constants:** [`Rng`](../../../src/tools/fill.rs#L1977), [`RED`](../../../src/tools/fill.rs#L2040), [`BLUE`](../../../src/tools/fill.rs#L2491), [`INK`](../../../src/tools/fill.rs#L2594)
+**Test-only types and constants:** [`Rng`](../../../src/tools/fill.rs#L2030), [`RED`](../../../src/tools/fill.rs#L2093), [`BLUE`](../../../src/tools/fill.rs#L2544), [`INK`](../../../src/tools/fill.rs#L2647)

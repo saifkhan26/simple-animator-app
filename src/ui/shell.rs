@@ -22,7 +22,9 @@ use crate::input::tablet::PenPacket;
 use crate::io::frame_order::shot_len;
 use crate::io::{composite, png_import, png_save};
 use crate::timeline::onion::{OnionConfig, OnionDirection, OnionPin, OnionStep, ONION_RANGE, PIN_TINTS};
+use crate::app::symmetry::{SymGrab, SymmetrizeDir};
 use crate::tools::fill;
+use crate::tools::symmetry::{Affine, RADIAL_MAX, RADIAL_MIN};
 use crate::tools::select_mask::{SelOp, SelShape};
 use crate::tools::selection::Grab as SelGrab;
 use crate::tools::{ActiveTool, BrushMode, ShapeKind, Smoothing, SmoothingOptions, StrokeCap};
@@ -163,6 +165,7 @@ pub fn draw(state: &mut AppState, ctx: &egui::Context) {
     export_dialog(state, ctx);
     import_range_dialog(state, ctx);
     recolor_window(state, ctx);
+    symmetrize_window(state, ctx);
     if let Some(label) = state.bg_label {
         busy_overlay(ctx, label);
     }
@@ -304,7 +307,12 @@ pub fn draw(state: &mut AppState, ctx: &egui::Context) {
                     // One complaint per stroke, not one per frame.
                     state.pen_outlier_logged = false;
                     if let Some(pos) = resp.interact_pointer_pos() {
-                        if state.camera_box {
+                        if let Some(grab) = symmetry_grab_at(state, canvas_rect, pos) {
+                            // The axis's handles take a press in any tool;
+                            // the line between them still draws.
+                            let (x, y) = canvas_to_doc(pos);
+                            state.sym_down(grab, [x, y]);
+                        } else if state.camera_box {
                             // Draw camera mode has every press: a new box,
                             // inside the frame or out — and while playing,
                             // none, and no stroke either.
@@ -460,6 +468,12 @@ pub fn draw(state: &mut AppState, ctx: &egui::Context) {
                                 state.button_drag_to(pos);
                             }
                         }
+                        None if state.sym_drag.is_some() => {
+                            if let Some(pos) = resp.interact_pointer_pos() {
+                                let (x, y) = canvas_to_doc(pos);
+                                state.sym_drag_to([x, y]);
+                            }
+                        }
                         None if state.cam_drag.is_some() => {
                             if let Some(pos) = resp.interact_pointer_pos() {
                                 state.camera_frame_move(canvas_to_doc(pos));
@@ -547,7 +561,14 @@ pub fn draw(state: &mut AppState, ctx: &egui::Context) {
                 let p = egui::PointerButton::Primary;
                 i.pointer.button_double_clicked(p) || i.pointer.button_triple_clicked(p)
             });
-            if double && resp.hovered() {
+            // On the axis's centre dot: back to the canvas centre, upright.
+            let on_dot = double
+                && resp
+                    .hover_pos()
+                    .is_some_and(|p| symmetry_grab_at(state, canvas_rect, p) == Some(SymGrab::Move));
+            if on_dot {
+                state.reset_symmetry_axis();
+            } else if double && resp.hovered() {
                 if state.polygon_active() {
                     state.polygon_double_click();
                 } else if state.fill_polygon_active() {
@@ -563,7 +584,13 @@ pub fn draw(state: &mut AppState, ctx: &egui::Context) {
             let pie = state.button_drag.is_some_and(|d| d.kind == ButtonDrag::SwatchPie);
             // Draw camera mode draws no stroke, so it shows no brush.
             let boxing = state.camera_box && state.button_drag.is_none();
-            if boxing && state.nav_drag.is_none() && (resp.hovered() || resp.dragged()) {
+            let on_handle = !resp.dragged()
+                && resp.hover_pos().is_some_and(|p| symmetry_grab_at(state, canvas_rect, p).is_some());
+            if state.sym_drag.is_some() {
+                ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+            } else if on_handle && state.nav_drag.is_none() {
+                ctx.set_cursor_icon(egui::CursorIcon::Grab);
+            } else if boxing && state.nav_drag.is_none() && (resp.hovered() || resp.dragged()) {
                 ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
             } else if state.nav_drag.is_none() && !pie && (resp.hovered() || resp.dragged()) {
                 let pos = resp.hover_pos().or_else(|| resp.interact_pointer_pos());
@@ -7427,28 +7454,38 @@ fn paint_canvas(state: &AppState, ui: &mut egui::Ui, rect: Rect) -> egui::layers
         let col = Color32::from_rgb(c[0], c[1], c[2]);
         let thick = (state.effective_radius() * 2.0 * scale * layer_scale).max(1.0);
         let stroke = Stroke::new(thick, col);
-        // The same outline pointer-up rasterises, grid and Shift included.
-        let mut pts: Vec<egui::Pos2> = state
-            .shape_outline(&drag)
-            .into_iter()
-            .map(|(x, y)| cell_to_screen(x, y))
-            .collect();
-        match (drag.kind, pts.len()) {
-            (_, 0) => {}
-            (_, 1) => {
-                painter.circle_filled(pts[0], thick * 0.5, col);
-            }
-            (ShapeKind::Line, _) => {
-                painter.add(egui::Shape::line(pts, stroke));
-            }
-            (ShapeKind::Rect | ShapeKind::Ellipse, _) => {
-                // Closed outlines repeat their first point; `closed_line`
-                // joins the ends itself.
-                pts.pop();
-                painter.add(egui::Shape::closed_line(pts, stroke));
+        // The same outline pointer-up rasterises, grid and Shift included,
+        // and each symmetry copy of it.
+        let outline = state.shape_outline(&drag);
+        let mut maps = vec![Affine::IDENTITY];
+        maps.extend(state.cell_copies());
+        for m in &maps {
+            let mut pts: Vec<egui::Pos2> = outline
+                .iter()
+                .map(|&p| {
+                    let (x, y) = m.apply(p);
+                    cell_to_screen(x, y)
+                })
+                .collect();
+            match (drag.kind, pts.len()) {
+                (_, 0) => {}
+                (_, 1) => {
+                    painter.circle_filled(pts[0], thick * 0.5, col);
+                }
+                (ShapeKind::Line, _) => {
+                    painter.add(egui::Shape::line(pts, stroke));
+                }
+                (ShapeKind::Rect | ShapeKind::Ellipse, _) => {
+                    // Closed outlines repeat their first point; `closed_line`
+                    // joins the ends itself.
+                    pts.pop();
+                    painter.add(egui::Shape::closed_line(pts, stroke));
+                }
             }
         }
     }
+
+    paint_symmetry_axis(state, &painter, &xf, rect);
 
     // Marching ants: animated dashes, which is what tells a selection outline
     // apart from an inked line. Only repainted a few times a second — a
@@ -7778,15 +7815,114 @@ fn live_tail(state: &AppState, rect: Rect) -> Option<egui::Shape> {
         let c = builder.brush.color;
         theme::premul(c[0], c[1], c[2], (a * 255.0) as u8)
     };
-    let p0 = cell_to_screen(tail.x, tail.y);
-    let p1 = cell_to_screen(cur.x, cur.y);
     let r0 = (tail.radius * scale).max(0.5);
     let r1 = (cur.radius * scale).max(0.5);
-    Some(egui::Shape::Vec(vec![
-        egui::Shape::line_segment([p0, p1], Stroke::new(r0.min(r1) * 2.0, fill)),
-        egui::Shape::circle_filled(p0, r0, fill),
-        egui::Shape::circle_filled(p1, r1, fill),
-    ]))
+    // The stroke's, and each symmetry copy's: a copy's tail would lag too.
+    let mut shapes = Vec::with_capacity(3 * (builder.copies().len() + 1));
+    for m in std::iter::once(&Affine::IDENTITY).chain(builder.copies()) {
+        let (ax, ay) = m.apply((tail.x, tail.y));
+        let (bx, by) = m.apply((cur.x, cur.y));
+        let p0 = cell_to_screen(ax, ay);
+        let p1 = cell_to_screen(bx, by);
+        shapes.push(egui::Shape::line_segment([p0, p1], Stroke::new(r0.min(r1) * 2.0, fill)));
+        shapes.push(egui::Shape::circle_filled(p0, r0, fill));
+        shapes.push(egui::Shape::circle_filled(p1, r1, fill));
+    }
+    Some(egui::Shape::Vec(shapes))
+}
+
+/// Screen distance from a handle's centre within which a press takes it.
+const SYM_HANDLE_PX: f32 = 10.0;
+/// How far along the axis the turning ring sits from the centre dot.
+const SYM_RING_PX: f32 = 56.0;
+
+/// Where the axis's handles are on screen: the centre dot, then the ring
+/// that turns it. `None` while the axis isn't shown. With the centre off
+/// screen, the dot comes to the nearest point of the axis in view, so the
+/// axis can always be taken: dragging it anywhere slides the axis the same.
+fn symmetry_handles(state: &AppState, xf: &Xform, rect: Rect) -> Option<(egui::Pos2, egui::Pos2)> {
+    if !state.symmetry_shown() {
+        return None;
+    }
+    let (cx, cy) = state.symmetry_centre();
+    let s = &state.symmetry;
+    // Along the axis the ring turns: the upright one unless only the level
+    // one is on.
+    let along = if s.top_bottom && !s.left_right && !s.radial_on { s.angle } else { s.up_angle() };
+    let centre = xf.doc_to_screen(cx, cy);
+    let ahead = xf.doc_to_screen(cx + 100.0 * along.cos(), cy + 100.0 * along.sin());
+    let dir = (ahead - centre).normalized();
+    if !dir.x.is_finite() || !dir.y.is_finite() {
+        return None;
+    }
+    let inner = rect.shrink(24.0);
+    let dot = if inner.contains(centre) {
+        centre
+    } else {
+        let t = (inner.center() - centre).dot(dir);
+        inner.clamp(centre + dir * t)
+    };
+    Some((dot, dot + dir * SYM_RING_PX))
+}
+
+/// The axis handle under screen point `p`, if any.
+fn symmetry_grab_at(state: &AppState, rect: Rect, p: egui::Pos2) -> Option<SymGrab> {
+    let (dot, ring) = symmetry_handles(state, &Xform::new(state, rect), rect)?;
+    if p.distance(dot) <= SYM_HANDLE_PX {
+        Some(SymGrab::Move)
+    } else if p.distance(ring) <= SYM_HANDLE_PX {
+        Some(SymGrab::Turn)
+    } else {
+        None
+    }
+}
+
+/// The symmetry axis over the canvas: each mirror line (or, for radial
+/// alone, each slice's edge) as a dashed line, two-tone so it reads over
+/// ink and paper alike, and the handles that move and turn it. With only
+/// the Symmetrize window open, both axes it can mirror across.
+fn paint_symmetry_axis(state: &AppState, painter: &egui::Painter, xf: &Xform, rect: Rect) {
+    let Some((dot, ring)) = symmetry_handles(state, xf, rect) else {
+        return;
+    };
+    let s = &state.symmetry;
+    let (cx, cy) = state.symmetry_centre();
+    let centre = xf.doc_to_screen(cx, cy);
+    let reach = rect.size().length() * 2.0 + centre.distance(rect.center());
+    let towards = |a: f32| {
+        let ahead = xf.doc_to_screen(cx + 100.0 * a.cos(), cy + 100.0 * a.sin());
+        (ahead - centre).normalized()
+    };
+    let mut segs: Vec<[egui::Pos2; 2]> = Vec::new();
+    if s.on() {
+        for a in s.mirror_lines(state.symmetry_canvas()) {
+            let d = towards(a);
+            segs.push([centre - d * reach, centre + d * reach]);
+        }
+        for a in s.spokes() {
+            segs.push([centre, centre + towards(a) * reach]);
+        }
+    } else {
+        for a in [s.up_angle(), s.angle] {
+            let d = towards(a);
+            segs.push([centre - d * reach, centre + d * reach]);
+        }
+    }
+    let under = Stroke::new(3.0, Color32::from_black_alpha(110));
+    let over = Stroke::new(1.2, Color32::from_rgb(120, 205, 255));
+    for seg in &segs {
+        painter.line_segment(*seg, under);
+        painter.extend(egui::Shape::dashed_line(seg, over, 8.0, 5.0));
+    }
+    let held = state.sym_drag.map(|d| d.grab);
+    let lit = |g: SymGrab| held == Some(g);
+    painter.line_segment([dot, ring], Stroke::new(1.0, Color32::from_black_alpha(140)));
+    let r = 6.0;
+    painter.circle_filled(dot, r + 1.0, Color32::from_black_alpha(160));
+    painter.circle_filled(dot, r, if lit(SymGrab::Move) { Color32::from_rgb(255, 190, 90) } else { Color32::WHITE });
+    painter.circle_stroke(ring, r, Stroke::new(3.0, Color32::from_black_alpha(160)));
+    let ring_col = if lit(SymGrab::Turn) { Color32::from_rgb(255, 190, 90) } else { Color32::WHITE };
+    painter.circle_stroke(ring, r, Stroke::new(1.5, ring_col));
 }
 
 /// The composition guides inside a camera frame `q` (TL, TR, BR, BL on
@@ -8984,6 +9120,8 @@ fn finish_canvas_drag(state: &mut AppState) {
         state.commit_camera_drag();
     } else if state.button_drag.is_some() {
         state.end_button_drag();
+    } else if state.sym_drag.is_some() {
+        state.sym_up();
     } else if state.cam_drag.is_some() {
         state.camera_frame_up();
     } else if state.cam_box.is_some() {
@@ -9209,6 +9347,34 @@ fn draw_tool_cursor(state: &AppState, ui: &egui::Ui, canvas_rect: Rect, pos: egu
 
     let white = theme::white_alpha(220);
     let black = theme::premul(0, 0, 0, 180);
+
+    // Symmetry: a faint brush where each copy will land.
+    let copies_paint = matches!(
+        state.tool,
+        ActiveTool::Pen(_) | ActiveTool::Eraser | ActiveTool::Shape | ActiveTool::Fill
+    );
+    if state.symmetry.on() && copies_paint {
+        let layer_scale = state
+            .display_transform(state.project.current_layer, state.project.current_frame)
+            .scale
+            .abs();
+        let r = match state.tool {
+            ActiveTool::Pen(_) | ActiveTool::Eraser => {
+                let pressure = state.pen.current_pressure().unwrap_or(1.0);
+                (state.effective_radius() * state.brush.size.apply(pressure) * scale * layer_scale).max(2.0)
+            }
+            _ => 3.0,
+        };
+        let (dx, dy) = xf.screen_to_doc(pos);
+        for (x, y) in state.symmetry_points((dx, dy)) {
+            let g = xf.doc_to_screen(x, y);
+            if !canvas_rect.expand(r).contains(g) {
+                continue;
+            }
+            painter.circle_stroke(g, r + 0.6, Stroke::new(1.5, theme::premul(0, 0, 0, 70)));
+            painter.circle_stroke(g, r, Stroke::new(1.0, theme::white_alpha(110)));
+        }
+    }
 
     // The stabilizer's string, around the pen until a stroke takes it over.
     if let Some(o) = state.smoothing().filter(|o| idle && o.kind == Smoothing::Stabilizer && o.use_delay) {
@@ -9762,6 +9928,9 @@ fn title_menu(state: &mut AppState, ctx: &egui::Context, ui: &mut egui::Ui) {
                     ui.close_menu();
                 }
             }
+        });
+        ui.menu_button(theme::icon_text(ic::SQUARE_SPLIT_HORIZONTAL, "Symmetry"), |ui| {
+            symmetry_menu(state, ui);
         });
         let recolor = format!("Replace color…    {}", combo_text(state, Action::ReplaceColor));
         if ui
@@ -10976,6 +11145,98 @@ fn recolor_scope(state: &AppState) -> String {
 /// Replace color: one colour swapped for another across drawings — this
 /// frame, the drawings picked in the timeline, a range of frames, or all of
 /// them, on the selected layers. See `app/recolor.rs`.
+/// Edit ▸ Symmetry: the switches, the radial count, and the axis.
+fn symmetry_menu(state: &mut AppState, ui: &mut egui::Ui) {
+    // One line an item, keys and all: the menu widens rather than wraps.
+    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+    let label = |text: &str, a: Action| format!("{text}    {}", combo_text(state, a)).trim_end().to_owned();
+    let lr = label("Mirror left ↔ right", Action::SymmetryLeftRight);
+    let tb = label("Mirror top ↕ bottom", Action::SymmetryTopBottom);
+    let radial = label("Radial copies", Action::SymmetryRadial);
+    let reset = label("Reset axis", Action::SymmetryReset);
+    let open = label("Symmetrize…", Action::Symmetrize);
+    let mut on = state.symmetry.left_right;
+    if ui.checkbox(&mut on, lr).on_hover_text("Strokes paint their mirror image across the upright axis").changed() {
+        state.toggle_mirror_left_right();
+    }
+    let mut on = state.symmetry.top_bottom;
+    if ui.checkbox(&mut on, tb).on_hover_text("Strokes paint their mirror image across the level axis").changed() {
+        state.toggle_mirror_top_bottom();
+    }
+    ui.horizontal(|ui| {
+        let mut on = state.symmetry.radial_on;
+        let tip = "Strokes paint turned copies round the axis centre. With a mirror on too, \
+                   each slice is mirrored: a kaleidoscope.";
+        if ui.checkbox(&mut on, radial).on_hover_text(tip).changed() {
+            state.toggle_radial();
+        }
+        let mut n = state.symmetry.radial;
+        let r = ui.add(egui::DragValue::new(&mut n).range(RADIAL_MIN..=RADIAL_MAX).speed(0.1).suffix(" slices"));
+        if r.on_hover_text("How many slices: drag, or click to type").changed() {
+            state.set_radial(n);
+        }
+    });
+    ui.separator();
+    let tip = "Back on the canvas centre, upright. Double-clicking the axis's centre dot does the same.";
+    if ui.button(reset).on_hover_text(tip).clicked() {
+        state.reset_symmetry_axis();
+        ui.close_menu();
+    }
+    if ui.button(open).on_hover_text("Mirror one side of the axis onto the other").clicked() {
+        state.show_symmetrize = true;
+        ui.close_menu();
+    }
+}
+
+/// The Symmetrize window: mirror one side of the axis onto the other in the
+/// current drawing. While it is open the axis shows, so it can be placed.
+fn symmetrize_window(state: &mut AppState, ctx: &egui::Context) {
+    if !state.show_symmetrize {
+        return;
+    }
+    let bounded = state.sel_mask.as_ref().is_some_and(|m| !m.is_all());
+    let mut open = true;
+    let mut go = None;
+    egui::Window::new(theme::icon_text(ic::SQUARE_SPLIT_HORIZONTAL, "Symmetrize"))
+        .id(egui::Id::new("window_symmetrize"))
+        .open(&mut open)
+        .default_pos([360.0, 140.0])
+        .resizable(false)
+        .collapsible(false)
+        .frame(floating_frame())
+        .show(ctx, |ui| {
+            egui::Grid::new("symmetrize_dirs").num_columns(2).spacing([6.0, 6.0]).show(ui, |ui| {
+                for (i, d) in SymmetrizeDir::ALL.into_iter().enumerate() {
+                    let tip = match d {
+                        SymmetrizeDir::LeftToRight => "Clear right of the axis and mirror the left onto it",
+                        SymmetrizeDir::RightToLeft => "Clear left of the axis and mirror the right onto it",
+                        SymmetrizeDir::TopToBottom => "Clear below the axis and mirror the top onto it",
+                        SymmetrizeDir::BottomToTop => "Clear above the axis and mirror the bottom onto it",
+                    };
+                    // The icon font's arrow: the text font has none.
+                    let (from, to) = d.sides();
+                    let text = format!("{from} {} {to}", ic::ARROW_RIGHT);
+                    if ui.button(text).on_hover_text(tip).clicked() {
+                        go = Some(d);
+                    }
+                    if i % 2 == 1 {
+                        ui.end_row();
+                    }
+                }
+            });
+            ui.add_space(4.0);
+            let scope = if bounded { "The current drawing, inside the selection." } else { "The current drawing." };
+            ui.label(egui::RichText::new(scope).small().weak());
+            ui.label(egui::RichText::new("Drag the axis's dot to place it, its ring to turn it.").small().weak());
+        });
+    if let Some(d) = go {
+        state.symmetrize(d);
+    }
+    if !open {
+        state.show_symmetrize = false;
+    }
+}
+
 fn recolor_window(state: &mut AppState, ctx: &egui::Context) {
     if !state.recolor.show {
         return;
@@ -17553,5 +17814,59 @@ mod size_row_tests {
                 assert!(w <= start + 0.5, "{tool:?}, lock {lock}: {start} -> {w} at rest");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod symmetry_ui_tests {
+    use super::*;
+
+    const RECT: Rect = Rect {
+        min: egui::Pos2 { x: 0.0, y: 0.0 },
+        max: egui::Pos2 { x: 1280.0, y: 720.0 },
+    };
+
+    fn state() -> AppState {
+        let mut st = AppState::for_test();
+        st.reset_with(1280, 720, 24.0);
+        st
+    }
+
+    #[test]
+    fn the_handles_show_only_with_the_axis() {
+        let mut st = state();
+        assert!(symmetry_handles(&st, &Xform::new(&st, RECT), RECT).is_none());
+        st.toggle_mirror_left_right();
+        let (dot, ring) = symmetry_handles(&st, &Xform::new(&st, RECT), RECT).expect("handles");
+        let xf = Xform::new(&st, RECT);
+        let (cx, cy) = st.symmetry_centre();
+        assert!(dot.distance(xf.doc_to_screen(cx, cy)) < 0.5, "the dot is on the centre");
+        assert!((dot.distance(ring) - SYM_RING_PX).abs() < 0.5);
+        assert!(ring.y < dot.y, "the ring is up the upright axis");
+        assert_eq!(symmetry_grab_at(&st, RECT, dot), Some(SymGrab::Move));
+        assert_eq!(symmetry_grab_at(&st, RECT, ring), Some(SymGrab::Turn));
+        assert_eq!(symmetry_grab_at(&st, RECT, dot + egui::vec2(0.0, 30.0)), None, "the line itself draws");
+        st.toggle_mirror_left_right();
+        st.show_symmetrize = true;
+        assert!(symmetry_grab_at(&st, RECT, dot).is_some(), "the Symmetrize window shows it too");
+    }
+
+    #[test]
+    fn an_axis_off_screen_keeps_its_dot_in_view() {
+        let mut st = state();
+        st.toggle_mirror_left_right();
+        st.symmetry.centre = Some([640.0, -5000.0]);
+        let (dot, _) = symmetry_handles(&st, &Xform::new(&st, RECT), RECT).expect("handles");
+        assert!(RECT.contains(dot), "{dot:?}");
+    }
+
+    #[test]
+    fn the_symmetry_labels_have_their_glyphs() {
+        let ctx = egui::Context::default();
+        crate::ui::theme::install(&ctx);
+        let _ = ctx.run(egui::RawInput::default(), |_| {});
+        let _ = ctx.run(egui::RawInput::default(), |_| {});
+        let missing: Vec<char> = "↔↕".chars().filter(|&c| !ctx.fonts(|f| f.has_glyphs(&egui::FontId::proportional(14.0), &c.to_string()))).collect();
+        assert!(missing.is_empty(), "menu labels would show boxes: {missing:?}");
     }
 }
