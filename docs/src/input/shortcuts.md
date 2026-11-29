@@ -1,6 +1,6 @@
 # `src/input/shortcuts.rs` — key bindings, the mouse-wheel map and `shortcuts.toml`
 
-> **Source:** [src/input/shortcuts.rs](../../../src/input/shortcuts.rs) · **Module:** `crate::input::shortcuts` · **Size:** 2529 lines · Line links as of commit `1fbf150`
+> **Source:** [src/input/shortcuts.rs](../../../src/input/shortcuts.rs) · **Module:** `crate::input::shortcuts` · **Size:** 2529 lines · Line links as of commit `5fc101d`
 
 ## What this file is for
 
@@ -501,7 +501,7 @@ Space, Tab, Backspace, backtick, `F1`–`F12` and the four arrows. Built inside 
 Which modifier the mouse wheel is turned with. Each slot holds one `WheelAction`, so the wheel
 can't clash with itself; turning it with two or more modifiers does nothing.
 
-`WheelSlot::ALL` ([line 911](../../../src/input/shortcuts.rs#L911)) lists the four in that order.
+`WheelSlot::ALL` ([line 931](../../../src/input/shortcuts.rs#L931)) lists the four in that order.
 
 | Variant | Meaning |
 |---|---|
@@ -527,7 +527,7 @@ What one notch of the wheel does, in whichever slot it sits. It applies over the
 Timeline and the mini timeline alike — except `PanTimeline`, which only the Timeline's tracks
 have.
 
-`WheelAction::ALL` ([line 969](../../../src/input/shortcuts.rs#L969)) lists all seven in that
+`WheelAction::ALL` ([line 989](../../../src/input/shortcuts.rs#L989)) lists all seven in that
 order.
 
 | Variant | Meaning |

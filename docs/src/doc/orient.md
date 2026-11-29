@@ -1,6 +1,6 @@
 # `src/doc/orient.rs` — lossless flips and quarter turns
 
-> **Source:** [src/doc/orient.rs](../../../src/doc/orient.rs) · **Module:** `crate::doc::orient` · **Size:** 192 lines · Line links as of commit `1fbf150`
+> **Source:** [src/doc/orient.rs](../../../src/doc/orient.rs) · **Module:** `crate::doc::orient` · **Size:** 192 lines · Line links as of commit `5fc101d`
 
 ## What this file is for
 

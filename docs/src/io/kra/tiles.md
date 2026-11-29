@@ -1,6 +1,6 @@
 # `src/io/kra/tiles.rs` — Krita's tiled pixel files
 
-> **Source:** [src/io/kra/tiles.rs](../../../../src/io/kra/tiles.rs) · **Module:** `crate::io::kra::tiles` · **Size:** 373 lines · Line links as of commit `1fbf150`
+> **Source:** [src/io/kra/tiles.rs](../../../../src/io/kra/tiles.rs) · **Module:** `crate::io::kra::tiles` · **Size:** 373 lines · Line links as of commit `5fc101d`
 
 ## What this file is for
 

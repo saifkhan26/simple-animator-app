@@ -1,6 +1,6 @@
 # `src/tools/lasso.rs` — turning a lasso outline into a coverage mask
 
-> **Source:** [src/tools/lasso.rs](../../../src/tools/lasso.rs) · **Module:** `crate::tools::lasso` · **Size:** 400 lines · Line links as of commit `1fbf150`
+> **Source:** [src/tools/lasso.rs](../../../src/tools/lasso.rs) · **Module:** `crate::tools::lasso` · **Size:** 400 lines · Line links as of commit `5fc101d`
 
 ## What this file is for
 

@@ -12,7 +12,10 @@ use crate::input::button_drag::{
     drag_steps, past_dead_zone, pie_slot, ButtonDrag, FLIP_PX_PER_KEY, SCRUB_PX_PER_FRAME,
 };
 use crate::tools::fill::{step_gap, MAX_EXPAND};
-use crate::tools::ActiveTool;
+use crate::tools::perspective::{GridKind, PerspectiveGrid, FAN_RAYS, MAX_DIVISIONS};
+use crate::tools::select_mask::{SelShape, SelectionMask};
+use crate::tools::{wand, ActiveTool};
+use crate::undo;
 
 /// Screen points of sideways drag that double (or halve) the brush size.
 const SIZE_PX_PER_DOUBLING: f32 = 150.0;
@@ -25,6 +28,39 @@ const MAX_RADIUS: f32 = 256.0;
 const MIN_OPACITY: f32 = 0.01;
 /// The biggest warp brush a size drag reaches, matching the Liquify slider.
 const MAX_LIQUIFY_RADIUS: f32 = 1000.0;
+/// The pixels a selection grows, shrinks or feathers by, one rung per step
+/// of drag: fine near nothing, where the soft edge of a line is caught, and
+/// coarse out to the Grow buttons' most.
+const SEL_LADDER: [u32; 20] = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, 150, 200];
+/// Fan rays a step of drag adds or takes away.
+const RAYS_PER_STEP: i32 = 4;
+/// The faintest a drag takes a guide, as its Opacity slider.
+const MIN_GRID_OPACITY: f32 = 0.05;
+
+/// What a tool adjust works from that is too big to copy with every move of
+/// the pen, as [`ButtonDragState`] is.
+pub(super) enum AdjustBase {
+    /// The Lasso's drawn shapes.
+    Selection(SelAdjust),
+    /// The Perspective tool: guide `grid` as it was at the press.
+    Grid { grid: usize, before: Box<PerspectiveGrid> },
+}
+
+/// A selection being grown or shrunk and feathered by a tool adjust. Every
+/// step works afresh from `base`, so going back and forth never wears the
+/// edge down.
+pub(super) struct SelAdjust {
+    /// Set at the first step away from the press, after any float has
+    /// landed: a press that never moves leaves the float up.
+    started: bool,
+    base: Option<SelectionMask>,
+    /// Pixels: out when positive, in when negative.
+    grow: i32,
+    feather: u32,
+    /// `base` grown by this many pixels, before the feather — kept so a step
+    /// that only feathers does not grow it all again.
+    edged: Option<(i32, Option<SelectionMask>)>,
+}
 
 /// A middle- or right-button drag under way on the canvas.
 #[derive(Clone, Copy, Debug)]
@@ -50,6 +86,8 @@ pub struct ButtonDragState {
     strength: f32,
     gap: u8,
     expand: u8,
+    tolerance: u8,
+    wand_gap: u8,
     /// Swatch under the pen, for the pie.
     pub pie_hover: Option<usize>,
 }
@@ -85,8 +123,40 @@ impl AppState {
             strength: self.brush.liquify_strength,
             gap: self.brush.fill_gap,
             expand: self.brush.fill_expand,
+            tolerance: self.wand.tolerance,
+            wand_gap: self.wand.gap,
             pie_hover: None,
         });
+        self.adjust_base = None;
+        if kind == ButtonDrag::ToolAdjust {
+            self.adjust_base = match self.tool {
+                ActiveTool::Lasso if self.sel_shape != SelShape::Wand => {
+                    Some(AdjustBase::Selection(SelAdjust {
+                        started: false,
+                        base: None,
+                        grow: 0,
+                        feather: 0,
+                        edged: None,
+                    }))
+                }
+                ActiveTool::Perspective => self.adjustable_grid().map(|i| AdjustBase::Grid {
+                    grid: i,
+                    before: Box::new(self.perspective.grids[i].clone()),
+                }),
+                _ => None,
+            };
+        }
+    }
+
+    /// The guide a tool adjust on the Perspective tool works on: the active
+    /// one, unless it is hidden or locked.
+    fn adjustable_grid(&self) -> Option<usize> {
+        let i = self.perspective.active;
+        self.perspective
+            .grids
+            .get(i)
+            .filter(|g| g.visible && !g.locked)
+            .map(|_| i)
     }
 
     /// The pen, still holding the button, is at screen point `at`.
@@ -133,7 +203,9 @@ impl AppState {
         let Some(d) = self.button_drag.take() else {
             return;
         };
+        let base = self.adjust_base.take();
         match d.kind {
+            ButtonDrag::ToolAdjust => self.finish_adjust(base),
             ButtonDrag::Flip => self.project.goto(d.start_frame),
             ButtonDrag::SwatchPie => {
                 if let Some(rgb) = d.pie_hover.and_then(|i| self.pie_colors().0.get(i).copied()) {
@@ -158,6 +230,17 @@ impl AppState {
                 self.brush.liquify_strength = d.strength;
                 self.brush.fill_gap = d.gap;
                 self.brush.fill_expand = d.expand;
+                self.wand.tolerance = d.tolerance;
+                self.wand.gap = d.wand_gap;
+                match self.adjust_base.take() {
+                    Some(AdjustBase::Selection(s)) if s.started => self.set_mask(s.base, false),
+                    Some(AdjustBase::Grid { grid, before }) => {
+                        if let Some(g) = self.perspective.grids.get_mut(grid) {
+                            *g = *before;
+                        }
+                    }
+                    _ => {}
+                }
             }
             _ => {}
         }
@@ -197,10 +280,158 @@ impl AppState {
                     self.brush.radius,
                     self.brush.liquify_strength * 100.0
                 )),
+                ActiveTool::Lasso if self.sel_shape == SelShape::Wand => Some(format!(
+                    "Tolerance {} · Gap {}",
+                    self.wand.tolerance, self.wand.gap
+                )),
+                ActiveTool::Lasso => Some(self.selection_adjust_readout()),
+                ActiveTool::Perspective => Some(self.grid_adjust_readout()),
                 _ => None,
             },
             _ => None,
         }
+    }
+
+    fn selection_adjust_readout(&self) -> String {
+        let Some(AdjustBase::Selection(s)) = &self.adjust_base else {
+            return String::new();
+        };
+        let any = if s.started {
+            s.base.is_some()
+        } else {
+            self.sel_mask.is_some() || self.selection.is_some()
+        };
+        if !any {
+            return "No selection".into();
+        }
+        let edge = if s.grow < 0 {
+            format!("Shrink {} px", -s.grow)
+        } else {
+            format!("Grow {} px", s.grow)
+        };
+        format!("{edge} · Feather {} px", s.feather)
+    }
+
+    fn grid_adjust_readout(&self) -> String {
+        let Some(g) = self.perspective.active_grid() else {
+            return "No guide".into();
+        };
+        if !g.visible {
+            return "Guide hidden".into();
+        }
+        if g.locked {
+            return "Guide locked".into();
+        }
+        let opacity = format!("Opacity {:.0}%", g.opacity * 100.0);
+        let density = match g.kind {
+            GridKind::Perspective | GridKind::Flat | GridKind::Isometric => {
+                format!("Columns {} · Rows {}", g.cols, g.rows)
+            }
+            GridKind::Ruler => format!("Divisions {}", g.divisions),
+            GridKind::Parallel => format!("Lines {}", g.rows),
+            GridKind::Point => format!("Rays {}", g.fan_rays),
+            GridKind::Ellipse => return opacity,
+            GridKind::PanHorizontal | GridKind::PanVertical | GridKind::PanLoop => {
+                format!("Curves {}", g.rows)
+            }
+            GridKind::Fisheye => format!("Arcs {}", g.rows),
+        };
+        format!("{density} · {opacity}")
+    }
+
+    /// The pen lifted off a tool adjust: a selection reshape or a guide's
+    /// change becomes one undo step, as a Grow button's or a handle drag's
+    /// does.
+    fn finish_adjust(&mut self, base: Option<AdjustBase>) {
+        match base {
+            Some(AdjustBase::Selection(s)) if s.started && s.base != self.sel_mask => {
+                self.history.push(undo::Command::Selection {
+                    before: s.base.as_ref().map(SelectionMask::pack),
+                    after: self.sel_mask.as_ref().map(SelectionMask::pack),
+                });
+            }
+            Some(AdjustBase::Grid { grid, before }) => {
+                self.grid_pose_edited(grid);
+                if let Some(after) = self.perspective.grids.get(grid) {
+                    // A grid step puts back only the motion — the opacity
+                    // here, and any key auto-key set — as the panel's
+                    // line counts are never undone either. A drag that
+                    // changed only those leaves no step that undoes nothing.
+                    let mut moved = (*before).clone();
+                    moved.restore_motion(after);
+                    if moved != *before {
+                        self.history.push(undo::Command::Grid {
+                            before,
+                            after: Box::new(after.clone()),
+                        });
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// A selection tool adjust has reached `grow` px out (in when negative)
+    /// and `feather` px of softening.
+    fn adjust_selection(&mut self, grow: i32, feather: u32) {
+        let mut s = match self.adjust_base.take() {
+            Some(AdjustBase::Selection(s)) => s,
+            other => {
+                self.adjust_base = other;
+                return;
+            }
+        };
+        if (grow, feather) != (s.grow, s.feather) {
+            s.grow = grow;
+            s.feather = feather;
+            if !s.started {
+                s.started = true;
+                self.land_float();
+                s.base = self.sel_mask.clone();
+            }
+            if let Some(base) = &s.base {
+                if s.edged.as_ref().map(|e| e.0) != Some(grow) {
+                    s.edged = Some((grow, edged(base, grow)));
+                }
+                let edge = s.edged.as_ref().and_then(|(_, m)| m.as_ref());
+                let next = match feather {
+                    0 => edge.cloned(),
+                    r => edge.and_then(|m| m.feather(r)),
+                };
+                self.set_mask(next, false);
+            }
+        }
+        self.adjust_base = Some(AdjustBase::Selection(s));
+    }
+
+    /// A guide tool adjust: `steps` more lines, rays or divisions than at the
+    /// press, and `fade` more opacity.
+    fn adjust_grid(&mut self, steps: i32, fade: f32) {
+        let Some(AdjustBase::Grid { grid, before }) = &self.adjust_base else {
+            return;
+        };
+        let Some(g) = self.perspective.grids.get_mut(*grid) else {
+            return;
+        };
+        let count = |v: u32, lo: u32| (v as i32 + steps).clamp(lo as i32, MAX_DIVISIONS as i32) as u32;
+        match g.kind {
+            GridKind::Perspective | GridKind::Flat | GridKind::Isometric => {
+                g.rows = count(before.rows, 1);
+                g.cols = count(before.cols, 1);
+            }
+            GridKind::Ruler => g.divisions = count(before.divisions, 0),
+            GridKind::Point => {
+                let (lo, hi) = (*FAN_RAYS.start() as i32, *FAN_RAYS.end() as i32);
+                g.fan_rays = (before.fan_rays as i32 + steps * RAYS_PER_STEP).clamp(lo, hi) as u32;
+            }
+            GridKind::Ellipse => {}
+            GridKind::Parallel
+            | GridKind::PanHorizontal
+            | GridKind::PanVertical
+            | GridKind::PanLoop
+            | GridKind::Fisheye => g.rows = count(before.rows, 1),
+        }
+        g.opacity = (before.opacity + fade).clamp(MIN_GRID_OPACITY, 1.0);
     }
 
     /// Tool adjust: `dx` sideways and `up` upward, in screen points from the
@@ -232,8 +463,41 @@ impl AppState {
                 self.brush.liquify_strength =
                     (d.strength + past_dead_zone(up) / OPACITY_PX).clamp(MIN_OPACITY, 1.0);
             }
+            // The magic select sets before the click what its own drag after
+            // the click sets.
+            ActiveTool::Lasso if self.sel_shape == SelShape::Wand => {
+                self.wand.tolerance = wand::step_tolerance(d.tolerance, drag_steps(dx));
+                self.wand.gap = step_gap(d.wand_gap, drag_steps(up));
+            }
+            // The drawn shapes work on the selection already made: out or in,
+            // and softer going up.
+            ActiveTool::Lasso => {
+                let feather = sel_rung(drag_steps(up)).max(0) as u32;
+                self.adjust_selection(sel_rung(drag_steps(dx)), feather);
+            }
+            ActiveTool::Perspective => self.adjust_grid(drag_steps(dx), past_dead_zone(up) / OPACITY_PX),
             _ => {}
         }
+    }
+}
+
+/// The pixels `steps` rungs of [`SEL_LADDER`] along, signed like `steps`.
+fn sel_rung(steps: i32) -> i32 {
+    let n = (steps.unsigned_abs() as usize).min(SEL_LADDER.len());
+    if n == 0 {
+        0
+    } else {
+        SEL_LADDER[n - 1] as i32 * steps.signum()
+    }
+}
+
+/// `m` grown by `grow` px, or shrunk when negative. `None` once a shrink
+/// leaves nothing.
+fn edged(m: &SelectionMask, grow: i32) -> Option<SelectionMask> {
+    match grow {
+        0 => Some(m.clone()),
+        g if g > 0 => m.grow(g as u32),
+        g => m.shrink(g.unsigned_abs()),
     }
 }
 
@@ -514,5 +778,221 @@ mod tests {
         st.button_drag_to(AT + vec2(300.0, 0.0));
         assert!(st.cancel_button_drag());
         assert_eq!(st.brush.radius, 4.0);
+    }
+
+    /// Screen points out from the press to `n` steps of a stepped value.
+    fn steps(n: f32) -> f32 {
+        8.0 + 12.0 * n
+    }
+
+    /// The Lasso drawing rectangles, with pixels 10..30 both ways selected.
+    fn selected() -> AppState {
+        let mut st = AppState::for_test();
+        st.set_tool(ActiveTool::Lasso);
+        st.sel_shape = SelShape::Rect;
+        let path = crate::tools::select_mask::rect_path((10.0, 10.0), (30.0, 30.0));
+        let m = SelectionMask::from_path(&path, (0, 0, 200, 200));
+        assert!(m.is_some());
+        st.set_mask(m, true);
+        st
+    }
+
+    fn sel_at(st: &AppState, x: i32, y: i32) -> u8 {
+        st.sel_mask.as_ref().map_or(0, |m| m.at(x, y))
+    }
+
+    #[test]
+    fn tool_adjust_grows_and_shrinks_a_selection_as_one_undo_step() {
+        let mut st = selected();
+        let before = st.sel_mask.clone();
+        st.begin_button_drag(ButtonDrag::ToolAdjust, AT);
+        st.button_drag_to(AT + vec2(steps(3.0), 0.0));
+        assert_eq!(st.button_drag_readout().as_deref(), Some("Grow 3 px · Feather 0 px"));
+        assert_eq!(sel_at(&st, 31, 20), 255, "grown");
+        assert_eq!(sel_at(&st, 36, 20), 0);
+        // Back past the press: in from the selection as it was, not the grown
+        // one.
+        st.button_drag_to(AT + vec2(-steps(2.0), 0.0));
+        assert_eq!(st.button_drag_readout().as_deref(), Some("Shrink 2 px · Feather 0 px"));
+        assert_eq!(sel_at(&st, 11, 20), 0, "shrunk");
+        assert_eq!(sel_at(&st, 20, 20), 255);
+        st.end_button_drag();
+        assert_ne!(st.sel_mask, before);
+        st.undo();
+        assert_eq!(st.sel_mask, before, "the whole drag is one step");
+    }
+
+    #[test]
+    fn tool_adjust_feathers_a_selection_going_up_and_not_down() {
+        let mut st = selected();
+        st.begin_button_drag(ButtonDrag::ToolAdjust, AT);
+        st.button_drag_to(AT + vec2(0.0, steps(4.0)));
+        assert_eq!(sel_at(&st, 9, 20), 0, "down feathers nothing");
+        st.button_drag_to(AT + vec2(0.0, -steps(4.0)));
+        assert_eq!(st.button_drag_readout().as_deref(), Some("Grow 0 px · Feather 4 px"));
+        let (out, edge) = (sel_at(&st, 9, 20), sel_at(&st, 10, 20));
+        assert!(out > 0 && edge < 255, "soft edge: {out} {edge}");
+        st.end_button_drag();
+    }
+
+    #[test]
+    fn esc_puts_back_a_selection_shrunk_away_and_a_still_press_records_nothing() {
+        let mut st = selected();
+        let before = st.sel_mask.clone();
+        st.begin_button_drag(ButtonDrag::ToolAdjust, AT);
+        st.button_drag_to(AT + vec2(-steps(12.0), 0.0));
+        assert!(st.sel_mask.is_none(), "shrunk to nothing");
+        assert_eq!(st.button_drag_readout().as_deref(), Some("Shrink 25 px · Feather 0 px"));
+        assert!(st.cancel_button_drag());
+        assert_eq!(st.sel_mask, before);
+        st.end_button_drag();
+
+        // In the dead zone, nothing changes and nothing is recorded: one undo
+        // takes off the setup's own selection.
+        st.begin_button_drag(ButtonDrag::ToolAdjust, AT);
+        st.button_drag_to(AT + vec2(5.0, -5.0));
+        st.end_button_drag();
+        assert_eq!(st.sel_mask, before);
+        st.undo();
+        assert!(st.sel_mask.is_none());
+    }
+
+    #[test]
+    fn tool_adjust_with_nothing_selected_says_so() {
+        let mut st = selected();
+        st.set_mask(None, false);
+        st.begin_button_drag(ButtonDrag::ToolAdjust, AT);
+        st.button_drag_to(AT + vec2(steps(3.0), -steps(3.0)));
+        assert!(st.sel_mask.is_none());
+        assert_eq!(st.button_drag_readout().as_deref(), Some("No selection"));
+        st.end_button_drag();
+    }
+
+    #[test]
+    fn tool_adjust_tunes_the_magic_select_before_its_click() {
+        let mut st = AppState::for_test();
+        st.set_tool(ActiveTool::Lasso);
+        st.sel_shape = SelShape::Wand;
+        st.wand.tolerance = 24;
+        st.wand.gap = 0;
+        st.begin_button_drag(ButtonDrag::ToolAdjust, AT);
+        st.button_drag_to(AT + vec2(steps(2.0), -steps(1.0)));
+        assert_eq!(st.wand.tolerance, wand::step_tolerance(24, 2));
+        assert_eq!(st.wand.gap, step_gap(0, 1));
+        assert_ne!((st.wand.tolerance, st.wand.gap), (24, 0));
+        let text = format!("Tolerance {} · Gap {}", st.wand.tolerance, st.wand.gap);
+        assert_eq!(st.button_drag_readout(), Some(text));
+        assert!(st.cancel_button_drag());
+        assert_eq!((st.wand.tolerance, st.wand.gap), (24, 0));
+        assert!(st.sel_mask.is_none(), "it picks nothing");
+    }
+
+    /// How long each step of a selection tool adjust takes on a big
+    /// ellipse: grow, shrink and feather, outline included.
+    /// `cargo test --release perf_selection_adjust -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn perf_selection_adjust() {
+        for (w, h) in [(1920, 1080), (3840, 2160)] {
+            let mut st = AppState::for_test();
+            st.set_tool(ActiveTool::Lasso);
+            st.sel_shape = SelShape::Ellipse;
+            let (a, b) = ((w as f32 * 0.05, h as f32 * 0.05), (w as f32 * 0.95, h as f32 * 0.95));
+            let path = crate::tools::select_mask::ellipse_path(a, b);
+            st.set_mask(SelectionMask::from_path(&path, (0, 0, w, h)), true);
+            st.begin_button_drag(ButtonDrag::ToolAdjust, AT);
+            for (name, to) in [
+                ("grow 1", vec2(steps(1.0), 0.0)),
+                ("grow 4", vec2(steps(4.0), 0.0)),
+                ("grow 20", vec2(steps(11.0), 0.0)),
+                ("shrink 4", vec2(-steps(4.0), 0.0)),
+                ("feather 4", vec2(0.0, -steps(4.0))),
+                ("grow 4 feather 4", vec2(steps(4.0), -steps(4.0))),
+            ] {
+                let t = std::time::Instant::now();
+                st.button_drag_to(AT + to);
+                println!("{w}x{h} {name}: {:.1} ms", t.elapsed().as_secs_f64() * 1e3);
+            }
+            st.end_button_drag();
+            // The parts of a step on their own.
+            let m = st.sel_mask.clone().unwrap();
+            let t = std::time::Instant::now();
+            let g = m.grow(4).unwrap();
+            println!("  grow alone: {:.1} ms", t.elapsed().as_secs_f64() * 1e3);
+            let t = std::time::Instant::now();
+            let _ = m.feather(4);
+            println!("  feather alone: {:.1} ms", t.elapsed().as_secs_f64() * 1e3);
+            let t = std::time::Instant::now();
+            let _ = g.contours();
+            println!("  outline: {:.1} ms", t.elapsed().as_secs_f64() * 1e3);
+        }
+    }
+
+    /// The Perspective tool with one fresh guide of `kind`, active.
+    fn guide(kind: GridKind) -> AppState {
+        let mut st = AppState::for_test();
+        st.set_tool(ActiveTool::Perspective);
+        st.perspective.grids = vec![PerspectiveGrid::fresh(kind)];
+        st.perspective.active = 0;
+        st
+    }
+
+    #[test]
+    fn tool_adjust_sets_a_guides_lines_and_opacity() {
+        let mut st = guide(GridKind::Flat);
+        let g0 = st.perspective.grids[0].clone();
+        st.begin_button_drag(ButtonDrag::ToolAdjust, AT);
+        // Down fades it.
+        st.button_drag_to(AT + vec2(steps(3.0), 8.0 + 60.0));
+        let g = &st.perspective.grids[0];
+        assert_eq!((g.cols, g.rows), (g0.cols + 3, g0.rows + 3));
+        assert!((g.opacity - (g0.opacity - 0.2)).abs() < 1e-4, "{}", g.opacity);
+        let text = format!("Columns {} · Rows {} · Opacity {:.0}%", g.cols, g.rows, g.opacity * 100.0);
+        assert_eq!(st.button_drag_readout(), Some(text));
+        st.end_button_drag();
+        // Undo puts back the opacity, as for a handle drag; the line counts
+        // stay, as the panel's do.
+        st.undo();
+        let g = &st.perspective.grids[0];
+        assert_eq!(g.opacity, g0.opacity);
+        assert_eq!(g.rows, g0.rows + 3);
+    }
+
+    #[test]
+    fn tool_adjust_steps_each_guides_own_count() {
+        let mut st = guide(GridKind::Point);
+        let rays = st.perspective.grids[0].fan_rays;
+        st.begin_button_drag(ButtonDrag::ToolAdjust, AT);
+        st.button_drag_to(AT + vec2(steps(2.0), 0.0));
+        assert_eq!(st.perspective.grids[0].fan_rays, rays + 2 * RAYS_PER_STEP as u32);
+        st.end_button_drag();
+
+        let mut st = guide(GridKind::Ruler);
+        st.perspective.grids[0].divisions = 1;
+        st.begin_button_drag(ButtonDrag::ToolAdjust, AT);
+        st.button_drag_to(AT + vec2(-steps(5.0), 0.0));
+        assert_eq!(st.perspective.grids[0].divisions, 0, "down to none, no further");
+        assert!(st.button_drag_readout().unwrap().starts_with("Divisions 0 · "));
+        st.end_button_drag();
+    }
+
+    #[test]
+    fn tool_adjust_leaves_a_locked_guide_alone_and_esc_puts_one_back() {
+        let mut st = guide(GridKind::Flat);
+        st.perspective.grids[0].locked = true;
+        let g0 = st.perspective.grids[0].clone();
+        st.begin_button_drag(ButtonDrag::ToolAdjust, AT);
+        st.button_drag_to(AT + vec2(steps(3.0), -100.0));
+        assert_eq!(st.perspective.grids[0], g0);
+        assert_eq!(st.button_drag_readout().as_deref(), Some("Guide locked"));
+        st.end_button_drag();
+
+        st.perspective.grids[0].locked = false;
+        let g0 = st.perspective.grids[0].clone();
+        st.begin_button_drag(ButtonDrag::ToolAdjust, AT);
+        st.button_drag_to(AT + vec2(steps(3.0), -100.0));
+        assert_ne!(st.perspective.grids[0], g0);
+        assert!(st.cancel_button_drag());
+        assert_eq!(st.perspective.grids[0], g0);
     }
 }
