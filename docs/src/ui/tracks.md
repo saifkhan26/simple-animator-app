@@ -567,7 +567,7 @@ The tooltip for a bar: which drawing, its frames and hold length.
 fn context_menu(state: &mut AppState, ui: &mut egui::Ui)
 ```
 
-The right-click menu on the tracks: delete drawings (leave blank / close gap), set timing "on N", select and similar
+The right-click menu on the tracks: delete drawings (leave a gap / close gap), set timing "on N", select and similar
 actions. Its **Range** submenu reworks each run of selected drawings — Reverse, Swing, Repeat ×N and Stretch to a
 length typed as frames or as the frame box's arithmetic (`*1.5`) — through the `AppState::*_track_selection` commands
 in [app.rs](../app.md) and `Project::rework_runs` in [doc/project.rs](../doc/project.md). Its **Drawing** submenu

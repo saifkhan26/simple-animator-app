@@ -646,8 +646,33 @@ impl Canvas {
 
     /// Nothing drawn: no pixel has any alpha.
     pub fn is_blank(&self) -> bool {
+        // Unpacked to be drawn on and nothing drawn yet — the drawing under
+        // the pen at rest: its packed copy says the same, for far less.
+        if let Some((_, packed)) = self.unwritten() {
+            return no_alpha(packed);
+        }
         match &self.store {
             Store::Full(p) | Store::Packed { pixels: p, .. } => no_alpha(p),
+        }
+    }
+
+    /// A canvas with one covered pixel: a drawing, where a blank one would be
+    /// a gap in the timeline.
+    #[cfg(test)]
+    pub fn marked(width: u32, height: u32) -> Self {
+        let mut c = Self::new(width, height);
+        c.pixels_mut()[3] = 255;
+        c
+    }
+
+    /// Blank for certain without reading a pixel: packed to nothing, as a
+    /// fresh or cleared canvas is. `false` only means it would take a read
+    /// to tell — see [`Canvas::is_blank`].
+    pub fn surely_blank(&self) -> bool {
+        match (&self.store, self.unwritten()) {
+            (_, Some((_, packed))) => packed.is_empty(),
+            (Store::Packed { pixels, .. }, _) => pixels.is_empty(),
+            (Store::Full(_), None) => false,
         }
     }
 
@@ -831,6 +856,25 @@ mod tests {
         assert!(c.pack());
         assert_eq!(c.px(0, 0), [9, 0, 0, 0]);
         assert_eq!(c.px(10, 5), [9, 8, 7, 255]);
+    }
+
+    /// Blank — a gap in the timeline — reads the same packed, unpacked
+    /// ahead of a write, and written; and `surely_blank` never says yes to
+    /// a drawing.
+    #[test]
+    fn blank_reads_the_same_however_the_pixels_are_held() {
+        let mut c = Canvas::new(40, 30);
+        assert!(c.is_blank() && c.surely_blank());
+        c.unpack();
+        assert!(c.is_blank() && c.surely_blank(), "unpacked, nothing written");
+        c.pixels_mut()[0] = 9;
+        assert!(c.is_blank(), "colour without coverage is still blank");
+        assert!(!c.surely_blank(), "but it takes a read to tell");
+        let mut d = sparse();
+        assert!(!d.is_blank() && !d.surely_blank());
+        d.pack();
+        d.unpack();
+        assert!(!d.is_blank() && !d.surely_blank());
     }
 
     #[test]

@@ -168,7 +168,11 @@ fn hit_test(state: &AppState, g: &Geo, p: Pos2) -> Option<Hit> {
         return None;
     }
     let frame = f as usize;
-    let block = state.project.block_at(layer, frame);
+    // A gap is empty space: nothing there to pick, drag or retime.
+    let block = state
+        .project
+        .block_at(layer, frame)
+        .filter(|b| !is_gap(state, b.layer, b.start));
     let edge = block.is_some_and(|b| {
         let span = b.span(g.frame_count);
         let zone = EDGE_GRAB.min(span.len() as f32 * g.fw / 3.0).max(2.0);
@@ -180,6 +184,24 @@ fn hit_test(state: &AppState, g: &Geo, p: Pos2) -> Option<Hit> {
         block,
         edge,
     })
+}
+
+/// Whether the key on `start` of `layer` is a gap — a blank cell, not one
+/// made on purpose to draw on — which the tracks show as the empty space it
+/// is. Known blanks only ([`AppState::known_gap`]): `paint` scans what is on
+/// show.
+fn is_gap(state: &AppState, layer: usize, start: usize) -> bool {
+    state
+        .project
+        .layers
+        .get(layer)
+        .and_then(|l| l.exposures.get(start).copied().flatten())
+        .is_some_and(|id| state.known_gap(id))
+}
+
+/// Whether `layer` has a key on `frame` that shows a drawing, not a gap.
+fn drawing_key(state: &AppState, layer: usize, frame: usize) -> bool {
+    state.project.layers[layer].is_key(frame) && !is_gap(state, layer, frame)
 }
 
 /// What letting go right now would do.
@@ -329,11 +351,16 @@ pub fn show(state: &mut AppState, ui: &mut egui::Ui) {
         // The menu acts on the selection and on the slot it was opened over,
         // so both follow the right-click first.
         if let Some(h) = resp.interact_pointer_pos().and_then(|p| hit_test(state, &g, p)) {
-            if let Some(b) = h.block {
-                if !state.track_sel.contains(&(b.layer, b.start)) {
-                    state.track_sel = [(b.layer, b.start)].into_iter().collect();
-                    state.track_anchor = Some((h.layer, h.frame));
+            match h.block {
+                Some(b) => {
+                    if !state.track_sel.contains(&(b.layer, b.start)) {
+                        state.track_sel = [(b.layer, b.start)].into_iter().collect();
+                        state.track_anchor = Some((h.layer, h.frame));
+                    }
                 }
+                // On empty space the menu mustn't act on drawings picked
+                // somewhere else.
+                None => state.track_sel.clear(),
             }
             state.project.current_layer = h.layer;
             state.project.goto(h.frame);
@@ -456,7 +483,7 @@ fn click(state: &mut AppState, h: Hit, mods: egui::Modifiers) {
             .flat_map(|l| state.project.blocks(l))
             .filter(|b| {
                 let s = b.span(fc);
-                s.start <= f1 && s.end > f0
+                s.start <= f1 && s.end > f0 && !is_gap(state, b.layer, b.start)
             })
             .map(|b| (b.layer, b.start))
             .collect();
@@ -1101,7 +1128,8 @@ fn paint(
         let preview = match target {
             Some(Target::Edge { block, new_len, .. }) if block.layer == layer => {
                 let mut l = state.project.layers[layer].clone();
-                layer_retime(&mut l, fc, block, new_len, || PREVIEW_BLANK);
+                let gap_after = block.len.is_some_and(|n| is_gap(state, layer, block.start + n));
+                layer_retime(&mut l, fc, block, new_len, gap_after, || PREVIEW_BLANK);
                 Some(l.exposures)
             }
             // Only the rows the move changes read as a preview.
@@ -1157,6 +1185,12 @@ fn paint(
                 }
             }
         };
+        // A gap is empty space: no bar, no key mark. A blank drawing made on
+        // purpose shows, faintly, with a ring for its key.
+        let on_purpose = b.cell == PREVIEW_BLANK || state.project.blank_drawings.contains(&b.cell);
+        if blank && !on_purpose {
+            continue;
+        }
         let selected = !b.preview && state.track_sel.contains(&(b.layer, b.start));
         let hovered = hover
             .and_then(|h| h.block)
@@ -1184,13 +1218,13 @@ fn paint(
             }
         }
 
-        // The key: a filled dot for a drawing, a ring for a blank.
+        // The key: a dot in the middle of the drawing's first frame, under
+        // that frame's number on the ruler (and on the playhead's line).
         let r = 2.5f32.min(rect.width() / 2.0 - 1.0).max(1.0);
-        let dot = if rect.width() >= 12.0 {
-            pos2(rect.min.x + 6.5, rect.center().y)
-        } else {
-            rect.center()
-        };
+        let dot = pos2(
+            g.x(b.start as f32 + 0.5).min(rect.max.x - r).max(rect.min.x + r),
+            rect.center().y,
+        );
         let ink = if selected {
             theme::accent_text()
         } else {
@@ -1202,12 +1236,13 @@ fn paint(
             painter.circle_filled(dot, r, ink);
         }
 
-        // The drawing's number, on a layer that reuses drawings.
+        // The drawing's number, on a layer that reuses drawings, where it
+        // fits beside the dot.
         let number = numbers
             .get(&b.layer)
-            .filter(|_| !blank && b.cell != PREVIEW_BLANK && rect.width() >= 20.0)
             .and_then(|ids| ids.iter().position(|&d| d == b.cell))
-            .map(|i| (i + 1).to_string());
+            .map(|i| (i + 1).to_string())
+            .filter(|n| dot.x + r + 3.0 + n.len() as f32 * 6.0 <= rect.max.x - 2.0);
         // Room it takes from the hold length: a digit is about 6 points.
         let number_w = number.as_ref().map_or(0.0, |n| n.len() as f32 * 6.0 + 4.0);
         if let Some(n) = number {
@@ -1273,8 +1308,7 @@ fn paint(
     if let Some(src) = state.project.key_link(cur_layer) {
         let row = g.row(cur_layer);
         if g.rows.contains(&cur_layer) && row.intersects(g.tracks) {
-            let (own, linked) = (&state.project.layers[cur_layer], &state.project.layers[src]);
-            for f in (0..fc).filter(|&f| linked.is_key(f) && !own.is_key(f)) {
+            for f in (0..fc).filter(|&f| drawing_key(state, src, f) && !drawing_key(state, cur_layer, f)) {
                 let x = g.x(f as f32 + 0.5);
                 if x < g.tracks.min.x || x > g.tracks.max.x {
                     continue;
@@ -1515,16 +1549,22 @@ fn context_menu(state: &mut AppState, ui: &mut egui::Ui) {
         .response
         .on_hover_text("Reverse, swing, repeat or stretch each run of selected drawings");
         if ui
-            .add(egui::Button::new("Delete").shortcut_text(del))
-            .on_hover_text("Leave the frames blank — nothing else moves")
+            .add(egui::Button::new("Delete drawing").shortcut_text(del))
+            .on_hover_text(
+                "Leave the frames empty — nothing else moves. Partway through a drawing's hold, \
+                 it keeps the frames before the playhead.",
+            )
             .clicked()
         {
             state.clear_track_selection();
             ui.close_menu();
         }
         if ui
-            .add(egui::Button::new("Delete and close gap").shortcut_text(close))
-            .on_hover_text("Remove the frames — later drawings on the layer slide up")
+            .add(egui::Button::new("Delete drawing and close gap").shortcut_text(close))
+            .on_hover_text(
+                "Remove the frames — later drawings on the layer slide up. Partway through a \
+                 drawing's hold, it keeps the frames before the playhead.",
+            )
             .clicked()
         {
             state.close_track_selection();
@@ -1795,6 +1835,118 @@ mod tests {
         frame(&ctx, &mut state, vec![right(at(5, 0), false)], m);
         state.substitute_drawing(first);
         assert_eq!(row(&state.project, 0), vec![1, 1, 3, 3, 3, 1, 1, 1]);
+    }
+
+    /// A click on a held frame picks the drawing and puts the playhead there;
+    /// Delete then keeps the frames before it. What's left is empty space:
+    /// a click there picks nothing.
+    #[test]
+    fn delete_from_a_held_frame_then_a_click_in_the_gap_picks_nothing() {
+        let mut state = AppState::for_test();
+        state.project = sheet(8, &[0, 3, 7]);
+        let ctx = egui::Context::default();
+        let left = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let m = egui::Modifiers::NONE;
+        frame(&ctx, &mut state, vec![], m);
+        frame(&ctx, &mut state, vec![egui::Event::PointerMoved(at(5, 0)), left(at(5, 0), true)], m);
+        frame(&ctx, &mut state, vec![left(at(5, 0), false)], m);
+        assert_eq!(state.track_selection(), [(0, 3)]);
+        assert_eq!(state.project.current_frame, 5);
+        state.dispatch(crate::input::shortcuts::Action::TrackClear);
+        assert_eq!(row(&state.project, 0), vec![1, 1, 1, 4, 4, 0, 0, 8]);
+        for _ in 0..30 {
+            frame(&ctx, &mut state, vec![], m);
+        }
+        frame(&ctx, &mut state, vec![egui::Event::PointerMoved(at(6, 0)), left(at(6, 0), true)], m);
+        frame(&ctx, &mut state, vec![left(at(6, 0), false)], m);
+        assert_eq!(state.project.current_frame, 6, "the click still moves the playhead");
+        assert!(state.track_sel.is_empty(), "nothing to pick in a gap");
+        // Dragging from the gap moves nothing either.
+        let before = state.project.layers[0].exposures.clone();
+        drag(&mut state, at(6, 0), at(1, 0), m);
+        assert_eq!(state.project.layers[0].exposures, before);
+    }
+
+    /// Insert blank key makes a drawing to draw on: it shows — a ring for its
+    /// key — and a click picks it, where a gap would show nothing.
+    #[test]
+    fn an_inserted_blank_key_shows_and_can_be_picked() {
+        let mut state = AppState::for_test();
+        state.project = sheet(8, &[0]);
+        state.project.goto(3);
+        state.project.insert_blank_key_here();
+        let ctx = egui::Context::default();
+        let left = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let m = egui::Modifiers::NONE;
+        let raw = |events| egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(900.0, 300.0))),
+            events,
+            ..Default::default()
+        };
+        let mut rings = Vec::new();
+        for _ in 0..3 {
+            let out = ctx.run(raw(vec![]), |ctx| {
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::none())
+                    .show(ctx, |ui| show(&mut state, ui));
+            });
+            rings = out
+                .shapes
+                .iter()
+                .filter_map(|c| match &c.shape {
+                    egui::Shape::Circle(d) if d.fill == Color32::TRANSPARENT && d.stroke.width > 0.0 => Some(d.center.x),
+                    _ => None,
+                })
+                .collect();
+        }
+        assert_eq!(rings.len(), 1, "one ring, for the blank key");
+        assert!((rings[0] - at(3, 0).x).abs() < 0.01);
+        frame(&ctx, &mut state, vec![egui::Event::PointerMoved(at(4, 0)), left(at(4, 0), true)], m);
+        frame(&ctx, &mut state, vec![left(at(4, 0), false)], m);
+        assert_eq!(state.track_selection(), [(0, 3)]);
+    }
+
+    /// The key's dot sits in the middle of its frame — under that frame's
+    /// number on the ruler — not tucked against the bar's left end.
+    #[test]
+    fn a_key_dot_sits_under_its_frame_number() {
+        let mut state = AppState::for_test();
+        state.project = sheet(8, &[0, 3]);
+        let ctx = egui::Context::default();
+        let raw = || egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(900.0, 300.0))),
+            ..Default::default()
+        };
+        let mut dots = Vec::new();
+        for _ in 0..3 {
+            let out = ctx.run(raw(), |ctx| {
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::none())
+                    .show(ctx, |ui| show(&mut state, ui));
+            });
+            dots = out
+                .shapes
+                .iter()
+                .filter_map(|c| match &c.shape {
+                    egui::Shape::Circle(d) if (d.center.y - at(0, 0).y).abs() < 1.0 => Some(d.center.x),
+                    _ => None,
+                })
+                .collect();
+        }
+        assert_eq!(dots.len(), 2, "{dots:?}");
+        for (x, f) in dots.into_iter().zip([0, 3]) {
+            assert!((x - at(f, 0).x).abs() < 0.01, "frame {f}: dot at {x}, frame centre {}", at(f, 0).x);
+        }
     }
 
     #[test]

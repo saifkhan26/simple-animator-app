@@ -81,12 +81,13 @@ fn encode(project: &Project) -> Result<(Vec<u8>, u64)> {
     // — measured at 3 MiB/s, about thirty times slower than with it.
     let enc = ZlibEncoder::new(out, level());
     let buf = BufWriter::with_capacity(BUF, enc);
-    let w = if plain {
+    let mut w = if plain {
         postcard::to_io(&crate::io::legacy::ProjectV8Ref::of(project), buf)
     } else {
         postcard::to_io(project, buf)
     }
     .context("serialising project")?;
+    write_extras(&mut w, project).context("writing extras")?;
     // `into_inner` flushes on the way out, so the tail of the buffer reaches
     // the compressor; a write error surfaces here rather than being swallowed
     // by a `Drop`.
@@ -114,34 +115,127 @@ fn decode_from(mut input: impl Read) -> Result<Project> {
         bail!("not an Animator project file");
     }
     let version = u32::from_le_bytes([head[4], head[5], head[6], head[7]]);
-    let mut project: Project = match version {
-        9 => stream(input).context("parsing project body")?,
-        8 => stream::<crate::io::legacy::ProjectV8>(input)
-            .context("parsing v8 project body")?
-            .into(),
-        7 => stream::<crate::io::legacy::ProjectV7>(input)
-            .context("parsing v7 project body")?
-            .into(),
-        6 => stream::<crate::io::legacy::ProjectV6>(input)
-            .context("parsing v6 project body")?
-            .into(),
+    let (mut project, extras): (Project, Extras) = match version {
+        9 => {
+            let (p, rest) = stream::<Project, _>(input).context("parsing project body")?;
+            (p, read_extras(rest))
+        }
+        8 => {
+            let (p, rest) = stream::<crate::io::legacy::ProjectV8, _>(input).context("parsing v8 project body")?;
+            (p.into(), read_extras(rest))
+        }
+        7 => {
+            let (p, _) = stream::<crate::io::legacy::ProjectV7, _>(input).context("parsing v7 project body")?;
+            (p.into(), Extras::default())
+        }
+        6 => {
+            let (p, _) = stream::<crate::io::legacy::ProjectV6, _>(input).context("parsing v6 project body")?;
+            (p.into(), Extras::default())
+        }
         _ => {
             let mut body = Vec::new();
             input.read_to_end(&mut body).context("reading project body")?;
-            decode_uncompressed(version, &body)?
+            (decode_uncompressed(version, &body)?, Extras::default())
         }
     };
+    extras.apply(&mut project);
     // A file another build wrote, or one damaged, could break the group
     // invariants everything else relies on.
     project.normalize_groups();
     Ok(project)
 }
 
-/// Parse a deflated postcard body as it inflates.
-fn stream<T: serde::de::DeserializeOwned>(body: impl Read) -> Result<T> {
+/// Parse a deflated postcard body as it inflates. Hands back what is left
+/// after it — the extras, if any ([`write_extras`]).
+fn stream<T: serde::de::DeserializeOwned, R: Read>(body: R) -> Result<(T, BufReader<ZlibDecoder<R>>)> {
     let inflated = BufReader::with_capacity(BUF, ZlibDecoder::new(body));
     let mut de = postcard::Deserializer::from_flavor(Stream::new(inflated));
-    Ok(T::deserialize(&mut de)?)
+    let t = T::deserialize(&mut de)?;
+    Ok((t, de.finalize()?))
+}
+
+/// What a file can carry after the project itself: sections of
+/// `tag | length (u32 LE) | postcard`, inside the deflated body, after the
+/// last byte of the project.
+///
+/// No build before them reads past the project — postcard stops at its end —
+/// so writing them moves no version: an older build opens the file as if
+/// they weren't there (and drops them if it saves). A file with nothing to
+/// carry is written exactly as before. An unknown tag is skipped, so later
+/// sections can join without another format change.
+#[derive(Default)]
+struct Extras {
+    /// (layer, frame) of each key showing a blank drawing made on purpose
+    /// ([`Project::blank_drawings`]) and still blank, so a reopened file
+    /// shows them as drawings, not gaps.
+    blank_keys: Vec<(u32, u32)>,
+}
+
+/// Tag of [`Extras::blank_keys`].
+const BLANK_KEYS: &[u8; 4] = b"BLNK";
+
+/// The most a file's extras are read to: a bad length can't make a load
+/// swallow the disk.
+const EXTRAS_MAX: u64 = 64 << 20;
+
+impl Extras {
+    fn of(project: &Project) -> Self {
+        let mut blank_keys = Vec::new();
+        for (li, l) in project.layers.iter().enumerate() {
+            for (f, e) in l.exposures.iter().enumerate() {
+                if let Some(id) = *e {
+                    if project.blank_drawings.contains(&id) && project.cell_blank(id) {
+                        blank_keys.push((li as u32, f as u32));
+                    }
+                }
+            }
+        }
+        Self { blank_keys }
+    }
+
+    fn apply(self, project: &mut Project) {
+        for (l, f) in self.blank_keys {
+            let key = project.layers.get(l as usize).and_then(|l| l.exposures.get(f as usize).copied().flatten());
+            if let Some(id) = key {
+                project.blank_drawings.insert(id);
+            }
+        }
+    }
+}
+
+/// Append `project`'s [`Extras`] after its body; nothing at all when it has
+/// none.
+fn write_extras(w: &mut impl Write, project: &Project) -> Result<()> {
+    let extras = Extras::of(project);
+    if !extras.blank_keys.is_empty() {
+        let bytes = postcard::to_stdvec(&extras.blank_keys)?;
+        w.write_all(BLANK_KEYS)?;
+        w.write_all(&(bytes.len() as u32).to_le_bytes())?;
+        w.write_all(&bytes)?;
+    }
+    Ok(())
+}
+
+/// The [`Extras`] after a project's body. A damaged or cut-short tail is
+/// ignored rather than refusing the drawings before it.
+fn read_extras(rest: impl Read) -> Extras {
+    let mut bytes = Vec::new();
+    if rest.take(EXTRAS_MAX).read_to_end(&mut bytes).is_err() {
+        return Extras::default();
+    }
+    let mut extras = Extras::default();
+    let mut at = &bytes[..];
+    while at.len() >= 8 {
+        let (tag, len) = (&at[..4], u32::from_le_bytes([at[4], at[5], at[6], at[7]]) as usize);
+        let Some(body) = at.get(8..8 + len) else {
+            break;
+        };
+        if tag == BLANK_KEYS {
+            extras.blank_keys = postcard::from_bytes(body).unwrap_or_default();
+        }
+        at = &at[8 + len..];
+    }
+    extras
 }
 
 /// A postcard flavor that reads from a stream. A byte string — a cell's
@@ -437,6 +531,95 @@ mod tests {
         let mut p = q;
         p.layers.iter_mut().for_each(|l| l.blend = BlendMode::Normal);
         assert_eq!(version_of(&encode(&p).unwrap().0), PLAIN_VERSION);
+    }
+
+    /// Two frames with a blank key inserted on frame 1 — a blank drawing made
+    /// to draw on — over a drawing on frame 0.
+    fn with_blank_key() -> Project {
+        let mut p = Project::new(6, 4, 12.0);
+        p.cell_mut(0).unwrap().pixels_mut()[3] = 255;
+        p.add_frame();
+        p.goto(1);
+        p.insert_blank_key_here();
+        p
+    }
+
+    /// The deflated body of a file: what follows the header, inflated.
+    fn body_of(bytes: &[u8]) -> Vec<u8> {
+        let mut body = Vec::new();
+        ZlibDecoder::new(&bytes[8..]).read_to_end(&mut body).unwrap();
+        body
+    }
+
+    /// A blank key inserted to draw on comes back from the file as one, not
+    /// as a gap; one drawn on since needs no mark, and gets none.
+    #[test]
+    fn blank_keys_made_on_purpose_survive_a_reopen() {
+        let mut p = with_blank_key();
+        assert!(!p.is_gap_key(0, 1));
+        let q = decode(&encode(&p).unwrap().0).unwrap();
+        let id = q.layers[0].exposures[1].unwrap();
+        assert!(q.blank_drawings.contains(&id) && !q.is_gap_key(0, 1));
+        assert_eq!(q.blank_drawings.len(), 1);
+        // Drawn on: an ordinary drawing, nothing extra to carry.
+        let id = p.layers[0].exposures[1].unwrap();
+        p.cell_mut(id).unwrap().pixels_mut()[3] = 255;
+        let q = decode(&encode(&p).unwrap().0).unwrap();
+        assert!(q.blank_drawings.is_empty());
+    }
+
+    /// With nothing to carry, the file is byte for byte what it was before
+    /// extras existed.
+    #[test]
+    fn a_file_with_no_extras_is_unchanged() {
+        let mut p = with_blank_key();
+        let id = p.layers[0].exposures[1].unwrap();
+        p.blank_drawings.remove(&id);
+        let plain = encode(&p).unwrap().0;
+        let body = body_of(&plain);
+        let (_, rest) = postcard::take_from_bytes::<crate::io::legacy::ProjectV8>(&body).unwrap();
+        assert!(rest.is_empty(), "nothing after the project");
+    }
+
+    /// What older builds do with a file that has extras: read the project
+    /// and stop, both ways they have read — streamed and from a slice — so
+    /// they open it, the blank key reading as a gap there.
+    #[test]
+    fn an_older_build_opens_a_file_with_extras() {
+        let mut p = with_blank_key();
+        let bytes = encode(&p).unwrap().0;
+        assert_eq!(version_of(&bytes), PLAIN_VERSION, "no version moved");
+        let body = body_of(&bytes);
+        let (old, rest) = postcard::take_from_bytes::<crate::io::legacy::ProjectV8>(&body).unwrap();
+        assert_eq!(&rest[..4], BLANK_KEYS);
+        let old: Project = old.into();
+        assert!(old.blank_drawings.is_empty());
+        assert_eq!(old.layers[0].exposures, p.layers[0].exposures);
+        assert!(postcard::from_bytes::<crate::io::legacy::ProjectV8>(&body).is_ok());
+        // A project with a blend mode is the current version: the same.
+        p.layers[0].blend = BlendMode::Screen;
+        let body = body_of(&encode(&p).unwrap().0);
+        let (_, rest) = postcard::take_from_bytes::<Project>(&body).unwrap();
+        assert_eq!(&rest[..4], BLANK_KEYS);
+        let q = decode(&encode(&p).unwrap().0).unwrap();
+        assert!(!q.is_gap_key(0, 1));
+    }
+
+    /// A damaged tail costs the extras, never the drawings.
+    #[test]
+    fn a_damaged_tail_is_ignored() {
+        let p = with_blank_key();
+        let mut body = postcard::to_stdvec(&crate::io::legacy::ProjectV8Ref::of(&p)).unwrap();
+        body.extend_from_slice(BLANK_KEYS);
+        body.extend_from_slice(&u32::MAX.to_le_bytes());
+        body.extend_from_slice(&[1, 2, 3]);
+        let mut bytes = MAGIC.to_vec();
+        bytes.extend_from_slice(&PLAIN_VERSION.to_le_bytes());
+        let mut enc = ZlibEncoder::new(bytes, Compression::default());
+        enc.write_all(&body).unwrap();
+        let q = decode(&enc.finish().unwrap()).unwrap();
+        assert!(q.blank_drawings.is_empty());
+        assert_eq!(q.layers[0].exposures, p.layers[0].exposures);
     }
 
     /// The v8 written for a plain project and the v8 an older build wrote are

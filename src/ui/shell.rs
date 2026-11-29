@@ -2013,12 +2013,19 @@ fn timeline_content(state: &mut AppState, ctx: &egui::Context, ui: &mut egui::Ui
             state.duplicate_frames();
         }
         let del_base = if n == 1 {
-            "Delete this frame, on the selected layers — later drawings slide up".to_string()
+            "Delete this frame, on the selected layers — later drawings slide up, the playhead steps back"
+                .to_string()
         } else {
-            format!("Delete {n} frames from this one, on the selected layers — later drawings slide up")
+            format!(
+                "Delete {n} frames from this one, on the selected layers — later drawings slide up, \
+                 the playhead steps back"
+            )
         };
         let del_tip = tip(state, Action::FrameDelete, &del_base);
-        if theme::icon_button(ui, ic::TRASH, &del_tip).clicked() {
+        // A minus beside the plus: it takes time away, as the plus adds it.
+        // A bin would read as "delete what's picked" — the drawings, which
+        // is the Delete key's.
+        if theme::icon_button(ui, ic::MINUS, &del_tip).clicked() {
             state.delete_frames();
         }
 
@@ -14595,7 +14602,7 @@ mod wheel_tests {
         let (w, h) = (state.project.width, state.project.height);
         for f in [0, 3, 6, 9] {
             let id = state.project.cells.len();
-            state.project.cells.push(crate::doc::canvas::Canvas::new(w, h).into());
+            state.project.cells.push(crate::doc::canvas::Canvas::marked(w, h).into());
             state.project.layers[0].set_key(f, id);
         }
         state.project.add_layer();
@@ -16511,7 +16518,7 @@ mod window_layout_tests {
         let shapes = settle(&ctx, &mut show);
         let t = texts(&shapes);
         let at = |s: &str| t.iter().find(|(x, _)| x == s).unwrap_or_else(|| panic!("no {s:?} drawn")).1;
-        let last_button = at(ic::TRASH);
+        let last_button = at(ic::MINUS);
         let clock = at(ic::CLOCK);
         assert!(clock.min.x > last_button.max.x, "counter {clock:?} over the buttons {last_button:?}");
         assert!(window(&ctx, id).width() > 300.0, "the panel stopped at the toolbar");
