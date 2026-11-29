@@ -1,6 +1,6 @@
 # `src/tools/krita/tip/simd_math.rs` — Krita's exact floating-point maths
 
-> **Source:** [src/tools/krita/tip/simd_math.rs](../../../../../src/tools/krita/tip/simd_math.rs) · **Module:** `crate::tools::krita::tip::simd_math` · **Size:** 404 lines · Line links as of commit `5fc101d`
+> **Source:** [src/tools/krita/tip/simd_math.rs](../../../../../src/tools/krita/tip/simd_math.rs) · **Module:** `crate::tools::krita::tip::simd_math` · **Size:** 404 lines · Line links as of commit `b8a0c14`
 
 ## What this file is for
 
