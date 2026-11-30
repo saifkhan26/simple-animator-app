@@ -9,23 +9,33 @@ use super::brush_sizes::{size_with_detents, SIZE_DETENT_PX};
 use super::AppState;
 use crate::doc::project::Project;
 use crate::input::button_drag::{
-    drag_steps, past_dead_zone, pie_slot, ButtonDrag, FLIP_PX_PER_KEY, SCRUB_PX_PER_FRAME,
+    drag_steps, past_dead_zone, pie_slot, AdjustTool, AdjustValue, ButtonDrag, FLIP_PX_PER_KEY,
+    SCRUB_PX_PER_FRAME,
 };
 use crate::tools::fill::{step_gap, MAX_EXPAND};
 use crate::tools::perspective::{GridKind, PerspectiveGrid, FAN_RAYS, MAX_DIVISIONS};
 use crate::tools::select_mask::{SelShape, SelectionMask};
-use crate::tools::{wand, ActiveTool};
+use crate::tools::{wand, ActiveTool, BrushMode, Smoothing};
 use crate::undo;
 
-/// Screen points of sideways drag that double (or halve) the brush size.
+/// Screen points of drag that double (or halve) the brush size, or the
+/// smoothing distance.
 const SIZE_PX_PER_DOUBLING: f32 = 150.0;
-/// Screen points of drag up that take the opacity from nothing to full.
+/// Screen points of drag that take an opacity, a flow, a hardness or a
+/// strength from nothing to full.
 const OPACITY_PX: f32 = 300.0;
 /// Brush radius bounds for a size drag — the same as the size keys'.
 const MIN_RADIUS: f32 = 0.5;
 const MAX_RADIUS: f32 = 256.0;
 /// A size drag never takes a brush all the way to invisible.
 const MIN_OPACITY: f32 = 0.01;
+/// The least flow, as its slider.
+const MIN_FLOW: f32 = 0.02;
+/// The smoothing distances a drag reaches, as the Distance sliders: the
+/// Weighted one's, and the Stabilizer's longer one.
+const MIN_SMOOTH: f32 = 3.0;
+const MAX_WEIGHTED: f32 = 200.0;
+const MAX_STABILIZER: f32 = 1000.0;
 /// The biggest warp brush a size drag reaches, matching the Liquify slider.
 const MAX_LIQUIFY_RADIUS: f32 = 1000.0;
 /// The pixels a selection grows, shrinks or feathers by, one rung per step
@@ -83,11 +93,18 @@ pub struct ButtonDragState {
     // The tool values at the press, which tool adjust moves away from.
     radius: f32,
     opacity: f32,
+    flow: f32,
+    hardness: f32,
     strength: f32,
     gap: u8,
     expand: u8,
+    fill_tolerance: u8,
     tolerance: u8,
     wand_gap: u8,
+    wand_expand: u8,
+    /// The freehand tool's smoothing distances, fast and slow, if it has
+    /// smoothing.
+    smooth: Option<(f32, f32)>,
     /// Swatch under the pen, for the pie.
     pub pie_hover: Option<usize>,
 }
@@ -120,11 +137,16 @@ impl AppState {
             shift_locked,
             radius: self.brush.radius,
             opacity: self.brush.opacity,
+            flow: self.brush.flow,
+            hardness: self.brush.hardness,
             strength: self.brush.liquify_strength,
             gap: self.brush.fill_gap,
             expand: self.brush.fill_expand,
+            fill_tolerance: self.brush.fill_tolerance,
             tolerance: self.wand.tolerance,
             wand_gap: self.wand.gap,
+            wand_expand: self.wand.expand,
+            smooth: self.smoothing().map(|o| (o.distance_max, o.distance_min)),
             pie_hover: None,
         });
         self.adjust_base = None;
@@ -227,11 +249,19 @@ impl AppState {
             ButtonDrag::ToolAdjust => {
                 self.brush.radius = d.radius;
                 self.brush.opacity = d.opacity;
+                self.brush.flow = d.flow;
+                self.brush.hardness = d.hardness;
                 self.brush.liquify_strength = d.strength;
                 self.brush.fill_gap = d.gap;
                 self.brush.fill_expand = d.expand;
+                self.brush.fill_tolerance = d.fill_tolerance;
                 self.wand.tolerance = d.tolerance;
                 self.wand.gap = d.wand_gap;
+                self.wand.expand = d.wand_expand;
+                if let (Some((max, min)), Some(o)) = (d.smooth, self.smoothing_mut()) {
+                    o.distance_max = max;
+                    o.distance_min = min;
+                }
                 match self.adjust_base.take() {
                     Some(AdjustBase::Selection(s)) if s.started => self.set_mask(s.base, false),
                     Some(AdjustBase::Grid { grid, before }) => {
@@ -264,79 +294,128 @@ impl AppState {
                 );
                 Some(if d.keys_only { format!("{frame} · keys") } else { frame })
             }
-            ButtonDrag::ToolAdjust => match self.tool {
-                ActiveTool::Fill => Some(format!(
-                    "Gap {} · Expand {}",
-                    self.brush.fill_gap, self.brush.fill_expand
-                )),
-                t if adjusts_brush(t) => Some(format!(
-                    "Size {:.1}{} · Opacity {:.0}%",
-                    self.brush.radius,
-                    self.size_note(),
-                    self.brush.opacity * 100.0
-                )),
-                ActiveTool::Liquify => Some(format!(
-                    "Size {:.0} · Strength {:.0}%",
-                    self.brush.radius,
-                    self.brush.liquify_strength * 100.0
-                )),
-                ActiveTool::Lasso if self.sel_shape == SelShape::Wand => Some(format!(
-                    "Tolerance {} · Gap {}",
-                    self.wand.tolerance, self.wand.gap
-                )),
-                ActiveTool::Lasso => Some(self.selection_adjust_readout()),
-                ActiveTool::Perspective => Some(self.grid_adjust_readout()),
-                _ => None,
-            },
+            ButtonDrag::ToolAdjust => self.adjust_readout(),
             _ => None,
         }
     }
 
-    fn selection_adjust_readout(&self) -> String {
-        let Some(AdjustBase::Selection(s)) = &self.adjust_base else {
-            return String::new();
-        };
-        let any = if s.started {
-            s.base.is_some()
-        } else {
-            self.sel_mask.is_some() || self.selection.is_some()
-        };
-        if !any {
-            return "No selection".into();
-        }
-        let edge = if s.grow < 0 {
-            format!("Shrink {} px", -s.grow)
-        } else {
-            format!("Grow {} px", s.grow)
-        };
-        format!("{edge} · Feather {} px", s.feather)
+    /// Which row of the tool adjust map the active tool reads, if it has one.
+    fn adjust_row(&self) -> Option<AdjustTool> {
+        Some(match self.tool {
+            ActiveTool::Pen(_) => AdjustTool::Pens,
+            ActiveTool::Eraser => AdjustTool::Eraser,
+            ActiveTool::Shape => AdjustTool::Shape,
+            ActiveTool::Fill => AdjustTool::Fill,
+            ActiveTool::Liquify => AdjustTool::Liquify,
+            ActiveTool::Lasso if self.sel_shape == SelShape::Wand => AdjustTool::MagicSelect,
+            ActiveTool::Lasso => AdjustTool::Selection,
+            ActiveTool::Perspective => AdjustTool::Guides,
+            _ => return None,
+        })
     }
 
-    fn grid_adjust_readout(&self) -> String {
-        let Some(g) = self.perspective.active_grid() else {
-            return "No guide".into();
-        };
-        if !g.visible {
-            return "Guide hidden".into();
+    /// Tool adjust's readout: each value it moves, sideways first, or why
+    /// there is nothing to move.
+    fn adjust_readout(&self) -> Option<String> {
+        let row = self.adjust_row()?;
+        match row {
+            AdjustTool::Selection if !self.has_adjustable_selection() => return Some("No selection".into()),
+            AdjustTool::Guides => match self.perspective.active_grid() {
+                None => return Some("No guide".into()),
+                Some(g) if !g.visible => return Some("Guide hidden".into()),
+                Some(g) if g.locked => return Some("Guide locked".into()),
+                Some(_) => {}
+            },
+            _ => {}
         }
-        if g.locked {
-            return "Guide locked".into();
+        let pair = self.tool_adjust.get(row);
+        let parts: Vec<String> = [pair.sideways, pair.up_down]
+            .into_iter()
+            .filter_map(|v| self.adjust_value_text(row, v))
+            .collect();
+        Some(if parts.is_empty() {
+            "Nothing to adjust (Settings: Tool adjust)".into()
+        } else {
+            parts.join(" · ")
+        })
+    }
+
+    /// Whether a selection tool adjust has a selection to work on.
+    fn has_adjustable_selection(&self) -> bool {
+        match &self.adjust_base {
+            Some(AdjustBase::Selection(s)) if s.started => s.base.is_some(),
+            _ => self.sel_mask.is_some() || self.selection.is_some(),
         }
-        let opacity = format!("Opacity {:.0}%", g.opacity * 100.0);
-        let density = match g.kind {
-            GridKind::Perspective | GridKind::Flat | GridKind::Isometric => {
-                format!("Columns {} · Rows {}", g.cols, g.rows)
+    }
+
+    /// `v` as `row` has it now, for the readout. `None` for a value that is
+    /// nothing, or that the tool's current state has nothing of.
+    fn adjust_value_text(&self, row: AdjustTool, v: AdjustValue) -> Option<String> {
+        use AdjustValue as V;
+        let b = &self.brush;
+        let krita = b.mode == BrushMode::Krita;
+        let pct = |x: f32| format!("{:.0}%", x * 100.0);
+        Some(match (row, v) {
+            (_, V::Nothing) => return None,
+            (AdjustTool::Liquify, V::Size) => format!("Size {:.0}", b.radius),
+            (_, V::Size) => format!("Size {:.1}{}", b.radius, self.size_note()),
+            (AdjustTool::Guides, V::Opacity) => format!("Opacity {}", pct(self.perspective.active_grid()?.opacity)),
+            (_, V::Opacity) => format!("Opacity {}", pct(b.opacity)),
+            (_, V::Flow) if krita => "Flow: Krita brush keeps its own".into(),
+            (_, V::Flow) => format!("Flow {}", pct(b.flow)),
+            (_, V::Hardness) if krita => "Hardness: Krita brush keeps its own".into(),
+            (_, V::Hardness) => format!("Hardness {}", pct(b.hardness)),
+            (_, V::Smoothing) => {
+                let o = self.smoothing()?;
+                match o.kind {
+                    Smoothing::Weighted => format!("Smoothing {:.0} px", o.distance_max),
+                    Smoothing::Stabilizer => format!("Stabilizer {:.0} ms", o.distance_max),
+                    Smoothing::Basic => "Smoothing Basic: no distance".into(),
+                    Smoothing::None => "Smoothing off".into(),
+                }
             }
-            GridKind::Ruler => format!("Divisions {}", g.divisions),
-            GridKind::Parallel => format!("Lines {}", g.rows),
-            GridKind::Point => format!("Rays {}", g.fan_rays),
-            GridKind::Ellipse => return opacity,
-            GridKind::PanHorizontal | GridKind::PanVertical | GridKind::PanLoop => {
-                format!("Curves {}", g.rows)
+            (_, V::Strength) => format!("Strength {}", pct(b.liquify_strength)),
+            (AdjustTool::MagicSelect, V::Gap) => format!("Gap {}", self.wand.gap),
+            (_, V::Gap) => format!("Gap {}", b.fill_gap),
+            (AdjustTool::MagicSelect, V::Expand) => format!("Expand {}", self.wand.expand),
+            (_, V::Expand) => format!("Expand {}", b.fill_expand),
+            (AdjustTool::MagicSelect, V::Tolerance) => format!("Tolerance {}", self.wand.tolerance),
+            (_, V::Tolerance) => format!("Tolerance {}", b.fill_tolerance),
+            (_, V::Grow) => {
+                let grow = match &self.adjust_base {
+                    Some(AdjustBase::Selection(s)) => s.grow,
+                    _ => 0,
+                };
+                if grow < 0 {
+                    format!("Shrink {} px", -grow)
+                } else {
+                    format!("Grow {grow} px")
+                }
             }
-            GridKind::Fisheye => format!("Arcs {}", g.rows),
-        };
-        format!("{density} · {opacity}")
+            (_, V::Feather) => {
+                let feather = match &self.adjust_base {
+                    Some(AdjustBase::Selection(s)) => s.feather,
+                    _ => 0,
+                };
+                format!("Feather {feather} px")
+            }
+            (_, V::Lines) => {
+                let g = self.perspective.active_grid()?;
+                match g.kind {
+                    GridKind::Perspective | GridKind::Flat | GridKind::Isometric => {
+                        format!("Columns {} · Rows {}", g.cols, g.rows)
+                    }
+                    GridKind::Ruler => format!("Divisions {}", g.divisions),
+                    GridKind::Parallel => format!("Lines {}", g.rows),
+                    GridKind::Point => format!("Rays {}", g.fan_rays),
+                    GridKind::Ellipse => return None,
+                    GridKind::PanHorizontal | GridKind::PanVertical | GridKind::PanLoop => {
+                        format!("Curves {}", g.rows)
+                    }
+                    GridKind::Fisheye => format!("Arcs {}", g.rows),
+                }
+            }
+        })
     }
 
     /// The pen lifted off a tool adjust: a selection reshape or a guide's
@@ -435,48 +514,122 @@ impl AppState {
     }
 
     /// Tool adjust: `dx` sideways and `up` upward, in screen points from the
-    /// press. The bucket steps its gap and expand as its own drag does; a
-    /// brush scales its size and slides its opacity.
+    /// press. Each axis moves the value [`AppState::tool_adjust`] puts on it
+    /// for the active tool, always counted from the value at the press; a
+    /// value on neither axis is left alone.
     fn adjust_tool(&mut self, d: &ButtonDragState, dx: f32, up: f32) {
-        match self.tool {
-            ActiveTool::Fill => {
-                self.brush.fill_gap = step_gap(d.gap, drag_steps(dx));
-                self.brush.fill_expand =
-                    (d.expand as i32 + drag_steps(up)).clamp(0, MAX_EXPAND as i32) as u8;
+        use AdjustValue as V;
+        let Some(row) = self.adjust_row() else {
+            return;
+        };
+        let map = self.tool_adjust;
+        let along = |v| map.along(row, v, dx, up);
+        // A slide of `a` points from `from`, full range in `OPACITY_PX`.
+        let slide = |from: f32, a: f32| from + past_dead_zone(a) / OPACITY_PX;
+        match row {
+            // The bucket steps its values as its own drag does.
+            AdjustTool::Fill => {
+                if let Some(a) = along(V::Gap) {
+                    self.brush.fill_gap = step_gap(d.gap, drag_steps(a));
+                }
+                if let Some(a) = along(V::Expand) {
+                    self.brush.fill_expand =
+                        (d.expand as i32 + drag_steps(a)).clamp(0, MAX_EXPAND as i32) as u8;
+                }
+                if let Some(a) = along(V::Tolerance) {
+                    self.brush.fill_tolerance = wand::step_tolerance(d.fill_tolerance, drag_steps(a));
+                }
             }
-            // The size holds a moment on each size the brush was drawn at
-            // or pinned, then carries on past it.
-            t if adjusts_brush(t) => {
-                let stops = self.size_detents(d.radius);
-                let (r, _) =
-                    size_with_detents(d.radius, past_dead_zone(dx), SIZE_PX_PER_DOUBLING, &stops, SIZE_DETENT_PX);
-                self.brush.radius = r.clamp(MIN_RADIUS, MAX_RADIUS);
-                self.brush.opacity =
-                    (d.opacity + past_dead_zone(up) / OPACITY_PX).clamp(MIN_OPACITY, 1.0);
+            AdjustTool::Pens | AdjustTool::Eraser | AdjustTool::Shape => {
+                // The size holds a moment on each size the brush was drawn
+                // at or pinned, then carries on past it.
+                if let Some(a) = along(V::Size) {
+                    let stops = self.size_detents(d.radius);
+                    let (r, _) =
+                        size_with_detents(d.radius, past_dead_zone(a), SIZE_PX_PER_DOUBLING, &stops, SIZE_DETENT_PX);
+                    self.brush.radius = r.clamp(MIN_RADIUS, MAX_RADIUS);
+                }
+                if let Some(a) = along(V::Opacity) {
+                    self.brush.opacity = slide(d.opacity, a).clamp(MIN_OPACITY, 1.0);
+                }
+                // A Krita preset paints with its own flow and edge.
+                if self.brush.mode != BrushMode::Krita {
+                    if let Some(a) = along(V::Flow) {
+                        self.brush.flow = slide(d.flow, a).clamp(MIN_FLOW, 1.0);
+                    }
+                    if let Some(a) = along(V::Hardness) {
+                        self.brush.hardness = slide(d.hardness, a).clamp(0.0, 1.0);
+                    }
+                }
+                if let (Some(a), Some((max, min))) = (along(V::Smoothing), d.smooth) {
+                    self.adjust_smoothing(max, min, a);
+                }
             }
-            // The warp brush the same way, strength in place of opacity, and
-            // sized for moving limbs rather than drawing lines.
-            ActiveTool::Liquify => {
-                let grow = (past_dead_zone(dx) / SIZE_PX_PER_DOUBLING).exp2();
-                self.brush.radius =
-                    (d.radius * grow).clamp(crate::tools::liquify::MIN_RADIUS, MAX_LIQUIFY_RADIUS);
-                self.brush.liquify_strength =
-                    (d.strength + past_dead_zone(up) / OPACITY_PX).clamp(MIN_OPACITY, 1.0);
+            // The warp brush sized for moving limbs rather than drawing
+            // lines.
+            AdjustTool::Liquify => {
+                if let Some(a) = along(V::Size) {
+                    let grow = (past_dead_zone(a) / SIZE_PX_PER_DOUBLING).exp2();
+                    self.brush.radius =
+                        (d.radius * grow).clamp(crate::tools::liquify::MIN_RADIUS, MAX_LIQUIFY_RADIUS);
+                }
+                if let Some(a) = along(V::Strength) {
+                    self.brush.liquify_strength = slide(d.strength, a).clamp(MIN_OPACITY, 1.0);
+                }
             }
             // The magic select sets before the click what its own drag after
             // the click sets.
-            ActiveTool::Lasso if self.sel_shape == SelShape::Wand => {
-                self.wand.tolerance = wand::step_tolerance(d.tolerance, drag_steps(dx));
-                self.wand.gap = step_gap(d.wand_gap, drag_steps(up));
+            AdjustTool::MagicSelect => {
+                if let Some(a) = along(V::Tolerance) {
+                    self.wand.tolerance = wand::step_tolerance(d.tolerance, drag_steps(a));
+                }
+                if let Some(a) = along(V::Gap) {
+                    self.wand.gap = step_gap(d.wand_gap, drag_steps(a));
+                }
+                if let Some(a) = along(V::Expand) {
+                    self.wand.expand =
+                        (d.wand_expand as i32 + drag_steps(a)).clamp(0, MAX_EXPAND as i32) as u8;
+                }
             }
-            // The drawn shapes work on the selection already made: out or in,
-            // and softer going up.
-            ActiveTool::Lasso => {
-                let feather = sel_rung(drag_steps(up)).max(0) as u32;
-                self.adjust_selection(sel_rung(drag_steps(dx)), feather);
+            // The drawn shapes work on the selection already made: out or
+            // in, and softer one way only.
+            AdjustTool::Selection => {
+                let grow = along(V::Grow).map_or(0, |a| sel_rung(drag_steps(a)));
+                let feather = along(V::Feather).map_or(0, |a| sel_rung(drag_steps(a)).max(0) as u32);
+                self.adjust_selection(grow, feather);
             }
-            ActiveTool::Perspective => self.adjust_grid(drag_steps(dx), past_dead_zone(up) / OPACITY_PX),
-            _ => {}
+            AdjustTool::Guides => {
+                let lines = along(V::Lines).map_or(0, drag_steps);
+                let fade = along(V::Opacity).map_or(0.0, |a| past_dead_zone(a) / OPACITY_PX);
+                self.adjust_grid(lines, fade);
+            }
+        }
+    }
+
+    /// The active freehand tool's smoothing distance, `a` points of drag
+    /// from `max` (and `min`, the fast-stroke one): doubling as the size
+    /// does, within the Distance slider of the kind it has. Basic and None
+    /// have no distance, so stay as they are.
+    fn adjust_smoothing(&mut self, max: f32, min: f32, a: f32) {
+        let Some(o) = self.smoothing_mut() else {
+            return;
+        };
+        let hi = match o.kind {
+            Smoothing::Weighted => MAX_WEIGHTED,
+            Smoothing::Stabilizer => MAX_STABILIZER,
+            Smoothing::Basic | Smoothing::None => return,
+        };
+        let past = past_dead_zone(a);
+        // Inside the dead zone it stays exactly as it was, even outside the
+        // slider's range.
+        o.distance_max = if past == 0.0 {
+            max
+        } else {
+            (max * (past / SIZE_PX_PER_DOUBLING).exp2()).clamp(MIN_SMOOTH, hi)
+        };
+        // Carried along unless the two were split, as the slider does.
+        if (min - max).abs() < 0.01 {
+            o.distance_min = o.distance_max;
         }
     }
 }
@@ -499,14 +652,6 @@ fn edged(m: &SelectionMask, grow: i32) -> Option<SelectionMask> {
         g if g > 0 => m.grow(g as u32),
         g => m.shrink(g.unsigned_abs()),
     }
-}
-
-/// Whether tool adjust sets `t`'s size and opacity.
-fn adjusts_brush(t: ActiveTool) -> bool {
-    matches!(
-        t,
-        ActiveTool::Pen(_) | ActiveTool::Eraser | ActiveTool::Shape
-    )
 }
 
 /// The frame of the drawing `steps` key drawings away from the one showing on
@@ -671,6 +816,104 @@ mod tests {
         assert_eq!((st.brush.radius, st.brush.opacity), (MIN_RADIUS, MIN_OPACITY));
         st.end_button_drag();
         assert_eq!(st.brush.radius, MIN_RADIUS, "the new size stays");
+    }
+
+    #[test]
+    fn a_remapped_pen_moves_what_settings_puts_on_each_way() {
+        let mut st = AppState::for_test();
+        st.dispatch(crate::input::shortcuts::Action::ToolInk);
+        st.brush.mode = BrushMode::Ribbon;
+        st.brush.radius = 4.0;
+        st.brush.opacity = 0.5;
+        st.brush.hardness = 0.2;
+        {
+            let o = st.smoothing_mut().unwrap();
+            o.kind = Smoothing::Weighted;
+            o.distance_max = 50.0;
+            o.distance_min = 50.0;
+        }
+        st.tool_adjust.set(AdjustTool::Pens, true, AdjustValue::Hardness);
+        st.tool_adjust.set(AdjustTool::Pens, false, AdjustValue::Smoothing);
+        st.begin_button_drag(ButtonDrag::ToolAdjust, AT);
+        st.button_drag_to(AT + vec2(8.0 + 60.0, -(8.0 + SIZE_PX_PER_DOUBLING)));
+        assert!((st.brush.hardness - 0.4).abs() < 1e-3, "{}", st.brush.hardness);
+        let o = *st.smoothing().unwrap();
+        assert!((o.distance_max - 100.0).abs() < 1e-3, "{}", o.distance_max);
+        assert_eq!(o.distance_min, o.distance_max, "the linked fast distance follows");
+        assert_eq!((st.brush.radius, st.brush.opacity), (4.0, 0.5), "size and opacity are off the map");
+        assert_eq!(st.button_drag_readout().as_deref(), Some("Hardness 40% · Smoothing 100 px"));
+        // Esc puts everything back.
+        assert!(st.cancel_button_drag());
+        assert_eq!(st.brush.hardness, 0.2);
+        assert_eq!(st.smoothing().unwrap().distance_max, 50.0);
+        st.end_button_drag();
+        // Another pen slot reads the same row.
+        st.dispatch(crate::input::shortcuts::Action::ToolPencil);
+        assert_eq!(st.adjust_row(), Some(AdjustTool::Pens));
+    }
+
+    #[test]
+    fn a_krita_brush_keeps_its_flow_and_basic_smoothing_its_nothing() {
+        let mut st = AppState::for_test();
+        st.dispatch(crate::input::shortcuts::Action::ToolInk);
+        st.brush.mode = BrushMode::Krita;
+        st.brush.flow = 0.3;
+        st.smoothing_mut().unwrap().kind = Smoothing::Basic;
+        let before = st.smoothing().unwrap().distance_max;
+        st.tool_adjust.set(AdjustTool::Pens, true, AdjustValue::Smoothing);
+        st.tool_adjust.set(AdjustTool::Pens, false, AdjustValue::Flow);
+        st.begin_button_drag(ButtonDrag::ToolAdjust, AT);
+        st.button_drag_to(AT + vec2(300.0, -300.0));
+        assert_eq!(st.brush.flow, 0.3);
+        assert_eq!(st.smoothing().unwrap().distance_max, before);
+        assert_eq!(
+            st.button_drag_readout().as_deref(),
+            Some("Smoothing Basic: no distance · Flow: Krita brush keeps its own")
+        );
+        st.end_button_drag();
+    }
+
+    #[test]
+    fn nothing_on_either_way_moves_nothing_and_says_where_to_set_it() {
+        let mut st = AppState::for_test();
+        st.dispatch(crate::input::shortcuts::Action::ToolFill);
+        st.brush.fill_gap = 3;
+        st.brush.fill_expand = 1;
+        st.tool_adjust.set(AdjustTool::Fill, true, AdjustValue::Nothing);
+        st.tool_adjust.set(AdjustTool::Fill, false, AdjustValue::Nothing);
+        st.begin_button_drag(ButtonDrag::ToolAdjust, AT);
+        st.button_drag_to(AT + vec2(200.0, -200.0));
+        assert_eq!((st.brush.fill_gap, st.brush.fill_expand), (3, 1));
+        assert_eq!(
+            st.button_drag_readout().as_deref(),
+            Some("Nothing to adjust (Settings: Tool adjust)")
+        );
+        st.end_button_drag();
+    }
+
+    #[test]
+    fn the_bucket_and_the_wand_take_their_extra_values() {
+        let mut st = AppState::for_test();
+        st.dispatch(crate::input::shortcuts::Action::ToolFill);
+        st.brush.fill_tolerance = 0;
+        st.brush.fill_expand = 0;
+        st.tool_adjust.set(AdjustTool::Fill, false, AdjustValue::Tolerance);
+        st.begin_button_drag(ButtonDrag::ToolAdjust, AT);
+        st.button_drag_to(AT + vec2(0.0, -(8.0 + 12.0 * 5.0)));
+        assert_eq!(st.brush.fill_tolerance, 6);
+        assert_eq!(st.brush.fill_expand, 0, "expand is off the map now");
+        st.end_button_drag();
+
+        st.dispatch(crate::input::shortcuts::Action::ToolLasso);
+        st.sel_shape = SelShape::Wand;
+        st.wand.expand = 0;
+        st.tool_adjust.set(AdjustTool::MagicSelect, false, AdjustValue::Expand);
+        st.begin_button_drag(ButtonDrag::ToolAdjust, AT);
+        st.button_drag_to(AT + vec2(0.0, -(8.0 + 24.0)));
+        assert_eq!(st.wand.expand, 2);
+        assert!(st.cancel_button_drag());
+        assert_eq!(st.wand.expand, 0, "Esc puts it back");
+        st.end_button_drag();
     }
 
     /// The size drag holds a moment on a pinned size, says so, then goes on

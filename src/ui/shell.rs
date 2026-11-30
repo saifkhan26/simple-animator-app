@@ -5481,8 +5481,10 @@ fn settings_window(state: &mut AppState, ctx: &egui::Context) {
                             });
                     }
                     // Turned, not pressed: one action per modifier, so nothing
-                    // here can clash, and the clash filter hides it.
+                    // here can clash, and the clash filter hides it. Tool
+                    // adjust's values are no keys either.
                     if !only_clashes {
+                        tool_adjust_rows(state, ui);
                         wheel_rows(state, ui);
                     }
                 });
@@ -5606,6 +5608,62 @@ fn scheme_card(ui: &mut egui::Ui, s: Scheme, p: &crate::ui::theme::Palette, sele
         if selected { theme::text() } else { theme::text_muted() },
     );
     resp
+}
+
+/// The tool adjust map in Settings: per tool, what each way of the drag
+/// moves. A pick the other way already has swaps the two over.
+fn tool_adjust_rows(state: &mut AppState, ui: &mut egui::Ui) {
+    use crate::input::button_drag::{AdjustMap, AdjustTool};
+    ui.add_space(8.0);
+    theme::section_header(ui, ic::SLIDERS, "Tool adjust");
+    ui.label(
+        egui::RichText::new(
+            "What an Adjust tool drag moves, for each tool: a mouse button set to Adjust \
+             tool, or the Canvas: adjust tool hold.",
+        )
+        .color(theme::text_muted())
+        .size(11.0),
+    );
+    egui::Grid::new("tool_adjust_grid")
+        .num_columns(3)
+        .striped(true)
+        .min_col_width(100.0)
+        .show(ui, |ui| {
+            ui.label("");
+            ui.label(egui::RichText::new("Sideways").color(theme::text_muted()));
+            ui.label(egui::RichText::new("Up / down").color(theme::text_muted()));
+            ui.end_row();
+            for t in AdjustTool::ALL {
+                ui.label(t.label()).on_hover_text(t.hint());
+                for sideways in [true, false] {
+                    let was = state.tool_adjust.axis(t, sideways);
+                    let mut pick = was;
+                    egui::ComboBox::from_id_salt(("tool_adjust", t.label(), sideways))
+                        .selected_text(pick.label())
+                        .width(110.0)
+                        .show_ui(ui, |ui| {
+                            for &v in t.values() {
+                                ui.selectable_value(&mut pick, v, v.label()).on_hover_text(v.hint());
+                            }
+                        })
+                        .response
+                        .on_hover_text(pick.hint());
+                    if pick != was {
+                        state.tool_adjust.set(t, sideways, pick);
+                    }
+                }
+                ui.end_row();
+            }
+        });
+    ui.add_enabled_ui(state.tool_adjust != AdjustMap::default(), |ui| {
+        if ui
+            .button(theme::icon_text(ic::ARROW_COUNTER_CLOCKWISE, "Reset tool adjust"))
+            .on_hover_text("Back to size and opacity for brushes, and each tool's own pair.")
+            .clicked()
+        {
+            state.tool_adjust = AdjustMap::default();
+        }
+    });
 }
 
 /// The wheel map in Settings: a picker per modifier. A change goes into
@@ -16996,6 +17054,92 @@ mod window_layout_tests {
 #[cfg(test)]
 #[path = "sweep_tests.rs"]
 mod sweep_tests;
+
+/// The Tool adjust table in Settings, driven by clicks.
+#[cfg(test)]
+mod tool_adjust_table_tests {
+    use super::*;
+    use crate::input::button_drag::{AdjustTool, AdjustValue};
+    use egui::{pos2, Pos2};
+
+    const SCREEN: Rect = Rect::from_min_max(Pos2::ZERO, pos2(800.0, 900.0));
+
+    /// One frame of the table alone; every place `label` was drawn, top
+    /// first.
+    fn frame(ctx: &egui::Context, state: &mut AppState, events: Vec<egui::Event>, label: &str) -> Vec<Pos2> {
+        fn walk(shape: &egui::Shape, label: &str, out: &mut Vec<Pos2>) {
+            match shape {
+                egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, label, out)),
+                egui::Shape::Text(t) if t.galley.text() == label => {
+                    out.push(t.pos + t.galley.rect.center().to_vec2());
+                }
+                _ => {}
+            }
+        }
+        let raw = egui::RawInput {
+            screen_rect: Some(SCREEN),
+            events,
+            ..Default::default()
+        };
+        let mut out = Vec::new();
+        for s in ctx
+            .run(raw, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| tool_adjust_rows(state, ui));
+            })
+            .shapes
+        {
+            walk(&s.shape, label, &mut out);
+        }
+        out.sort_by(|a, b| a.y.total_cmp(&b.y));
+        out
+    }
+
+    fn click(ctx: &egui::Context, state: &mut AppState, at: Pos2) {
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        frame(ctx, state, vec![egui::Event::PointerMoved(at), press(true)], "");
+        frame(ctx, state, vec![press(false)], "");
+    }
+
+    /// Open the topmost dropdown showing `shown`, then pick `item` from it.
+    fn pick(ctx: &egui::Context, state: &mut AppState, shown: &str, item: &str) {
+        let at = frame(ctx, state, vec![], shown)[0];
+        click(ctx, state, at);
+        let items = frame(ctx, state, vec![], item);
+        let at = *items.last().unwrap_or_else(|| panic!("no `{item}` in the open list"));
+        click(ctx, state, at);
+        frame(ctx, state, vec![], "");
+    }
+
+    #[test]
+    fn picking_in_the_table_remaps_and_a_taken_value_swaps() {
+        let mut state = AppState::for_test();
+        let ctx = egui::Context::default();
+        theme::install(&ctx);
+        frame(&ctx, &mut state, vec![], "");
+        // Pens is the top row: its Size is the first drawn.
+        pick(&ctx, &mut state, "Size", "Hardness");
+        let p = state.tool_adjust.get(AdjustTool::Pens);
+        assert_eq!((p.sideways, p.up_down), (AdjustValue::Hardness, AdjustValue::Opacity));
+        assert_eq!(
+            state.tool_adjust.get(AdjustTool::Eraser).sideways,
+            AdjustValue::Size,
+            "the Eraser keeps its own"
+        );
+        // Hardness on Up / down too: the two swap.
+        pick(&ctx, &mut state, "Opacity", "Hardness");
+        let p = state.tool_adjust.get(AdjustTool::Pens);
+        assert_eq!((p.sideways, p.up_down), (AdjustValue::Opacity, AdjustValue::Hardness));
+        // Reset puts the defaults back.
+        let reset = frame(&ctx, &mut state, vec![], &theme::icon_text(ic::ARROW_COUNTER_CLOCKWISE, "Reset tool adjust"))[0];
+        click(&ctx, &mut state, reset);
+        assert_eq!(state.tool_adjust, crate::input::button_drag::AdjustMap::default());
+    }
+}
 
 #[cfg(test)]
 mod canvas_gpu_tests {

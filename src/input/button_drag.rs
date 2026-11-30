@@ -72,19 +72,330 @@ impl ButtonDrag {
                  Letting go returns to the frame you started on."
             }
             ButtonDrag::ToolAdjust => {
-                "Brushes: sideways sets the size, up and down the opacity.\n\
-                 Fill: sideways sets the gap, up and down the expand.\n\
-                 Magic select: sideways sets the tolerance, up and down the gap.\n\
-                 Lasso, rectangle, ellipse: sideways grows or shrinks the \
-                 selection, up feathers it.\n\
-                 Perspective: sideways sets the active guide's lines, up and \
-                 down its opacity."
+                "Sideways and up and down each move one of the active tool's \
+                 values: size and opacity for a brush, unless set otherwise. \
+                 Which ones, tool by tool, is the Tool adjust table in Settings."
             }
             ButtonDrag::SwatchPie => {
                 "Hold to open the pinned swatches around the pen, and let go \
                  over one to pick it. Let go in the middle to keep the colour."
             }
         }
+    }
+}
+
+/// A value a tool adjust drag can move. Each tool, or group of tools, picks
+/// one for each axis in Settings ([`AdjustMap`]). What a value means is the
+/// tool's own: Opacity is a brush's or a guide's, Gap the bucket's or the
+/// magic select's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AdjustValue {
+    Nothing,
+    Size,
+    Opacity,
+    Flow,
+    Hardness,
+    /// The freehand tools' smoothing distance, for Weighted and Stabilizer.
+    Smoothing,
+    Strength,
+    Gap,
+    Expand,
+    Tolerance,
+    /// Out going one way, in going the other.
+    Grow,
+    Feather,
+    Lines,
+}
+
+impl AdjustValue {
+    const ALL: [AdjustValue; 13] = [
+        AdjustValue::Nothing,
+        AdjustValue::Size,
+        AdjustValue::Opacity,
+        AdjustValue::Flow,
+        AdjustValue::Hardness,
+        AdjustValue::Smoothing,
+        AdjustValue::Strength,
+        AdjustValue::Gap,
+        AdjustValue::Expand,
+        AdjustValue::Tolerance,
+        AdjustValue::Grow,
+        AdjustValue::Feather,
+        AdjustValue::Lines,
+    ];
+
+    /// The value's name in the prefs file. Never rename one: a saved pick
+    /// under the old name would be lost.
+    fn key(self) -> &'static str {
+        match self {
+            AdjustValue::Nothing => "nothing",
+            AdjustValue::Size => "size",
+            AdjustValue::Opacity => "opacity",
+            AdjustValue::Flow => "flow",
+            AdjustValue::Hardness => "hardness",
+            AdjustValue::Smoothing => "smoothing",
+            AdjustValue::Strength => "strength",
+            AdjustValue::Gap => "gap",
+            AdjustValue::Expand => "expand",
+            AdjustValue::Tolerance => "tolerance",
+            AdjustValue::Grow => "grow",
+            AdjustValue::Feather => "feather",
+            AdjustValue::Lines => "lines",
+        }
+    }
+
+    fn from_key(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|v| v.key() == s)
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            AdjustValue::Nothing => "Nothing",
+            AdjustValue::Size => "Size",
+            AdjustValue::Opacity => "Opacity",
+            AdjustValue::Flow => "Flow",
+            AdjustValue::Hardness => "Hardness",
+            AdjustValue::Smoothing => "Smoothing",
+            AdjustValue::Strength => "Strength",
+            AdjustValue::Gap => "Gap",
+            AdjustValue::Expand => "Expand",
+            AdjustValue::Tolerance => "Tolerance",
+            AdjustValue::Grow => "Grow / shrink",
+            AdjustValue::Feather => "Feather",
+            AdjustValue::Lines => "Lines",
+        }
+    }
+
+    pub fn hint(self) -> &'static str {
+        match self {
+            AdjustValue::Nothing => "This way of the drag does nothing.",
+            AdjustValue::Size => "Right or up is bigger.",
+            AdjustValue::Opacity => "Right or up is more solid.",
+            AdjustValue::Flow => {
+                "How much each dab lays down. Right or up is more. Not for Krita brushes, \
+                 which keep their own."
+            }
+            AdjustValue::Hardness => {
+                "How crisp the brush's edge is. Right or up is harder. Not for Krita \
+                 brushes, which keep their own."
+            }
+            AdjustValue::Smoothing => {
+                "The smoothing's Distance, for Weighted and Stabilizer. Right or up is \
+                 steadier. Basic and None have no distance to set."
+            }
+            AdjustValue::Strength => "How far the pixels follow the pen. Right or up is more.",
+            AdjustValue::Gap => "Breaks in the lines up to this wide count as shut.",
+            AdjustValue::Expand => "How far a pick or a fill reaches under the lines.",
+            AdjustValue::Tolerance => "How different a colour can be and still match.",
+            AdjustValue::Grow => "Right or up grows the selection, left or down shrinks it.",
+            AdjustValue::Feather => "Right or up softens the selection's edge.",
+            AdjustValue::Lines => "The active guide's lines, rays or divisions.",
+        }
+    }
+}
+
+/// The tools, or groups of them, that each keep their own pair of values.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AdjustTool {
+    /// Every pen slot.
+    Pens,
+    Eraser,
+    Shape,
+    Fill,
+    Liquify,
+    MagicSelect,
+    /// The Lasso's drawn shapes: freehand, rectangle and ellipse.
+    Selection,
+    /// The Perspective tool's active guide.
+    Guides,
+}
+
+impl AdjustTool {
+    /// In the order Settings lists them.
+    pub const ALL: [AdjustTool; 8] = [
+        AdjustTool::Pens,
+        AdjustTool::Eraser,
+        AdjustTool::Shape,
+        AdjustTool::Fill,
+        AdjustTool::Liquify,
+        AdjustTool::MagicSelect,
+        AdjustTool::Selection,
+        AdjustTool::Guides,
+    ];
+
+    fn idx(self) -> usize {
+        self as usize
+    }
+
+    /// The tool's name in the prefs file. Never rename one.
+    fn key(self) -> &'static str {
+        match self {
+            AdjustTool::Pens => "pens",
+            AdjustTool::Eraser => "eraser",
+            AdjustTool::Shape => "shape",
+            AdjustTool::Fill => "fill",
+            AdjustTool::Liquify => "liquify",
+            AdjustTool::MagicSelect => "magic_select",
+            AdjustTool::Selection => "selection",
+            AdjustTool::Guides => "guides",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            AdjustTool::Pens => "Pens",
+            AdjustTool::Eraser => "Eraser",
+            AdjustTool::Shape => "Shape",
+            AdjustTool::Fill => "Fill",
+            AdjustTool::Liquify => "Liquify",
+            AdjustTool::MagicSelect => "Magic select",
+            AdjustTool::Selection => "Selection",
+            AdjustTool::Guides => "Guides",
+        }
+    }
+
+    pub fn hint(self) -> &'static str {
+        match self {
+            AdjustTool::Pens => "Every pen slot: Pencil, Ink and any added.",
+            AdjustTool::Eraser => "The Eraser.",
+            AdjustTool::Shape => "The Shape tool's line.",
+            AdjustTool::Fill => "The Fill tool, set before the click.",
+            AdjustTool::Liquify => "The Liquify brush.",
+            AdjustTool::MagicSelect => "The Lasso's magic select, set before the click.",
+            AdjustTool::Selection => {
+                "The Lasso's freehand, rectangle and ellipse shapes, working on the \
+                 selection already made."
+            }
+            AdjustTool::Guides => "The Perspective tool's active guide.",
+        }
+    }
+
+    /// What the tool can move, `Nothing` last.
+    pub fn values(self) -> &'static [AdjustValue] {
+        use AdjustValue as V;
+        match self {
+            AdjustTool::Pens | AdjustTool::Eraser => {
+                &[V::Size, V::Opacity, V::Flow, V::Hardness, V::Smoothing, V::Nothing]
+            }
+            AdjustTool::Shape => &[V::Size, V::Opacity, V::Flow, V::Hardness, V::Nothing],
+            AdjustTool::Fill => &[V::Gap, V::Expand, V::Tolerance, V::Nothing],
+            AdjustTool::Liquify => &[V::Size, V::Strength, V::Nothing],
+            AdjustTool::MagicSelect => &[V::Tolerance, V::Gap, V::Expand, V::Nothing],
+            AdjustTool::Selection => &[V::Grow, V::Feather, V::Nothing],
+            AdjustTool::Guides => &[V::Lines, V::Opacity, V::Nothing],
+        }
+    }
+
+    /// The pair a fresh install has: what tool adjust always did.
+    fn default_pair(self) -> AdjustPair {
+        use AdjustValue as V;
+        let (sideways, up_down) = match self {
+            AdjustTool::Pens | AdjustTool::Eraser | AdjustTool::Shape => (V::Size, V::Opacity),
+            AdjustTool::Fill => (V::Gap, V::Expand),
+            AdjustTool::Liquify => (V::Size, V::Strength),
+            AdjustTool::MagicSelect => (V::Tolerance, V::Gap),
+            AdjustTool::Selection => (V::Grow, V::Feather),
+            AdjustTool::Guides => (V::Lines, V::Opacity),
+        };
+        AdjustPair { sideways, up_down }
+    }
+}
+
+/// What one tool's adjust moves along each axis of the drag.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AdjustPair {
+    pub sideways: AdjustValue,
+    pub up_down: AdjustValue,
+}
+
+/// What tool adjust moves, tool by tool. A workspace preference.
+///
+/// Saved as plain names rather than as the enums, so a prefs file from a
+/// build that knows a tool or a value this one doesn't still reads: that
+/// tool keeps its default, and every other preference is untouched.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "Vec<(String, String, String)>", into = "Vec<(String, String, String)>")]
+pub struct AdjustMap([AdjustPair; AdjustTool::ALL.len()]);
+
+impl Default for AdjustMap {
+    fn default() -> Self {
+        Self(AdjustTool::ALL.map(AdjustTool::default_pair))
+    }
+}
+
+impl AdjustMap {
+    pub fn get(&self, t: AdjustTool) -> AdjustPair {
+        self.0[t.idx()]
+    }
+
+    /// The value on one axis of `t`'s drag.
+    pub fn axis(&self, t: AdjustTool, sideways: bool) -> AdjustValue {
+        let p = self.get(t);
+        if sideways {
+            p.sideways
+        } else {
+            p.up_down
+        }
+    }
+
+    /// Put `v` on one axis of `t`'s drag. If the other axis already moves
+    /// `v`, it takes this axis's old value instead, so no value is ever on
+    /// both.
+    pub fn set(&mut self, t: AdjustTool, sideways: bool, v: AdjustValue) {
+        let p = &mut self.0[t.idx()];
+        let (this, other) = if sideways {
+            (&mut p.sideways, &mut p.up_down)
+        } else {
+            (&mut p.up_down, &mut p.sideways)
+        };
+        if v != AdjustValue::Nothing && *other == v {
+            *other = *this;
+        }
+        *this = v;
+    }
+
+    /// The drag along whichever axis of `t`'s moves `v`: `dx` sideways, `up`
+    /// up and down. `None` when neither does.
+    pub fn along(&self, t: AdjustTool, v: AdjustValue, dx: f32, up: f32) -> Option<f32> {
+        let p = self.get(t);
+        match v {
+            AdjustValue::Nothing => None,
+            v if p.sideways == v => Some(dx),
+            v if p.up_down == v => Some(up),
+            _ => None,
+        }
+    }
+}
+
+impl From<Vec<(String, String, String)>> for AdjustMap {
+    /// Saved rows over the defaults. A row naming a tool or a value this
+    /// build doesn't offer it, or one value on both axes, is passed over.
+    fn from(rows: Vec<(String, String, String)>) -> Self {
+        let mut m = Self::default();
+        for (tool, sideways, up_down) in rows {
+            let Some(t) = AdjustTool::ALL.into_iter().find(|t| t.key() == tool) else {
+                continue;
+            };
+            let read = |k: &str| AdjustValue::from_key(k).filter(|v| t.values().contains(v));
+            if let (Some(s), Some(u)) = (read(&sideways), read(&up_down)) {
+                if s != u || s == AdjustValue::Nothing {
+                    m.0[t.idx()] = AdjustPair { sideways: s, up_down: u };
+                }
+            }
+        }
+        m
+    }
+}
+
+impl From<AdjustMap> for Vec<(String, String, String)> {
+    fn from(m: AdjustMap) -> Self {
+        AdjustTool::ALL
+            .into_iter()
+            .map(|t| {
+                let p = m.get(t);
+                (t.key().to_string(), p.sideways.key().to_string(), p.up_down.key().to_string())
+            })
+            .collect()
     }
 }
 
@@ -207,6 +518,91 @@ mod tests {
         assert_eq!(pie_rings(5, 2), (2, 3));
         assert_eq!(pie_slot(5, 2, [0.0, 50.0]), Some(1));
         assert_eq!(pie_slot(5, 2, [0.0, -100.0]), Some(2));
+    }
+
+    #[test]
+    fn the_default_map_is_what_tool_adjust_always_did() {
+        use AdjustValue as V;
+        let m = AdjustMap::default();
+        let pair = |t| {
+            let p = m.get(t);
+            (p.sideways, p.up_down)
+        };
+        assert_eq!(pair(AdjustTool::Pens), (V::Size, V::Opacity));
+        assert_eq!(pair(AdjustTool::Eraser), (V::Size, V::Opacity));
+        assert_eq!(pair(AdjustTool::Shape), (V::Size, V::Opacity));
+        assert_eq!(pair(AdjustTool::Fill), (V::Gap, V::Expand));
+        assert_eq!(pair(AdjustTool::Liquify), (V::Size, V::Strength));
+        assert_eq!(pair(AdjustTool::MagicSelect), (V::Tolerance, V::Gap));
+        assert_eq!(pair(AdjustTool::Selection), (V::Grow, V::Feather));
+        assert_eq!(pair(AdjustTool::Guides), (V::Lines, V::Opacity));
+        // Every default is one the tool offers.
+        for t in AdjustTool::ALL {
+            let p = m.get(t);
+            assert!(t.values().contains(&p.sideways) && t.values().contains(&p.up_down), "{t:?}");
+        }
+    }
+
+    #[test]
+    fn a_value_put_on_the_other_axis_swaps_rather_than_doubles() {
+        use AdjustValue as V;
+        let mut m = AdjustMap::default();
+        m.set(AdjustTool::Pens, true, V::Opacity);
+        let p = m.get(AdjustTool::Pens);
+        assert_eq!((p.sideways, p.up_down), (V::Opacity, V::Size));
+        // A free value just replaces.
+        m.set(AdjustTool::Pens, false, V::Smoothing);
+        let p = m.get(AdjustTool::Pens);
+        assert_eq!((p.sideways, p.up_down), (V::Opacity, V::Smoothing));
+        // Nothing on both is allowed.
+        m.set(AdjustTool::Pens, true, V::Nothing);
+        m.set(AdjustTool::Pens, false, V::Nothing);
+        let p = m.get(AdjustTool::Pens);
+        assert_eq!((p.sideways, p.up_down), (V::Nothing, V::Nothing));
+        assert_eq!(m.along(AdjustTool::Pens, V::Nothing, 5.0, 5.0), None);
+        // Other tools are untouched.
+        assert_eq!(m.get(AdjustTool::Eraser), AdjustMap::default().get(AdjustTool::Eraser));
+    }
+
+    #[test]
+    fn along_reads_the_axis_a_value_is_on() {
+        use AdjustValue as V;
+        let mut m = AdjustMap::default();
+        assert_eq!(m.along(AdjustTool::Pens, V::Size, 3.0, 7.0), Some(3.0));
+        assert_eq!(m.along(AdjustTool::Pens, V::Opacity, 3.0, 7.0), Some(7.0));
+        assert_eq!(m.along(AdjustTool::Pens, V::Flow, 3.0, 7.0), None);
+        m.set(AdjustTool::Pens, false, V::Flow);
+        assert_eq!(m.along(AdjustTool::Pens, V::Flow, 3.0, 7.0), Some(7.0));
+        assert_eq!(m.along(AdjustTool::Pens, V::Opacity, 3.0, 7.0), None);
+    }
+
+    #[test]
+    fn the_map_round_trips_and_reads_past_what_it_does_not_know() {
+        use AdjustValue as V;
+        let mut m = AdjustMap::default();
+        m.set(AdjustTool::Pens, true, V::Hardness);
+        m.set(AdjustTool::Pens, false, V::Smoothing);
+        m.set(AdjustTool::Guides, true, V::Nothing);
+        let text = ron::to_string(&m).unwrap();
+        assert_eq!(ron::from_str::<AdjustMap>(&text).unwrap(), m);
+
+        // A later build's tool, a later build's value, a value this tool
+        // doesn't offer and the same value twice all keep the defaults;
+        // the good row still lands.
+        let rows = r#"[
+            ("timeline", "size", "opacity"),
+            ("eraser", "grain", "opacity"),
+            ("fill", "size", "gap"),
+            ("liquify", "size", "size"),
+            ("shape", "flow", "hardness"),
+        ]"#;
+        let read: AdjustMap = ron::from_str(rows).unwrap();
+        let d = AdjustMap::default();
+        for t in [AdjustTool::Eraser, AdjustTool::Fill, AdjustTool::Liquify, AdjustTool::Pens] {
+            assert_eq!(read.get(t), d.get(t), "{t:?}");
+        }
+        let s = read.get(AdjustTool::Shape);
+        assert_eq!((s.sideways, s.up_down), (V::Flow, V::Hardness));
     }
 
     #[test]

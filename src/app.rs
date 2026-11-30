@@ -39,7 +39,7 @@ use crate::doc::layer::{CellId, TrackSample};
 use crate::doc::orient::Orient;
 use crate::doc::project::{Block, NewFrames, Project};
 use crate::doc::transform::Transform;
-use crate::input::button_drag::ButtonDrag;
+use crate::input::button_drag::{AdjustMap, ButtonDrag};
 use crate::input::pointer::PointerSample;
 use crate::input::shortcuts::{self, Action, ShortcutMap};
 use crate::input::tablet::{PenInput, PenPacket};
@@ -474,6 +474,8 @@ struct UiPrefs {
     /// buttons arrive as those buttons, so this is muscle memory too.
     middle_drag: ButtonDrag,
     right_drag: ButtonDrag,
+    /// What tool adjust moves, tool by tool.
+    tool_adjust: AdjustMap,
     /// Whether the timeline wraps. On (default): playback repeats the loop
     /// range and frame stepping wraps at both ends. Off: playback runs once
     /// and stops, and stepping clamps.
@@ -672,6 +674,7 @@ impl Default for UiPrefs {
             lock_screen_axes: false,
             middle_drag: ButtonDrag::Scrub,
             right_drag: ButtonDrag::SwatchPie,
+            tool_adjust: AdjustMap::default(),
             loop_timeline: true,
             smoothing: SmoothingOptions::default(),
             pen_smoothing: Vec::new(),
@@ -1527,6 +1530,8 @@ pub struct AppState {
     pub middle_drag: ButtonDrag,
     /// What a right-button drag on the canvas does.
     pub right_drag: ButtonDrag,
+    /// What a tool adjust drag moves, tool by tool.
+    pub tool_adjust: AdjustMap,
     /// A middle- or right-button drag under way on the canvas.
     pub button_drag: Option<ButtonDragState>,
     /// What a tool adjust under way works from, for the tools whose values
@@ -2022,6 +2027,7 @@ impl AppState {
             lock_screen_axes: prefs.lock_screen_axes,
             middle_drag: prefs.middle_drag,
             right_drag: prefs.right_drag,
+            tool_adjust: prefs.tool_adjust,
             button_drag: None,
             adjust_base: None,
             loop_timeline: prefs.loop_timeline,
@@ -8191,6 +8197,7 @@ impl eframe::App for AppState {
                 lock_screen_axes: self.lock_screen_axes,
                 middle_drag: self.middle_drag,
                 right_drag: self.right_drag,
+                tool_adjust: self.tool_adjust,
                 loop_timeline: self.loop_timeline,
                 smoothing: self.pens[0].smoothing,
                 pen_smoothing,
