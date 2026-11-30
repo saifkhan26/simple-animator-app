@@ -1,6 +1,6 @@
 # `src/tools/recolor.rs` — swapping one colour for another
 
-> **Source:** [src/tools/recolor.rs](../../../src/tools/recolor.rs) · **Module:** `crate::tools::recolor` · **Size:** 347 lines · Line links as of commit `b8a0c14`
+> **Source:** [src/tools/recolor.rs](../../../src/tools/recolor.rs) · **Module:** `crate::tools::recolor` · **Size:** 347 lines · Line links as of commit `88fe98c`
 
 ## What this file is for
 

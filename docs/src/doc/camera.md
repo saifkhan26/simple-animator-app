@@ -1,6 +1,6 @@
 # `src/doc/camera.rs` — the camera (what each exported frame shows)
 
-> **Source:** [src/doc/camera.rs](../../../src/doc/camera.rs) · **Module:** `crate::doc::camera` · **Size:** 916 lines · Line links as of commit `b8a0c14`
+> **Source:** [src/doc/camera.rs](../../../src/doc/camera.rs) · **Module:** `crate::doc::camera` · **Size:** 916 lines · Line links as of commit `88fe98c`
 
 ## What this file is for
 

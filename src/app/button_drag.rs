@@ -102,8 +102,8 @@ pub struct ButtonDragState {
     tolerance: u8,
     wand_gap: u8,
     wand_expand: u8,
-    /// The freehand tool's smoothing distances, fast and slow, if it has
-    /// smoothing.
+    /// The freehand tool's smoothing distances, slow-stroke and fast, if
+    /// it has smoothing.
     smooth: Option<(f32, f32)>,
     /// Swatch under the pen, for the pie.
     pub pie_hover: Option<usize>,
