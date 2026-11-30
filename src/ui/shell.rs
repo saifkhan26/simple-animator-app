@@ -1108,9 +1108,10 @@ fn panel_window(
         return;
     }
     let (icon, title) = panel_meta(id);
+    let title = theme::icon_text(icon, title);
     let area = panel_area(state, id);
     let mut shown = true;
-    let mut window = egui::Window::new(theme::icon_text(icon, title))
+    let mut window = egui::Window::new(title.as_str())
         .id(area)
         .open(&mut shown)
         .default_pos(default_pos)
@@ -1162,20 +1163,20 @@ fn panel_window(
     if let Some(h) = start_h {
         window = window.default_height(h);
     }
+    let mut resizing = Resizing::new(area, &title);
     // Tools' sliders fill its width, so a width it once grew to for any
     // reason it would keep for good: held to a sane one, which also brings
     // a panel stretched before back.
     if id == PanelId::Tools {
-        window = window.max_width(TOOLS_MAX_W);
+        resizing.max_w = Some(TOOLS_MAX_W);
     }
     // The toolbar row can't wrap, so it is the timeline's narrowest: without
     // this a drag could pull the panel under it until the drag ends.
     if id == PanelId::Timeline {
-        if let Some(w) = ctx.data(|d| d.get_temp::<f32>(timeline_bar_id())) {
-            window = window.min_width(w);
-        }
+        resizing.min_w = ctx.data(|d| d.get_temp::<f32>(timeline_bar_id()));
     }
-    window.show(ctx, |ui| {
+    resizing.bounds = laid.and(edges).map(|e| e.screen.shrink(e.pad));
+    window.show_resizing(ctx, resizing, |ui| {
         drag_by_title_only(ui);
         panel_content(state, ctx, ui, id)
     });
@@ -1224,6 +1225,302 @@ pub(crate) fn drag_by_title_only(ui: &mut egui::Ui) {
     ui.set_clip_rect(body);
     ui.interact(body, id.with("body_drag_catcher"), Sense::drag());
     ui.set_clip_rect(clip);
+}
+
+/// How a window shown with [`ShowResizing::show_resizing`] may be resized.
+#[derive(Clone, Copy)]
+pub(crate) struct Resizing<'a> {
+    /// The window's id, as given to `Window::id`.
+    pub id: egui::Id,
+    /// Its title, as given to `Window::new`.
+    pub title: &'a str,
+    /// Its narrowest and widest inside its frame, as `Window::min_width` and
+    /// `max_width` take them — given here instead of to the window.
+    pub min_w: Option<f32>,
+    pub max_w: Option<f32>,
+    /// What it is kept inside, as `Window::constrain_to` takes it; the
+    /// screen if `None`.
+    pub bounds: Option<Rect>,
+}
+
+impl<'a> Resizing<'a> {
+    pub(crate) fn new(id: egui::Id, title: &'a str) -> Self {
+        Self { id, title, min_w: None, max_w: None, bounds: None }
+    }
+}
+
+/// Showing a resizable window so that dragging its edges only resizes it.
+pub(crate) trait ShowResizing {
+    /// `Window::show` for a resizable window with [`floating_frame`], whose
+    /// edge or corner drags only ever resize it.
+    ///
+    /// egui 0.29 resizes a window from the pointer: the held edge goes where
+    /// the pointer is, then the size is held to the window's limits. Held by
+    /// its left or top edge, a window at its narrowest or widest got the
+    /// pointer's position but its limit's size, so the far edge followed the
+    /// pointer and the whole window moved; and an edge dragged past the
+    /// screen's edge was pushed back, moving the window the other way. So
+    /// while an edge is dragged, the window is laid out here instead, from
+    /// where it was when the drag began: the held edge follows the pointer as
+    /// far as the limits and `bounds` let it, and the rest stay put.
+    fn show_resizing<R>(
+        self,
+        ctx: &egui::Context,
+        r: Resizing<'_>,
+        add_contents: impl FnOnce(&mut egui::Ui) -> R,
+    ) -> Option<egui::InnerResponse<Option<R>>>;
+}
+
+impl ShowResizing for egui::Window<'_> {
+    fn show_resizing<R>(
+        self,
+        ctx: &egui::Context,
+        r: Resizing<'_>,
+        add_contents: impl FnOnce(&mut egui::Ui) -> R,
+    ) -> Option<egui::InnerResponse<Option<R>>> {
+        let key = r.id.with("held_edge");
+        let Some(mut held) = held_edge(ctx, r.id, key) else {
+            ctx.data_mut(|d| d.remove::<HeldEdge>(key));
+            let mut window = self;
+            if let Some(w) = r.min_w {
+                window = window.min_width(w);
+            }
+            if let Some(w) = r.max_w {
+                window = window.max_width(w);
+            }
+            return window.show(ctx, add_contents);
+        };
+        let margins = window_margins(ctx, r.title);
+        let bounds = r.bounds.unwrap_or_else(|| ctx.screen_rect());
+        // As narrow as egui lets a window go — `Window`'s default `min_size`,
+        // and its title bar — and the limits given, as outer sizes.
+        let narrowest = r.min_w.unwrap_or(0.0).max(96.0).max(title_bar_width(ctx, r.title));
+        let least = egui::vec2(narrowest, 32.0) + margins;
+        let most = egui::vec2(r.max_w.map_or(f32::INFINITY, |w| w + margins.x), f32::INFINITY);
+        // Rounded to pixels as egui rounds it.
+        let ppp = ctx.pixels_per_point();
+        let pointer = ctx.input(|i| i.pointer.interact_pos()).map(|p| (p.to_vec2() * ppp).round() / ppp);
+        let [left, right, top, bottom] = held.sides;
+        let s = held.start;
+        let size = |d: usize, near: bool, far: bool| {
+            let (lo, hi, b) = (s.min[d], s.max[d], bounds);
+            let now = hi - lo;
+            let Some(p) = pointer.map(|p| p[d]) else { return now };
+            // An edge goes no further than the bounds, unless already past.
+            let (asked, room) = match (near, far) {
+                (true, _) => (hi - p, hi - b.min[d]),
+                (_, true) => (p - lo, b.max[d] - lo),
+                _ => return now,
+            };
+            asked.min(most[d]).min(room.max(now)).max(least[d]).max(held.floor[d])
+        };
+        let want = egui::vec2(size(0, left, right), size(1, top, bottom));
+        // The size it will come out at: what is asked, as far as its content
+        // has been seen to let it. A window held by its left or top edge is
+        // placed by it.
+        let expect = want.max(held.lo).min(held.hi);
+        let pos = egui::pos2(
+            if left { s.max.x - expect.x } else { s.min.x },
+            if top { s.max.y - expect.y } else { s.min.y },
+        );
+        // Not resizable this frame: egui would move it to the pointer. The
+        // handle being dragged stays dragged without its widget, and egui
+        // takes the drag up again the frame after it ends.
+        let shown = self
+            .fixed_size((want - margins).max(Vec2::ZERO))
+            .current_pos(pos)
+            // Placed inside already; and held to last frame's size, egui
+            // would push a left-held window that is shrinking.
+            .constrain(false)
+            .show(ctx, add_contents);
+        let layer = egui::LayerId::new(egui::Order::Middle, r.id);
+        if let Some(got) = egui::AreaState::load(ctx, r.id).map(|a| a.rect()) {
+            let seen = got.size();
+            for d in 0..2 {
+                let g = seen[d];
+                if g > want[d] + 0.5 {
+                    // Held bigger than asked: a row that can't wrap.
+                    held.lo[d] = g;
+                    held.hi[d] = held.hi[d].max(g);
+                } else if g < want[d] - 0.5 {
+                    // Content that doesn't fill what it is given.
+                    held.hi[d] = g;
+                    held.lo[d] = held.lo[d].min(g);
+                } else {
+                    held.lo[d] = held.lo[d].min(g);
+                    held.hi[d] = held.hi[d].max(g);
+                }
+            }
+            // Where it belongs at the size it came out: the sides not held
+            // where they were.
+            let placed = Rect::from_min_size(
+                egui::pos2(
+                    if left { s.max.x - seen.x } else { s.min.x },
+                    if top { s.max.y - seen.y } else { s.min.y },
+                ),
+                seen,
+            );
+            let mut again = (placed.min - got.min).length() > 0.5;
+            let inside = |r: Rect, d: usize| r.min[d] >= bounds.min[d] - 0.5 && r.max[d] <= bounds.max[d] + 0.5;
+            // Narrowed, text that wraps taller than the bounds would push it
+            // out of them: no narrower than it last fit. (Likewise lower.)
+            for d in 0..2 {
+                let across = 1 - d;
+                let held_d = [left || right, top || bottom][d];
+                if held_d && inside(s, across) && !inside(placed, across) && want[d] < held.fit[d] {
+                    held.floor[d] = held.fit[d];
+                    again = true;
+                }
+            }
+            if inside(placed, 0) && inside(placed, 1) {
+                held.fit = want;
+            }
+            ctx.data_mut(|d| d.insert_temp(key, held));
+            let mut drawn = got;
+            if again {
+                // Laid out for another size than it came out: once more for
+                // the one seen, rather than show its far edge out of place.
+                ctx.request_discard("a window being resized came out another size than it was placed for");
+                if !ctx.will_discard() {
+                    // No pass left: what this one painted goes where it
+                    // belongs, and the next frame places it there.
+                    let by = placed.min - got.min;
+                    ctx.transform_layer_shapes(layer, egui::emath::TSTransform::from_translation(by));
+                    drawn = got.translate(by);
+                }
+            }
+            paint_held_edges(ctx, layer, drawn, held.sides);
+        }
+        ctx.move_to_top(layer);
+        ctx.set_cursor_icon(resize_cursor(held.sides));
+        shown
+    }
+}
+
+/// A window's resize handles, as egui 0.29's `resize_interaction` names them
+/// under `Id::new(layer).with("edge_drag")`, with the sides each one moves:
+/// left, right, top, bottom.
+const RESIZE_HANDLES: [(&str, [bool; 4]); 8] = [
+    ("left", [true, false, false, false]),
+    ("right", [false, true, false, false]),
+    ("top", [false, false, true, false]),
+    ("bottom", [false, false, false, true]),
+    ("left_top", [true, false, true, false]),
+    ("right_top", [false, true, true, false]),
+    ("left_bottom", [true, false, false, true]),
+    ("right_bottom", [false, true, false, true]),
+];
+
+/// An edge or corner drag on a window, from the frame it began.
+#[derive(Clone, Copy, Debug)]
+struct HeldEdge {
+    /// The sides it moves: left, right, top, bottom.
+    sides: [bool; 4],
+    /// Where the press was, which tells this drag from the next.
+    origin: egui::Pos2,
+    /// The window's outer rect when the drag began.
+    start: Rect,
+    /// The outer sizes the window's content has been seen to hold it to
+    /// this drag: no smaller than `lo`, and no bigger than `hi`.
+    lo: Vec2,
+    hi: Vec2,
+    /// The last size asked for that it came out inside its bounds at, and
+    /// the least it may be asked for: that, once a smaller one wrapped it
+    /// out of them.
+    fit: Vec2,
+    floor: Vec2,
+}
+
+/// The edge drag window `id` is held by, if any, kept under `key`.
+fn held_edge(ctx: &egui::Context, id: egui::Id, key: egui::Id) -> Option<HeldEdge> {
+    let dragged = ctx.dragged_id()?;
+    let handles = egui::Id::new(egui::LayerId::new(egui::Order::Middle, id)).with("edge_drag");
+    let sides = RESIZE_HANDLES.iter().find(|(name, _)| handles.with(name) == dragged)?.1;
+    let origin = ctx.input(|i| i.pointer.press_origin())?;
+    let kept = ctx.data(|d| d.get_temp::<HeldEdge>(key)).filter(|h| h.sides == sides && h.origin == origin);
+    kept.or_else(|| {
+        let start = egui::AreaState::load(ctx, id)?.rect();
+        Some(HeldEdge { sides, origin, start, lo: Vec2::ZERO, hi: Vec2::INFINITY, fit: start.size(), floor: Vec2::ZERO })
+    })
+}
+
+/// What a resizable window's frame and title bar add to its body, in
+/// points, by egui 0.29's count: what `Window` takes off a dragged outer
+/// size to get the size it gives the body. It counts the title bar a Heading
+/// row tall — see [`title_shortfall`].
+fn window_margins(ctx: &egui::Context, title: &str) -> Vec2 {
+    let frame = floating_frame();
+    let m = frame.inner_margin;
+    frame.outer_margin.sum() + m.sum() + egui::vec2(0.0, title_budget(ctx, title) + m.top + m.bottom)
+}
+
+/// The narrowest egui 0.29 lets a window's body be for its title bar: the
+/// title, with room for a collapse and a close button (`TitleBar::new`).
+fn title_bar_width(ctx: &egui::Context, title: &str) -> f32 {
+    let style = ctx.style();
+    let s = &style.spacing;
+    let height = title_budget(ctx, title).max(s.interact_size.y);
+    let pad = (height - s.icon_width) / 2.0;
+    let font = egui::TextStyle::Heading.resolve(&style);
+    let text = ctx.fonts(|f| f.layout_no_wrap(title.to_owned(), font, Color32::PLACEHOLDER)).size().x;
+    2.0 * (pad + s.icon_width + s.item_spacing.x) + text
+}
+
+/// egui's resize cursor for a drag moving `sides`.
+fn resize_cursor([left, right, top, bottom]: [bool; 4]) -> egui::CursorIcon {
+    if (left && top) || (right && bottom) {
+        egui::CursorIcon::ResizeNwSe
+    } else if (right && top) || (left && bottom) {
+        egui::CursorIcon::ResizeNeSw
+    } else if left || right {
+        egui::CursorIcon::ResizeHorizontal
+    } else {
+        egui::CursorIcon::ResizeVertical
+    }
+}
+
+/// egui 0.29's highlight on the edges of a window being resized
+/// (`paint_frame_interaction`), which it leaves off while
+/// [`ShowResizing::show_resizing`] lays the window out.
+fn paint_held_edges(ctx: &egui::Context, layer: egui::LayerId, rect: Rect, [left, right, top, bottom]: [bool; 4]) {
+    use egui::epaint::tessellator::path::add_circle_quadrant;
+    let style = ctx.style();
+    let r = style.visuals.window_rounding;
+    let Rect { min, max } = rect;
+    let mut points = Vec::new();
+    if right && !bottom && !top {
+        points.push(egui::pos2(max.x, min.y + r.ne));
+        points.push(egui::pos2(max.x, max.y - r.se));
+    }
+    if right && bottom {
+        points.push(egui::pos2(max.x, min.y + r.ne));
+        points.push(egui::pos2(max.x, max.y - r.se));
+        add_circle_quadrant(&mut points, egui::pos2(max.x - r.se, max.y - r.se), r.se, 0.0);
+    }
+    if bottom {
+        points.push(egui::pos2(max.x - r.se, max.y));
+        points.push(egui::pos2(min.x + r.sw, max.y));
+    }
+    if left && bottom {
+        add_circle_quadrant(&mut points, egui::pos2(min.x + r.sw, max.y - r.sw), r.sw, 1.0);
+    }
+    if left {
+        points.push(egui::pos2(min.x, max.y - r.sw));
+        points.push(egui::pos2(min.x, min.y + r.nw));
+    }
+    if left && top {
+        add_circle_quadrant(&mut points, egui::pos2(min.x + r.nw, min.y + r.nw), r.nw, 2.0);
+    }
+    if top {
+        points.push(egui::pos2(min.x + r.nw, min.y));
+        points.push(egui::pos2(max.x - r.ne, min.y));
+    }
+    if right && top {
+        add_circle_quadrant(&mut points, egui::pos2(max.x - r.ne, min.y + r.ne), r.ne, 3.0);
+        points.push(egui::pos2(max.x, min.y + r.ne));
+        points.push(egui::pos2(max.x, max.y - r.se));
+    }
+    ctx.layer_painter(layer).add(egui::Shape::line(points, style.visuals.widgets.active.bg_stroke));
 }
 
 /// Where a panel should sit after the viewport went from `old` to `new`.
@@ -2145,12 +2442,17 @@ fn title_bar_shortfall(ctx: &egui::Context, id: PanelId) -> f32 {
 /// fills the height it is given (a scroll list set not to shrink) leaves
 /// this much of it unused, or a sideways drag grows it taller.
 pub(crate) fn title_shortfall(ctx: &egui::Context, title: &str) -> f32 {
+    (ctx.style().spacing.interact_size.y - title_budget(ctx, title)).max(0.0)
+}
+
+/// How tall egui 0.29 counts a window's title row, by its title, when it
+/// works out the window's body size: one Heading row.
+fn title_budget(ctx: &egui::Context, title: &str) -> f32 {
     let style = ctx.style();
     // Measured exactly as `Window` measures its title: a plain `RichText`,
     // which `Window::new` falls back to the Heading style.
     let text = egui::RichText::new(title).text_style(egui::TextStyle::Heading);
-    let budget = ctx.fonts(|f| text.font_height(f, &style));
-    (style.spacing.interact_size.y - budget).max(0.0)
+    ctx.fonts(|f| text.font_height(f, &style))
 }
 
 /// Midtone noise: how much, and once there is some, how big, from where, and
@@ -5199,18 +5501,19 @@ fn brush_settings_window(state: &mut AppState, ctx: &egui::Context) {
     let mut open = state.show_brush_settings;
     let title = theme::icon_text(ic::PAINT_BRUSH, "Brush settings");
     let shortfall = title_shortfall(ctx, &title);
-    egui::Window::new(title)
-        // Pinned, for the same reason as the Settings window: egui derives a
-        // window's persisted position from its title, so a rename would strand
-        // it off-screen.
-        .id(egui::Id::new("window_brush_settings"))
+    // Pinned, for the same reason as the Settings window: egui derives a
+    // window's persisted position from its title, so a rename would strand
+    // it off-screen.
+    let id = egui::Id::new("window_brush_settings");
+    egui::Window::new(title.as_str())
+        .id(id)
         .open(&mut open)
         .default_pos([260.0, 120.0])
         .default_width(300.0)
         .resizable(true)
         .collapsible(true)
         .frame(floating_frame())
-        .show(ctx, |ui| {
+        .show_resizing(ctx, Resizing::new(id, &title), |ui| {
             drag_by_title_only(ui);
             // Taller than the window, the list fills it; see `title_shortfall`.
             egui::ScrollArea::vertical()
@@ -5256,17 +5559,18 @@ fn settings_window(state: &mut AppState, ctx: &egui::Context) {
     let mut open = state.show_settings;
     let title = theme::icon_text(ic::GEAR, "Settings");
     let shortfall = title_shortfall(ctx, &title);
-    egui::Window::new(title)
-        // Pinned: without it the window's persisted position is derived from
-        // its title, so renaming it would strand the window off-screen.
-        .id(egui::Id::new("window_settings"))
+    // Pinned: without it the window's persisted position is derived from
+    // its title, so renaming it would strand the window off-screen.
+    let id = egui::Id::new("window_settings");
+    egui::Window::new(title.as_str())
+        .id(id)
         .open(&mut open)
         .default_pos([360.0, 80.0])
         .default_width(420.0)
         .resizable(true)
         .collapsible(true)
         .frame(floating_frame())
-        .show(ctx, |ui| {
+        .show_resizing(ctx, Resizing::new(id, &title), |ui| {
             drag_by_title_only(ui);
             appearance_section(state, ui);
             ui.add_space(6.0);
@@ -6168,17 +6472,18 @@ fn grid_settings_window(state: &mut AppState, ctx: &egui::Context) {
     let mut open = true;
     let title = theme::icon_text(ic::GEAR, &title);
     let shortfall = title_shortfall(ctx, &title);
-    egui::Window::new(title)
-        // Pinned: egui keys a window's remembered position on its title, and
-        // this one's changes with the grid.
-        .id(egui::Id::new("window_grid_settings"))
+    // Pinned: egui keys a window's remembered position on its title, and
+    // this one's changes with the grid.
+    let id = egui::Id::new("window_grid_settings");
+    egui::Window::new(title.as_str())
+        .id(id)
         .open(&mut open)
         .default_pos([260.0, 140.0])
         .default_width(300.0)
         .resizable(true)
         .collapsible(true)
         .frame(floating_frame())
-        .show(ctx, |ui| {
+        .show_resizing(ctx, Resizing::new(id, &title), |ui| {
             drag_by_title_only(ui);
             // Taller than the window, the body fills it; see `title_shortfall`.
             egui::ScrollArea::vertical()
@@ -13208,6 +13513,74 @@ mod panel_padding_tests {
         let id = panel_area(&state, PanelId::Brush);
         let (_, after) = drag_to(&ctx, &mut state, id, pos2(8.0, tools.bottom() + 20.0));
         assert_eq!(after.min, pos2(8.0, tools.bottom() + 8.0));
+    }
+
+    /// Press at `from`, on a panel's resize handle, and drag `by`; the
+    /// panel's rect after each frame of the drag, and once let go.
+    fn drag_edge(ctx: &egui::Context, state: &mut AppState, id: egui::Id, from: Pos2, by: Vec2) -> (Vec<Rect>, Rect) {
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        run(ctx, state, vec![egui::Event::PointerMoved(from)]);
+        run(ctx, state, vec![button(from, true)]);
+        let mut held = vec![rect(ctx, id)];
+        for i in 1..=12 {
+            run(ctx, state, vec![egui::Event::PointerMoved(from + by * (i as f32 / 12.0))]);
+            held.push(rect(ctx, id));
+        }
+        run(ctx, state, vec![button(from + by, false)]);
+        for _ in 0..3 {
+            run(ctx, state, vec![]);
+        }
+        (held, rect(ctx, id))
+    }
+
+    /// In the laid-out window, with the padding: an edge dragged past a
+    /// panel's narrowest, its widest or the padding stops there, and the
+    /// panel's other edges stay put, while held and once let go.
+    #[test]
+    fn a_panel_resized_past_its_limits_stays_put() {
+        let (ctx, mut state) = setup();
+        let near = |a: f32, b: f32| (a - b).abs() <= 0.5;
+        let layers = layers(&state);
+        let opened = rect(&ctx, layers);
+        // The right column's left edge out, then back in past the
+        // narrowest: its right edge stays at the padding throughout.
+        for (by, wide) in [(-200.0, opened.width() + 202.0), (900.0, opened.width())] {
+            let start = rect(&ctx, layers);
+            let (held, after) =
+                drag_edge(&ctx, &mut state, layers, pos2(start.left() - 2.0, start.center().y), vec2(by, 0.0));
+            for r in held.iter().chain([&after]) {
+                assert!(near(r.right(), SCREEN.right() - 8.0) && near(r.top(), start.top()), "{start:?} → {r:?}");
+            }
+            assert!((after.width() - wide).abs() <= 1.0, "{start:?} → {after:?}");
+        }
+        // Its right edge out, past the padding: nowhere to go.
+        let start = rect(&ctx, layers);
+        let (held, after) =
+            drag_edge(&ctx, &mut state, layers, pos2(start.right() + 2.0, start.center().y), vec2(400.0, 0.0));
+        for r in held.iter().chain([&after]) {
+            assert!(near(r.left(), start.left()) && near(r.right(), SCREEN.right() - 8.0), "{start:?} → {r:?}");
+        }
+
+        let tools = panel_area(&state, PanelId::Tools);
+        let start = rect(&ctx, tools);
+        // The left column's left edge out, past the padding: nowhere to go.
+        let (held, after) =
+            drag_edge(&ctx, &mut state, tools, pos2(start.left() - 2.0, start.center().y), vec2(-300.0, 0.0));
+        for r in held.iter().chain([&after]) {
+            assert!(near(r.left(), 8.0) && near(r.right(), start.right()), "{start:?} → {r:?}");
+        }
+        // Its right edge out, past the widest Tools goes.
+        let (held, after) =
+            drag_edge(&ctx, &mut state, tools, pos2(start.right() + 2.0, start.center().y), vec2(900.0, 0.0));
+        for r in held.iter().chain([&after]) {
+            assert!(near(r.left(), 8.0) && near(r.top(), start.top()), "{start:?} → {r:?}");
+        }
+        assert!(near(after.width(), TOOLS_MAX_W + 20.0), "{after:?}");
     }
 }
 
