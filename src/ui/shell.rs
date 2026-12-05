@@ -311,6 +311,9 @@ pub fn draw(state: &mut AppState, ctx: &egui::Context) {
                     }
                     state.drag_inert = true;
                 } else if state.nav_drag.is_none() {
+                    // A tool key held down goes back on letting go only if
+                    // its tool was used.
+                    state.spring_used();
                     // One complaint per stroke, not one per frame.
                     state.pen_outlier_logged = false;
                     if let Some(pos) = resp.interact_pointer_pos() {
@@ -17888,8 +17891,9 @@ mod symmetry_ui_tests {
     }
 }
 
-/// The layer pick, driven the way `update` runs a frame: the keys first,
-/// then the window, with real key and pointer events.
+/// The spring-loaded tool keys and the layer pick, driven the way `update`
+/// runs a frame: the keys first, then the window, with real key and pointer
+/// events.
 #[cfg(test)]
 mod hold_tool_tests {
     use super::*;
@@ -17953,6 +17957,54 @@ mod hold_tool_tests {
         frame(ctx, st, vec![egui::Event::PointerMoved(at + egui::vec2(20.0, 0.0))]);
         frame(ctx, st, vec![button(at + egui::vec2(20.0, 0.0), false)]);
         frame(ctx, st, vec![]);
+    }
+
+    #[test]
+    fn a_held_eraser_goes_back_to_the_pen_once_the_pen_lifts() {
+        let mut st = state();
+        let ctx = egui::Context::default();
+        frame(&ctx, &mut st, vec![]);
+        let at = SCREEN.center();
+        frame(&ctx, &mut st, vec![key(egui::Key::E, true, false)]);
+        assert_eq!(st.tool, ActiveTool::Eraser, "on the key-down's own frame");
+        frame(&ctx, &mut st, vec![egui::Event::PointerMoved(at), button(at, true)]);
+        assert!(st.stroke.is_some(), "an erase under way");
+        frame(&ctx, &mut st, vec![egui::Event::PointerMoved(at + egui::vec2(20.0, 0.0))]);
+        frame(&ctx, &mut st, vec![key(egui::Key::E, true, true)]);
+        assert_eq!(st.tool, ActiveTool::Eraser, "auto-repeat changes nothing");
+        frame(&ctx, &mut st, vec![key(egui::Key::E, false, false)]);
+        assert_eq!(st.tool, ActiveTool::Eraser, "let go mid-stroke: the pen is still down");
+        frame(&ctx, &mut st, vec![button(at + egui::vec2(20.0, 0.0), false)]);
+        frame(&ctx, &mut st, vec![]);
+        assert_eq!(st.tool, ActiveTool::PENCIL);
+    }
+
+    #[test]
+    fn a_tapped_tool_key_still_just_switches() {
+        let mut st = state();
+        let ctx = egui::Context::default();
+        frame(&ctx, &mut st, vec![]);
+        frame(&ctx, &mut st, vec![key(egui::Key::E, true, false)]);
+        frame(&ctx, &mut st, vec![key(egui::Key::E, false, false)]);
+        stroke(&ctx, &mut st);
+        assert_eq!(st.tool, ActiveTool::Eraser);
+    }
+
+    #[test]
+    fn holding_the_fill_key_leaves_its_mode_alone() {
+        let mut st = state();
+        let ctx = egui::Context::default();
+        frame(&ctx, &mut st, vec![]);
+        frame(&ctx, &mut st, vec![key(egui::Key::R, true, false)]);
+        assert_eq!(st.tool, ActiveTool::Fill);
+        let mode = st.fill_mode;
+        for _ in 0..3 {
+            frame(&ctx, &mut st, vec![key(egui::Key::R, true, true)]);
+        }
+        assert_eq!(st.fill_mode, mode, "auto-repeat swapped bucket and lasso");
+        frame(&ctx, &mut st, vec![key(egui::Key::R, false, false)]);
+        frame(&ctx, &mut st, vec![key(egui::Key::R, true, false)]);
+        assert_ne!(st.fill_mode, mode, "a second press still swaps them");
     }
 
     /// Layer 1 inked opaque all over frame 0, under an empty layer 2 that is

@@ -535,10 +535,27 @@ impl Action {
         })
     }
 
+    /// Picks a tool outright: held down while the tool is used, letting go
+    /// brings back the tool before (see `app::spring`).
+    pub fn is_tool_key(self) -> bool {
+        self.pen_slot().is_some()
+            || matches!(
+                self,
+                Action::ToolEraser
+                    | Action::ToolFill
+                    | Action::ToolShape
+                    | Action::ToolTracker
+                    | Action::ToolLasso
+                    | Action::ToolPerspective
+                    | Action::ToolLiquify
+            )
+    }
+
     /// Fires on the key's first key-down only, never on the auto-repeat that
-    /// holding it sends: its repeats would arm and disarm the pick.
+    /// holding it sends: a tool key is held on purpose, and its repeats would
+    /// swap the Fill tool's bucket and lasso, or arm and disarm the pick.
     pub fn fires_once(self) -> bool {
-        self == Action::PickLayer
+        self.is_tool_key() || self == Action::PickLayer
     }
 
     /// Held while a canvas drag starts, rather than pressed: the drag

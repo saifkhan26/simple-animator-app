@@ -13,6 +13,7 @@ pub mod recolor;
 mod substitute;
 pub mod pen_slots;
 mod select;
+mod spring;
 pub mod symmetry;
 
 pub use button_drag::ButtonDragState;
@@ -1839,6 +1840,8 @@ pub struct AppState {
     /// The layer pick is armed: the next press on the canvas picks the
     /// layer under it (see `layer_pick`).
     pub layer_pick: bool,
+    /// A tool key held down since it changed the tool (see `spring`).
+    spring: Option<spring::Spring>,
 }
 
 impl AppState {
@@ -2133,6 +2136,7 @@ impl AppState {
             screen_pick_return_tool: ActiveTool::PENCIL,
             screen_pick_tex: None,
             layer_pick: false,
+            spring: None,
         }
     }
 
@@ -8077,7 +8081,11 @@ impl AppState {
                         }
                         _ => {}
                     }
-                    self.dispatch(a);
+                    if a.is_tool_key() {
+                        self.dispatch_tool_key(a);
+                    } else {
+                        self.dispatch(a);
+                    }
                 }
                 let (enter, escape) = ctx.input(|i| {
                     (
@@ -8137,6 +8145,7 @@ impl AppState {
                 }
             }
         }
+        self.spring_tick(ctx);
         tab_focus
     }
 
