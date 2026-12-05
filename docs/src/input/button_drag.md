@@ -1,6 +1,6 @@
 # `src/input/button_drag.rs` — what middle / right button (and pen barrel button) drags do
 
-> **Source:** [src/input/button_drag.rs](../../../src/input/button_drag.rs) · **Module:** `crate::input::button_drag` · **Size:** 225 lines · Line links as of commit `99f5455`
+> **Source:** [src/input/button_drag.rs](../../../src/input/button_drag.rs) · **Module:** `crate::input::button_drag` · **Size:** 621 lines · Line links as of commit `88fe98c`
 
 ## What this file is for
 
@@ -138,8 +138,105 @@ pub const ALL: [ButtonDrag; 8] = [
 All eight variants in the order the Settings picker lists them: Pan, Zoom, Rotate, Scrub, Flip,
 ToolAdjust, SwatchPie, None.
 
+### `enum AdjustValue`
+[src/input/button_drag.rs:92](../../../src/input/button_drag.rs#L92)
+
+A value a tool adjust drag can move. Each tool, or group of tools, picks one for each axis in Settings (`AdjustMap`). What a value means is the tool's own: Opacity is a brush's or a guide's, Gap the bucket's or the magic select's.
+
+| Variant | Meaning |
+|---|---|
+| `Nothing` | This way of the drag moves nothing. |
+| `Size` | Brush or warp size; doubles every 150 points of drag. |
+| `Opacity` | A brush's or a guide's opacity. |
+| `Flow` | How much each dab lays down. Not for Krita presets. |
+| `Hardness` | How crisp the brush's edge is. Not for Krita presets. |
+| `Smoothing` | The freehand tools' smoothing distance, for Weighted and Stabilizer. |
+| `Strength` | How far Liquify's pixels follow the pen. |
+| `Gap` | The bucket's or the magic select's gap closing. |
+| `Expand` | How far a fill or a magic-select pick reaches under the lines. |
+| `Tolerance` | How different a colour may be and still match (bucket or magic select). |
+| `Grow` | Out going one way, in going the other. |
+| `Feather` | Softens the selection's edge; one way of the drag only. |
+| `Lines` | The active guide's lines, rays or divisions. |
+
+### `const AdjustValue::ALL`
+[src/input/button_drag.rs:111](../../../src/input/button_drag.rs#L111)
+
+```rust
+const ALL: [AdjustValue; 13] = [
+    AdjustValue::Nothing,
+    AdjustValue::Size,
+    AdjustValue::Opacity,
+    AdjustValue::Flow,
+    AdjustValue::Hardness,
+// …
+```
+
+All eight variants in the order the Settings picker lists them: Pan, Zoom, Rotate, Scrub, Flip,
+ToolAdjust, SwatchPie, None.
+
+### `enum AdjustTool`
+[src/input/button_drag.rs:199](../../../src/input/button_drag.rs#L199)
+
+The tools, or groups of them, that each keep their own pair of values.
+
+| Variant | Meaning |
+|---|---|
+| `Pens` | Every pen slot. |
+| `Eraser` | The Eraser. |
+| `Shape` | The Shape tool's line. |
+| `Fill` | The Fill tool. |
+| `Liquify` | The Liquify brush. |
+| `MagicSelect` | The Lasso's magic select (wand) shape. |
+| `Selection` | The Lasso's drawn shapes: freehand, rectangle and ellipse. |
+| `Guides` | The Perspective tool's active guide. |
+
+### `const AdjustTool::ALL`
+[src/input/button_drag.rs:215](../../../src/input/button_drag.rs#L215)
+
+```rust
+pub const ALL: [AdjustTool; 8] = [
+    AdjustTool::Pens,
+    AdjustTool::Eraser,
+    AdjustTool::Shape,
+    AdjustTool::Fill,
+    AdjustTool::Liquify,
+// …
+```
+
+All eight variants in the order the Settings picker lists them: Pan, Zoom, Rotate, Scrub, Flip,
+ToolAdjust, SwatchPie, None.
+
+### `struct AdjustPair`
+[src/input/button_drag.rs:306](../../../src/input/button_drag.rs#L306)
+
+What one tool's adjust moves along each axis of the drag.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `sideways` | `AdjustValue` | What a left-right drag moves. |
+| `up_down` | `AdjustValue` | What an up-down drag moves. |
+
+### `struct AdjustMap`
+[src/input/button_drag.rs:318](../../../src/input/button_drag.rs#L318)
+
+What tool adjust moves, tool by tool. A workspace preference.
+
+Saved as plain names rather than as the enums, so a prefs file from a build that knows a tool or a value this one doesn't still reads: that tool keeps its default, and every other preference is untouched.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `0` | `Clone` |  |
+| `1` | `Copy` |  |
+| `2` | `Debug` |  |
+| `3` | `PartialEq` |  |
+| `4` | `Eq` |  |
+| `5` | `Serialize` |  |
+| `6` | `Deserialize)] #[serde(from = "Vec<(String, String, String)>"` |  |
+| `7` | `into = "Vec<(String, String, String)>")] pub struct AdjustMap([AdjustPair; AdjustTool::ALL.len()]` |  |
+
 ### `const DEAD_ZONE`
-[src/input/button_drag.rs:93](../../../src/input/button_drag.rs#L93)
+[src/input/button_drag.rs:404](../../../src/input/button_drag.rs#L404)
 
 ```rust
 const DEAD_ZONE: f32 = 8.0;
@@ -149,7 +246,7 @@ const DEAD_ZONE: f32 = 8.0;
 small wander of a plain press never changes a value. Private to this file.
 
 ### `const STEP_PX`
-[src/input/button_drag.rs:95](../../../src/input/button_drag.rs#L95)
+[src/input/button_drag.rs:406](../../../src/input/button_drag.rs#L406)
 
 ```rust
 const STEP_PX: f32 = 12.0;
@@ -159,7 +256,7 @@ const STEP_PX: f32 = 12.0;
 points). Private to this file.
 
 ### `const SCRUB_PX_PER_FRAME`
-[src/input/button_drag.rs:115](../../../src/input/button_drag.rs#L115)
+[src/input/button_drag.rs:426](../../../src/input/button_drag.rs#L426)
 
 ```rust
 pub const SCRUB_PX_PER_FRAME: f32 = 10.0;
@@ -168,7 +265,7 @@ pub const SCRUB_PX_PER_FRAME: f32 = 10.0;
 `10.0` screen points of sideways drag per frame when scrubbing.
 
 ### `const FLIP_PX_PER_KEY`
-[src/input/button_drag.rs:118](../../../src/input/button_drag.rs#L118)
+[src/input/button_drag.rs:429](../../../src/input/button_drag.rs#L429)
 
 ```rust
 pub const FLIP_PX_PER_KEY: f32 = 24.0;
@@ -177,7 +274,7 @@ pub const FLIP_PX_PER_KEY: f32 = 24.0;
 `24.0` screen points of sideways drag per key drawing when flipping, or when scrubbing with Shift.
 
 ### `const PIE_HOLE`
-[src/input/button_drag.rs:123](../../../src/input/button_drag.rs#L123)
+[src/input/button_drag.rs:434](../../../src/input/button_drag.rs#L434)
 
 ```rust
 pub const PIE_HOLE: f32 = 26.0;
@@ -187,10 +284,10 @@ The pie's geometry, in screen points from where the button was pressed.
 
 | Constant | Line | Value | Meaning |
 |---|---|---|---|
-| `PIE_HOLE` | [116](../../../src/input/button_drag.rs#L116) | `26.0` | Radius of the centre "cancel" spot: let go inside it to keep the colour. |
-| `PIE_RING` | [117](../../../src/input/button_drag.rs#L117) | `78.0` | Outer edge of the inner ring of swatches. |
-| `PIE_OUTER` | [118](../../../src/input/button_drag.rs#L118) | `128.0` | Outer edge of the outer ring (used when there are more swatches than fit on the inner ring). |
-| `PIE_INNER` | [121](../../../src/input/button_drag.rs#L121) | `8` | How many swatches usually go on the inner ring. When the colour wheel is pinned, its own colour set goes there instead, however many that is (the caller passes a different `cap`). |
+| `PIE_HOLE` | [427](../../../src/input/button_drag.rs#L427) | `26.0` | Radius of the centre "cancel" spot: let go inside it to keep the colour. |
+| `PIE_RING` | [428](../../../src/input/button_drag.rs#L428) | `78.0` | Outer edge of the inner ring of swatches. |
+| `PIE_OUTER` | [429](../../../src/input/button_drag.rs#L429) | `128.0` | Outer edge of the outer ring (used when there are more swatches than fit on the inner ring). |
+| `PIE_INNER` | [432](../../../src/input/button_drag.rs#L432) | `8` | How many swatches usually go on the inner ring. When the colour wheel is pinned, its own colour set goes there instead, however many that is (the caller passes a different `cap`). |
 
 ```text
             outer ring: swatches 8.. (only if there are more than `cap`)
@@ -204,7 +301,7 @@ The pie's geometry, in screen points from where the button was pressed.
 ```
 
 ### `const PIE_RING`
-[src/input/button_drag.rs:124](../../../src/input/button_drag.rs#L124)
+[src/input/button_drag.rs:435](../../../src/input/button_drag.rs#L435)
 
 ```rust
 pub const PIE_RING: f32 = 78.0;
@@ -214,10 +311,10 @@ The pie's geometry, in screen points from where the button was pressed.
 
 | Constant | Line | Value | Meaning |
 |---|---|---|---|
-| `PIE_HOLE` | [116](../../../src/input/button_drag.rs#L116) | `26.0` | Radius of the centre "cancel" spot: let go inside it to keep the colour. |
-| `PIE_RING` | [117](../../../src/input/button_drag.rs#L117) | `78.0` | Outer edge of the inner ring of swatches. |
-| `PIE_OUTER` | [118](../../../src/input/button_drag.rs#L118) | `128.0` | Outer edge of the outer ring (used when there are more swatches than fit on the inner ring). |
-| `PIE_INNER` | [121](../../../src/input/button_drag.rs#L121) | `8` | How many swatches usually go on the inner ring. When the colour wheel is pinned, its own colour set goes there instead, however many that is (the caller passes a different `cap`). |
+| `PIE_HOLE` | [427](../../../src/input/button_drag.rs#L427) | `26.0` | Radius of the centre "cancel" spot: let go inside it to keep the colour. |
+| `PIE_RING` | [428](../../../src/input/button_drag.rs#L428) | `78.0` | Outer edge of the inner ring of swatches. |
+| `PIE_OUTER` | [429](../../../src/input/button_drag.rs#L429) | `128.0` | Outer edge of the outer ring (used when there are more swatches than fit on the inner ring). |
+| `PIE_INNER` | [432](../../../src/input/button_drag.rs#L432) | `8` | How many swatches usually go on the inner ring. When the colour wheel is pinned, its own colour set goes there instead, however many that is (the caller passes a different `cap`). |
 
 ```text
             outer ring: swatches 8.. (only if there are more than `cap`)
@@ -231,7 +328,7 @@ The pie's geometry, in screen points from where the button was pressed.
 ```
 
 ### `const PIE_OUTER`
-[src/input/button_drag.rs:125](../../../src/input/button_drag.rs#L125)
+[src/input/button_drag.rs:436](../../../src/input/button_drag.rs#L436)
 
 ```rust
 pub const PIE_OUTER: f32 = 128.0;
@@ -241,10 +338,10 @@ The pie's geometry, in screen points from where the button was pressed.
 
 | Constant | Line | Value | Meaning |
 |---|---|---|---|
-| `PIE_HOLE` | [116](../../../src/input/button_drag.rs#L116) | `26.0` | Radius of the centre "cancel" spot: let go inside it to keep the colour. |
-| `PIE_RING` | [117](../../../src/input/button_drag.rs#L117) | `78.0` | Outer edge of the inner ring of swatches. |
-| `PIE_OUTER` | [118](../../../src/input/button_drag.rs#L118) | `128.0` | Outer edge of the outer ring (used when there are more swatches than fit on the inner ring). |
-| `PIE_INNER` | [121](../../../src/input/button_drag.rs#L121) | `8` | How many swatches usually go on the inner ring. When the colour wheel is pinned, its own colour set goes there instead, however many that is (the caller passes a different `cap`). |
+| `PIE_HOLE` | [427](../../../src/input/button_drag.rs#L427) | `26.0` | Radius of the centre "cancel" spot: let go inside it to keep the colour. |
+| `PIE_RING` | [428](../../../src/input/button_drag.rs#L428) | `78.0` | Outer edge of the inner ring of swatches. |
+| `PIE_OUTER` | [429](../../../src/input/button_drag.rs#L429) | `128.0` | Outer edge of the outer ring (used when there are more swatches than fit on the inner ring). |
+| `PIE_INNER` | [432](../../../src/input/button_drag.rs#L432) | `8` | How many swatches usually go on the inner ring. When the colour wheel is pinned, its own colour set goes there instead, however many that is (the caller passes a different `cap`). |
 
 ```text
             outer ring: swatches 8.. (only if there are more than `cap`)
@@ -258,7 +355,7 @@ The pie's geometry, in screen points from where the button was pressed.
 ```
 
 ### `const PIE_INNER`
-[src/input/button_drag.rs:128](../../../src/input/button_drag.rs#L128)
+[src/input/button_drag.rs:439](../../../src/input/button_drag.rs#L439)
 
 ```rust
 pub const PIE_INNER: usize = 8;
@@ -268,10 +365,10 @@ The pie's geometry, in screen points from where the button was pressed.
 
 | Constant | Line | Value | Meaning |
 |---|---|---|---|
-| `PIE_HOLE` | [116](../../../src/input/button_drag.rs#L116) | `26.0` | Radius of the centre "cancel" spot: let go inside it to keep the colour. |
-| `PIE_RING` | [117](../../../src/input/button_drag.rs#L117) | `78.0` | Outer edge of the inner ring of swatches. |
-| `PIE_OUTER` | [118](../../../src/input/button_drag.rs#L118) | `128.0` | Outer edge of the outer ring (used when there are more swatches than fit on the inner ring). |
-| `PIE_INNER` | [121](../../../src/input/button_drag.rs#L121) | `8` | How many swatches usually go on the inner ring. When the colour wheel is pinned, its own colour set goes there instead, however many that is (the caller passes a different `cap`). |
+| `PIE_HOLE` | [427](../../../src/input/button_drag.rs#L427) | `26.0` | Radius of the centre "cancel" spot: let go inside it to keep the colour. |
+| `PIE_RING` | [428](../../../src/input/button_drag.rs#L428) | `78.0` | Outer edge of the inner ring of swatches. |
+| `PIE_OUTER` | [429](../../../src/input/button_drag.rs#L429) | `128.0` | Outer edge of the outer ring (used when there are more swatches than fit on the inner ring). |
+| `PIE_INNER` | [432](../../../src/input/button_drag.rs#L432) | `8` | How many swatches usually go on the inner ring. When the colour wheel is pinned, its own colour set goes there instead, however many that is (the caller passes a different `cap`). |
 
 ```text
             outer ring: swatches 8.. (only if there are more than `cap`)
@@ -313,10 +410,175 @@ in the table above.
 **Used by:** [ui/shell.rs](../ui/shell.md) — hover text on the Settings pickers and their
 options.
 
+## `impl AdjustValue`
+
+### `AdjustValue::key`
+[src/input/button_drag.rs:129](../../../src/input/button_drag.rs#L129)
+
+```rust
+fn key(self) -> &'static str
+```
+
+The value's name in the prefs file. Never rename one: a saved pick under the old name would be lost.
+
+### `AdjustValue::from_key`
+[src/input/button_drag.rs:147](../../../src/input/button_drag.rs#L147)
+
+```rust
+fn from_key(s: &str) -> Option<Self>
+```
+
+The reverse of `key`: the value a prefs-file name stands for, or `None` for a name this build doesn't know (one a newer build wrote). Like looking a string up in an object of constants.
+
+### `AdjustValue::label`
+[src/input/button_drag.rs:151](../../../src/input/button_drag.rs#L151)
+
+```rust
+pub fn label(self) -> &'static str
+```
+
+The value's name in the Settings dropdowns.
+
+### `AdjustValue::hint`
+[src/input/button_drag.rs:169](../../../src/input/button_drag.rs#L169)
+
+```rust
+pub fn hint(self) -> &'static str
+```
+
+The value's tooltip in the dropdown: which way of the drag is more, and where it doesn't apply.
+
+## `impl AdjustTool`
+
+### `AdjustTool::idx`
+[src/input/button_drag.rs:226](../../../src/input/button_drag.rs#L226)
+
+```rust
+fn idx(self) -> usize
+```
+
+The tool's slot in `AdjustMap`'s array. `self as usize` turns a fieldless enum into its position in the declaration, so it matches the order of `ALL`.
+
+### `AdjustTool::key`
+[src/input/button_drag.rs:231](../../../src/input/button_drag.rs#L231)
+
+```rust
+fn key(self) -> &'static str
+```
+
+The tool's name in the prefs file. Never rename one.
+
+### `AdjustTool::label`
+[src/input/button_drag.rs:244](../../../src/input/button_drag.rs#L244)
+
+```rust
+pub fn label(self) -> &'static str
+```
+
+The row's name in the Settings table.
+
+### `AdjustTool::hint`
+[src/input/button_drag.rs:257](../../../src/input/button_drag.rs#L257)
+
+```rust
+pub fn hint(self) -> &'static str
+```
+
+The row's tooltip: which tools the row covers.
+
+### `AdjustTool::values`
+[src/input/button_drag.rs:274](../../../src/input/button_drag.rs#L274)
+
+```rust
+pub fn values(self) -> &'static [AdjustValue]
+```
+
+What the tool can move, `Nothing` last.
+
+### `AdjustTool::default_pair`
+[src/input/button_drag.rs:290](../../../src/input/button_drag.rs#L290)
+
+```rust
+fn default_pair(self) -> AdjustPair
+```
+
+The pair a fresh install has: what tool adjust always did.
+
+## `impl Default for AdjustMap`
+
+### `AdjustMap::default`
+[src/input/button_drag.rs:321](../../../src/input/button_drag.rs#L321)
+
+```rust
+fn default() -> Self
+```
+
+Every tool on its `default_pair`. `ALL.map(...)` builds the fixed-size array in one go, like `Array.map` but with the length known at compile time.
+
+## `impl AdjustMap`
+
+### `AdjustMap::get`
+[src/input/button_drag.rs:327](../../../src/input/button_drag.rs#L327)
+
+```rust
+pub fn get(&self, t: AdjustTool) -> AdjustPair
+```
+
+The pair `t` has now. It returns a copy (`AdjustPair` is `Copy`), so nothing stays borrowed.
+
+### `AdjustMap::axis`
+[src/input/button_drag.rs:332](../../../src/input/button_drag.rs#L332)
+
+```rust
+pub fn axis(&self, t: AdjustTool, sideways: bool) -> AdjustValue
+```
+
+The value on one axis of `t`'s drag.
+
+### `AdjustMap::set`
+[src/input/button_drag.rs:344](../../../src/input/button_drag.rs#L344)
+
+```rust
+pub fn set(&mut self, t: AdjustTool, sideways: bool, v: AdjustValue)
+```
+
+Put `v` on one axis of `t`'s drag. If the other axis already moves `v`, it takes this axis's old value instead, so no value is ever on both.
+
+### `AdjustMap::along`
+[src/input/button_drag.rs:359](../../../src/input/button_drag.rs#L359)
+
+```rust
+pub fn along(&self, t: AdjustTool, v: AdjustValue, dx: f32, up: f32) -> Option<f32>
+```
+
+The drag along whichever axis of `t`'s moves `v`: `dx` sideways, `up` up and down. `None` when neither does.
+
+## `impl From<Vec<(String, String, String)>> for AdjustMap`
+
+### `AdjustMap::from`
+[src/input/button_drag.rs:373](../../../src/input/button_drag.rs#L373)
+
+```rust
+fn from(rows: Vec<(String, String, String)>) -> Self
+```
+
+Saved rows over the defaults. A row naming a tool or a value this build doesn't offer it, or one value on both axes, is passed over.
+
+## `impl From<AdjustMap> for Vec<(String, String, String)>`
+
+### `Vec::from`
+[src/input/button_drag.rs:391](../../../src/input/button_drag.rs#L391)
+
+```rust
+fn from(m: AdjustMap) -> Self
+```
+
+How the map is written to ui.ron: one `(tool, sideways, up_down)` row of plain names per tool, in `ALL` order. serde calls this through the `into = ...` attribute on `AdjustMap`, and `AdjustMap::from` on the way back in.
+
 ## Free functions
 
 ### `past_dead_zone`
-[src/input/button_drag.rs:99](../../../src/input/button_drag.rs#L99)
+[src/input/button_drag.rs:410](../../../src/input/button_drag.rs#L410)
 
 ```rust
 pub fn past_dead_zone(d: f32) -> f32
@@ -336,7 +598,7 @@ zone, and `NaN`, gives `0.0`.
 brush size, opacity and liquify strength changes).
 
 ### `drag_steps`
-[src/input/button_drag.rs:110](../../../src/input/button_drag.rs#L110)
+[src/input/button_drag.rs:421](../../../src/input/button_drag.rs#L421)
 
 ```rust
 pub fn drag_steps(d: f32) -> i32
@@ -363,7 +625,7 @@ expand); [app.rs](../app.md) (`fill_drag_to`); [app/select.rs](../app/select.md)
 (`wand_drag_to`).
 
 ### `pie_rings`
-[src/input/button_drag.rs:132](../../../src/input/button_drag.rs#L132)
+[src/input/button_drag.rs:443](../../../src/input/button_drag.rs#L443)
 
 ```rust
 pub fn pie_rings(n: usize, cap: usize) -> (usize, usize)
@@ -378,7 +640,7 @@ outer ring (the rest).
 **Used by:** `pie_slot`; [ui/shell.rs](../ui/shell.md) (`draw_swatch_pie`).
 
 ### `pie_heading`
-[src/input/button_drag.rs:139](../../../src/input/button_drag.rs#L139)
+[src/input/button_drag.rs:450](../../../src/input/button_drag.rs#L450)
 
 ```rust
 pub fn pie_heading(off: [f32; 2]) -> f32
@@ -394,7 +656,7 @@ zero angle and "right" a quarter turn (π/2). `rem_euclid(TAU)` then wraps negat
 **Used by:** `pie_slot`.
 
 ### `wedge`
-[src/input/button_drag.rs:144](../../../src/input/button_drag.rs#L144)
+[src/input/button_drag.rs:455](../../../src/input/button_drag.rs#L455)
 
 ```rust
 fn wedge(heading: f32, n: usize) -> usize
@@ -410,7 +672,7 @@ half-wedge (just left of the top) back into wedge 0.
 **Used by:** `pie_slot`. Private.
 
 ### `pie_slot`
-[src/input/button_drag.rs:152](../../../src/input/button_drag.rs#L152)
+[src/input/button_drag.rs:463](../../../src/input/button_drag.rs#L463)
 
 ```rust
 pub fn pie_slot(n: usize, cap: usize, off: [f32; 2]) -> Option<usize>
@@ -452,20 +714,24 @@ Run with `cargo test input::button_drag`.
 
 | Test | What it checks |
 |---|---|
-| [`the_hole_cancels_and_an_empty_pie_picks_nothing`](../../../src/input/button_drag.rs#L171) | The centre and a point inside `PIE_HOLE` give `None`, and so does any point when there are no swatches. |
-| [`inner_wedges_run_clockwise_from_the_top`](../../../src/input/button_drag.rs#L178) | With 8 swatches: up = 0, right = 2, down = 4, left = 6; a little left of up is still 0; with 3 swatches, right is wedge 1. |
-| [`the_outer_ring_holds_the_rest_and_a_flick_past_it_still_counts`](../../../src/input/button_drag.rs#L194) | 20 swatches split 8 + 12; outer-ring indices start at 8; a point far past the outer edge still picks by direction; with no outer ring, far out still means the inner ring. |
-| [`a_smaller_cap_moves_the_rest_out`](../../../src/input/button_drag.rs#L205) | A `cap` of 2 (a pinned wheel's pair) puts 2 swatches inside and 3 on the outer ring, and indexes them accordingly. |
-| [`drag_steps_wait_out_the_dead_zone`](../../../src/input/button_drag.rs#L213) | `drag_steps` is 0 up to 19.9 points, then ±1 at ±20 and 2 at 40, 0 for `NaN`; `past_dead_zone(-20)` is `-12` and `past_dead_zone(5)` is `0`. |
+| [`the_hole_cancels_and_an_empty_pie_picks_nothing`](../../../src/input/button_drag.rs#L482) | The centre and a point inside `PIE_HOLE` give `None`, and so does any point when there are no swatches. |
+| [`inner_wedges_run_clockwise_from_the_top`](../../../src/input/button_drag.rs#L489) | With 8 swatches: up = 0, right = 2, down = 4, left = 6; a little left of up is still 0; with 3 swatches, right is wedge 1. |
+| [`the_outer_ring_holds_the_rest_and_a_flick_past_it_still_counts`](../../../src/input/button_drag.rs#L505) | 20 swatches split 8 + 12; outer-ring indices start at 8; a point far past the outer edge still picks by direction; with no outer ring, far out still means the inner ring. |
+| [`a_smaller_cap_moves_the_rest_out`](../../../src/input/button_drag.rs#L516) | A `cap` of 2 (a pinned wheel's pair) puts 2 swatches inside and 3 on the outer ring, and indexes them accordingly. |
+| [`drag_steps_wait_out_the_dead_zone`](../../../src/input/button_drag.rs#L609) | `drag_steps` is 0 up to 19.9 points, then ±1 at ±20 and 2 at 40, 0 for `NaN`; `past_dead_zone(-20)` is `-12` and `past_dead_zone(5)` is `0`. |
 
 ### `mod tests`
 
-Run with `cargo test input::button_drag::tests` · 5 tests
+Run with `cargo test input::button_drag::tests` · 9 tests
 
 | Test | What it checks |
 |---|---|
-| [`the_hole_cancels_and_an_empty_pie_picks_nothing`](../../../src/input/button_drag.rs#L171) | The hole cancels and an empty pie picks nothing. |
-| [`inner_wedges_run_clockwise_from_the_top`](../../../src/input/button_drag.rs#L178) | Inner wedges run clockwise from the top. |
-| [`the_outer_ring_holds_the_rest_and_a_flick_past_it_still_counts`](../../../src/input/button_drag.rs#L194) | The outer ring holds the rest and a flick past it still counts. |
-| [`a_smaller_cap_moves_the_rest_out`](../../../src/input/button_drag.rs#L205) | A smaller cap moves the rest out. |
-| [`drag_steps_wait_out_the_dead_zone`](../../../src/input/button_drag.rs#L213) | Drag steps wait out the dead zone. |
+| [`the_hole_cancels_and_an_empty_pie_picks_nothing`](../../../src/input/button_drag.rs#L482) | The hole cancels and an empty pie picks nothing. |
+| [`inner_wedges_run_clockwise_from_the_top`](../../../src/input/button_drag.rs#L489) | Inner wedges run clockwise from the top. |
+| [`the_outer_ring_holds_the_rest_and_a_flick_past_it_still_counts`](../../../src/input/button_drag.rs#L505) | The outer ring holds the rest and a flick past it still counts. |
+| [`a_smaller_cap_moves_the_rest_out`](../../../src/input/button_drag.rs#L516) | A smaller cap moves the rest out. |
+| [`the_default_map_is_what_tool_adjust_always_did`](../../../src/input/button_drag.rs#L524) | The default map is what tool adjust always did. |
+| [`a_value_put_on_the_other_axis_swaps_rather_than_doubles`](../../../src/input/button_drag.rs#L547) | A value put on the other axis swaps rather than doubles. |
+| [`along_reads_the_axis_a_value_is_on`](../../../src/input/button_drag.rs#L568) | Along reads the axis a value is on. |
+| [`the_map_round_trips_and_reads_past_what_it_does_not_know`](../../../src/input/button_drag.rs#L580) | The map round trips and reads past what it does not know. |
+| [`drag_steps_wait_out_the_dead_zone`](../../../src/input/button_drag.rs#L609) | Drag steps wait out the dead zone. |
