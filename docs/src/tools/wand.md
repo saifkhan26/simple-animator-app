@@ -1,6 +1,6 @@
 # `src/tools/wand.rs` — magic select (the wand)
 
-> **Source:** [src/tools/wand.rs](../../../src/tools/wand.rs) · **Module:** `crate::tools::wand` · **Size:** 773 lines · Line links as of commit `88fe98c`
+> **Source:** [src/tools/wand.rs](../../../src/tools/wand.rs) · **Module:** `crate::tools::wand` · **Size:** 773 lines · Line links as of commit `044619c`
 
 ## What this file is for
 
