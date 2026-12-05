@@ -1,6 +1,6 @@
 # `src/tools/krita/texture.rs` — Krita brush textures (the Pattern option)
 
-> **Source:** [src/tools/krita/texture.rs](../../../../src/tools/krita/texture.rs) · **Module:** `crate::tools::krita::texture` · **Size:** 206 lines · Line links as of commit `044619c`
+> **Source:** [src/tools/krita/texture.rs](../../../../src/tools/krita/texture.rs) · **Module:** `crate::tools::krita::texture` · **Size:** 206 lines · Line links as of commit `d88e8f4`
 
 ## What this file is for
 

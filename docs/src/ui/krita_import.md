@@ -1,6 +1,6 @@
-# `src/ui/krita_import.rs` — the Import Krita brushes window
+# `src/ui/krita_import.rs` — TITLE
 
-> **Source:** [src/ui/krita_import.rs](../../../src/ui/krita_import.rs) · **Module:** `crate::ui::krita_import` · **Size:** 214 lines · Line links as of commit `044619c`
+> **Source:** [src/ui/krita_import.rs](../../../src/ui/krita_import.rs) · **Module:** `crate::ui::krita_import` · **Size:** 215 lines · Line links as of commit `d88e8f4`
 
 ## What this file is for
 
@@ -56,7 +56,7 @@ Draws the window (title, status while scanning, the groups via `body`, Close), p
 performs the recorded `Do` action.
 
 ### `importable`
-[src/ui/krita_import.rs:84](../../../src/ui/krita_import.rs#L84)
+[src/ui/krita_import.rs:85](../../../src/ui/krita_import.rs#L85)
 
 ```rust
 fn importable(c: &Candidate) -> bool
@@ -65,7 +65,7 @@ fn importable(c: &Candidate) -> bool
 Whether a candidate can be imported (the engine paints it and it isn't already in the library).
 
 ### `import`
-[src/ui/krita_import.rs:89](../../../src/ui/krita_import.rs#L89)
+[src/ui/krita_import.rs:90](../../../src/ui/krita_import.rs#L90)
 
 ```rust
 fn import(state: &mut AppState, which: &[usize])
@@ -74,7 +74,7 @@ fn import(state: &mut AppState, which: &[usize])
 Import candidates `which`, then show the library what arrived.
 
 ### `body`
-[src/ui/krita_import.rs:113](../../../src/ui/krita_import.rs#L113)
+[src/ui/krita_import.rs:114](../../../src/ui/krita_import.rs#L114)
 
 ```rust
 fn body(imp: &mut KritaImport, ui: &mut egui::Ui, shortfall: f32, act: &mut Option<Do>)
@@ -83,7 +83,7 @@ fn body(imp: &mut KritaImport, ui: &mut egui::Ui, shortfall: f32, act: &mut Opti
 The scrollable list: each group with its header and Import all, then its visible candidate rows.
 
 ### `row`
-[src/ui/krita_import.rs:179](../../../src/ui/krita_import.rs#L179)
+[src/ui/krita_import.rs:180](../../../src/ui/krita_import.rs#L180)
 
 ```rust
 fn row(ui: &mut egui::Ui, c: &Candidate, thumb: Option<&egui::TextureHandle>, i: usize, act: &mut Option<Do>)

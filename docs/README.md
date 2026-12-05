@@ -124,10 +124,10 @@ Each link opens that file's page. The page links to the source itself.
 | [`src/ui/curve_editor.rs`](src/ui/curve_editor.md) | the sensor curve editor widget |
 | [`src/ui/expr.rs`](src/ui/expr.md) | arithmetic in number fields |
 | [`src/ui/krita_editor.rs`](src/ui/krita_editor.md) | the Krita brush editor |
-| [`src/ui/krita_import.rs`](src/ui/krita_import.md) | the Import Krita brushes window |
+| [`src/ui/krita_import.rs`](src/ui/krita_import.md) | TITLE |
 | [`src/ui/mod.rs`](src/ui/mod.md) | the ui folder |
-| [`src/ui/shell.rs`](src/ui/shell.md) | the whole app window: panels, menus, canvas input and overlays |
-| [`src/ui/sweep_tests.rs`](src/ui/sweep_tests.md) | headless layout sweep over every window (test-only) |
+| [`src/ui/shell.rs`](src/ui/shell.md) | TITLE |
+| [`src/ui/sweep_tests.rs`](src/ui/sweep_tests.md) | TITLE |
 | [`src/ui/theme.rs`](src/ui/theme.md) | colour schemes, fonts and icon buttons |
 | [`src/ui/tracks.rs`](src/ui/tracks.md) | the timeline's layer tracks |
 | [`src/ui/widgets.rs`](src/ui/widgets.md) | custom widgets |
