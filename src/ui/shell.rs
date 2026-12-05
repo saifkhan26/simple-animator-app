@@ -303,6 +303,13 @@ pub fn draw(state: &mut AppState, ctx: &egui::Context) {
                     if let Some(pos) = resp.interact_pointer_pos() {
                         state.begin_held_drag(b, pos, c.shift);
                     }
+                } else if state.nav_drag.is_none() && state.layer_pick {
+                    // An armed layer pick has the press, picking or missing,
+                    // and the rest of the pen-down draws nothing.
+                    if let Some(pos) = resp.interact_pointer_pos() {
+                        state.layer_pick_at(canvas_to_doc(pos));
+                    }
+                    state.drag_inert = true;
                 } else if state.nav_drag.is_none() {
                     // One complaint per stroke, not one per frame.
                     state.pen_outlier_logged = false;
@@ -592,6 +599,16 @@ pub fn draw(state: &mut AppState, ctx: &egui::Context) {
                 ctx.set_cursor_icon(egui::CursorIcon::Grab);
             } else if boxing && state.nav_drag.is_none() && (resp.hovered() || resp.dragged()) {
                 ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
+            } else if state.layer_pick && state.nav_drag.is_none() && resp.hovered() {
+                // No brush: a press picks a layer. The tag names the one it
+                // would pick.
+                ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
+                if let Some(pos) = resp.hover_pos() {
+                    let text = state
+                        .layer_pick_label(canvas_to_doc(pos))
+                        .unwrap_or_else(|| "No layer here".to_owned());
+                    draw_readout(&ui.painter_at(canvas_rect), pos, text);
+                }
             } else if state.nav_drag.is_none() && !pie && (resp.hovered() || resp.dragged()) {
                 let pos = resp.hover_pos().or_else(|| resp.interact_pointer_pos());
                 if let Some(pos) = pos {
@@ -17868,5 +17885,145 @@ mod symmetry_ui_tests {
         let _ = ctx.run(egui::RawInput::default(), |_| {});
         let missing: Vec<char> = "↔↕".chars().filter(|&c| !ctx.fonts(|f| f.has_glyphs(&egui::FontId::proportional(14.0), &c.to_string()))).collect();
         assert!(missing.is_empty(), "menu labels would show boxes: {missing:?}");
+    }
+}
+
+/// The layer pick, driven the way `update` runs a frame: the keys first,
+/// then the window, with real key and pointer events.
+#[cfg(test)]
+mod hold_tool_tests {
+    use super::*;
+    use crate::doc::canvas::Canvas;
+    use crate::input::shortcuts::{KeyCombo, ShortcutMap};
+
+    const SCREEN: Rect = Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1200.0, 800.0));
+
+    fn frame(ctx: &egui::Context, st: &mut AppState, events: Vec<egui::Event>) -> Vec<String> {
+        let raw = egui::RawInput {
+            screen_rect: Some(SCREEN),
+            events,
+            ..Default::default()
+        };
+        let out = ctx.run(raw, |ctx| {
+            st.handle_keys(ctx);
+            draw(st, ctx);
+        });
+        out.shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                egui::Shape::Text(t) => Some(t.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn key(key: egui::Key, pressed: bool, repeat: bool) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: Some(key),
+            pressed,
+            repeat,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    fn button(pos: egui::Pos2, pressed: bool) -> egui::Event {
+        egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    fn state() -> AppState {
+        let mut st = AppState::for_test();
+        st.shortcuts = ShortcutMap::default();
+        // Floating panels would sit over the canvas and take the press.
+        st.show_panels = false;
+        st.show_mini_timeline = false;
+        st.dispatch(Action::ToolPencil);
+        st
+    }
+
+    /// A press, a short drag and a release in the middle of the canvas.
+    fn stroke(ctx: &egui::Context, st: &mut AppState) {
+        let at = SCREEN.center();
+        frame(ctx, st, vec![egui::Event::PointerMoved(at), button(at, true)]);
+        frame(ctx, st, vec![egui::Event::PointerMoved(at + egui::vec2(20.0, 0.0))]);
+        frame(ctx, st, vec![button(at + egui::vec2(20.0, 0.0), false)]);
+        frame(ctx, st, vec![]);
+    }
+
+    /// Layer 1 inked opaque all over frame 0, under an empty layer 2 that is
+    /// the active one; the pick on L.
+    fn two_layers() -> AppState {
+        let mut st = state();
+        st.shortcuts.set(Action::PickLayer, KeyCombo::plain(egui::Key::L));
+        st.project.current_frame = 0;
+        let (w, h) = (st.project.width, st.project.height);
+        let mut c = Canvas::new(w, h);
+        for px in c.pixels_mut().chunks_exact_mut(4) {
+            px.copy_from_slice(&[0, 0, 0, 255]);
+        }
+        let id = st.project.cells.len();
+        st.project.cells.push(c.into());
+        st.project.layers[0].set_key(0, id);
+        st.project.layers[0].name = "Ink".into();
+        st.project.add_layer();
+        st.project.layers[1].name = "Empty".into();
+        st
+    }
+
+    #[test]
+    fn the_pick_key_then_a_press_picks_and_draws_nothing() {
+        let mut st = two_layers();
+        let ctx = egui::Context::default();
+        frame(&ctx, &mut st, vec![]);
+        let cells = st.project.cells.len();
+        frame(&ctx, &mut st, vec![key(egui::Key::L, true, false)]);
+        frame(&ctx, &mut st, vec![key(egui::Key::L, false, false)]);
+        assert!(st.layer_pick, "a tap arms it");
+        // The tag names what a press would pick.
+        let texts = frame(&ctx, &mut st, vec![egui::Event::PointerMoved(SCREEN.center())]);
+        assert!(texts.iter().any(|t| t == "Ink"), "{texts:?}");
+        stroke(&ctx, &mut st);
+        assert_eq!(st.project.current_layer, 0);
+        assert!(!st.layer_pick, "the press ended it");
+        assert!(st.project.layers[1].resolve(0).is_none(), "nothing drawn on the empty layer");
+        assert_eq!(st.project.cells.len(), cells);
+        assert!(st.stroke.is_none());
+        // The next press draws again.
+        stroke(&ctx, &mut st);
+        assert!(st.project.layers[0].resolve(0).is_some());
+        assert_eq!(st.project.current_layer, 0);
+    }
+
+    #[test]
+    fn a_held_pick_key_picks_too() {
+        let mut st = two_layers();
+        let ctx = egui::Context::default();
+        frame(&ctx, &mut st, vec![]);
+        let at = SCREEN.center();
+        frame(&ctx, &mut st, vec![key(egui::Key::L, true, false)]);
+        frame(&ctx, &mut st, vec![key(egui::Key::L, true, true)]);
+        assert!(st.layer_pick, "auto-repeat doesn't put it away");
+        frame(&ctx, &mut st, vec![egui::Event::PointerMoved(at), button(at, true)]);
+        frame(&ctx, &mut st, vec![button(at, false), key(egui::Key::L, false, false)]);
+        assert_eq!(st.project.current_layer, 0);
+        assert!(!st.layer_pick);
+    }
+
+    #[test]
+    fn esc_puts_the_pick_away_and_nothing_else() {
+        let mut st = two_layers();
+        let ctx = egui::Context::default();
+        frame(&ctx, &mut st, vec![]);
+        st.sel_mask = Some(crate::tools::select_mask::SelectionMask::all());
+        frame(&ctx, &mut st, vec![key(egui::Key::L, true, false)]);
+        frame(&ctx, &mut st, vec![key(egui::Key::L, false, false), key(egui::Key::Escape, true, false)]);
+        assert!(!st.layer_pick);
+        assert!(st.sel_mask.is_some(), "the selection waits for the next Esc");
+        assert_eq!(st.project.current_layer, 1);
     }
 }
