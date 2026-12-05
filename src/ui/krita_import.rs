@@ -10,7 +10,7 @@ use egui_phosphor::regular as ic;
 use crate::app::AppState;
 use crate::brush_library::import::{Candidate, KritaImport, Known};
 use crate::ui::brush_picker::{pick, PAPER};
-use crate::ui::shell::{drag_by_title_only, floating_frame, title_shortfall};
+use crate::ui::shell::{drag_by_title_only, floating_frame, title_shortfall, Resizing, ShowResizing};
 use crate::ui::theme;
 
 /// A row's thumbnail size.
@@ -39,16 +39,17 @@ pub fn krita_import_window(state: &mut AppState, ctx: &egui::Context) {
     let mut act = None;
     let title = theme::icon_text(ic::DOWNLOAD_SIMPLE, "Import Krita brushes");
     let shortfall = title_shortfall(ctx, &title);
-    egui::Window::new(title)
-        // Pinned, like the other windows, so a rename keeps its place.
-        .id(egui::Id::new("window_krita_import"))
+    // Pinned, like the other windows, so a rename keeps its place.
+    let id = egui::Id::new("window_krita_import");
+    egui::Window::new(title.as_str())
+        .id(id)
         .open(&mut open)
         .default_pos([320.0, 100.0])
         .default_size([400.0, 520.0])
         .resizable(true)
         .collapsible(true)
         .frame(floating_frame())
-        .show(ctx, |ui| {
+        .show_resizing(ctx, Resizing::new(id, &title), |ui| {
             drag_by_title_only(ui);
             body(imp, ui, shortfall, &mut act);
         });

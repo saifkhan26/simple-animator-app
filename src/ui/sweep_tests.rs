@@ -591,6 +591,183 @@ fn every_window_stays_clean_at_its_narrowest() {
     report(findings);
 }
 
+/// A window's eight resize handles, by the sides each one moves: left,
+/// right, top, bottom.
+const HANDLES: [[bool; 4]; 8] = [
+    [true, false, false, false],
+    [false, true, false, false],
+    [false, false, true, false],
+    [false, false, false, true],
+    [true, false, true, false],
+    [false, true, true, false],
+    [true, false, false, true],
+    [false, true, false, true],
+];
+
+fn handle_name([l, r, t, b]: [bool; 4]) -> String {
+    let names = [(t, "top"), (b, "bottom"), (l, "left"), (r, "right")];
+    names.iter().filter(|(on, _)| *on).map(|(_, n)| *n).collect::<Vec<_>>().join("-")
+}
+
+/// The way that makes a window bigger, for the handle moving `sides`.
+fn outward([l, r, t, b]: [bool; 4]) -> egui::Vec2 {
+    let way = |less: bool, more: bool| f32::from(u8::from(more)) - f32::from(u8::from(less));
+    egui::vec2(way(l, r), way(t, b))
+}
+
+/// The handle across from the one moving `sides`.
+fn mirrored([l, r, t, b]: [bool; 4]) -> [bool; 4] {
+    [r, l, b, t]
+}
+
+/// The edge of `r` that should have stayed where `start` had it and didn't,
+/// if one: on each axis the side across from a held one, or, on an axis
+/// not held, the left or top one (a window sized by wrapped text may still
+/// change height as it narrows).
+fn moved_edge(start: Rect, r: Rect, [l, _, t, _]: [bool; 4]) -> Option<&'static str> {
+    let off = |a: f32, b: f32| (a - b).abs() > 0.5;
+    if l && off(r.max.x, start.max.x) {
+        Some("right edge")
+    } else if !l && off(r.min.x, start.min.x) {
+        Some("left edge")
+    } else if t && off(r.max.y, start.max.y) {
+        Some("bottom edge")
+    } else if !t && off(r.min.y, start.min.y) {
+        Some("top edge")
+    } else {
+        None
+    }
+}
+
+fn same(a: Rect, b: Rect) -> bool {
+    (a.min - b.min).length() <= 0.5 && (a.max - b.max).length() <= 0.5
+}
+
+/// The window's frame as painted: the biggest rect in the panel colour.
+fn painted(shapes: &Shapes) -> Option<Rect> {
+    fn walk(shape: &egui::Shape, out: &mut Option<Rect>) {
+        match shape {
+            egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
+            egui::Shape::Rect(r) if r.fill == theme::bg_panel() => {
+                if out.map_or(true, |o| r.rect.area() > o.area()) {
+                    *out = Some(r.rect);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = None;
+    for s in shapes {
+        walk(&s.shape, &mut out);
+    }
+    out
+}
+
+impl Rig {
+    /// Press the handle moving `sides` — just outside the window, in egui's
+    /// grab band and clear of the title bar — and drag it `by` over `steps`
+    /// frames. The window as painted each frame of the drag, and its rect
+    /// once let go.
+    fn drag_handle(&mut self, sides: [bool; 4], by: egui::Vec2, steps: usize) -> (Vec<Rect>, Rect) {
+        let r = self.rect();
+        let [l, rt, t, b] = sides;
+        let x = if l { r.min.x - 2.0 } else if rt { r.max.x + 2.0 } else { r.center().x };
+        let y = if t { r.min.y - 2.0 } else if b { r.max.y + 2.0 } else { r.center().y };
+        let from = pos2(x, y);
+        self.frame(vec![egui::Event::PointerMoved(from)]);
+        let seen = |shapes: Shapes| painted(&shapes).expect("window painted");
+        let mut held = vec![seen(self.frame(vec![button(from, true)]))];
+        for i in 1..=steps {
+            let at = from + by * (i as f32 / steps as f32);
+            held.push(seen(self.frame(vec![egui::Event::PointerMoved(at)])));
+        }
+        self.frame(vec![button(from + by, false)]);
+        self.frame(vec![egui::Event::PointerMoved(pos2(SCREEN.max.x - 2.0, SCREEN.max.y - 2.0))]);
+        self.settle();
+        (held, self.rect())
+    }
+}
+
+/// Dragging an edge or a corner only ever resizes a window. Dragged on
+/// past its narrowest, its widest or the screen's edge, the held edge stops
+/// there and the rest stay put, every frame of the drag and once let go.
+/// (egui 0.29 put a window held by its left or top edge where the pointer
+/// was and then held it to its limits, so past them the far edge followed
+/// the pointer and the window moved; and an edge dragged off the screen
+/// was pushed back, moving the window the other way.)
+#[test]
+fn every_window_resize_stops_at_its_limits() {
+    let mut findings = Vec::new();
+    for win in all().into_iter().filter(|w| w.resizable()) {
+        for sides in HANDLES {
+            let mut rig = Rig::new(win);
+            let out = outward(sides);
+            // Far enough either way to pass any window's limit and the
+            // screen's edge.
+            for (way, by) in [("in", -out * 1200.0), ("out", out * 2000.0)] {
+                let start = rig.rect();
+                let (held, after) = rig.drag_handle(sides, by, 24);
+                let say = |what: String| format!("{win:?} {} dragged {way}: {what}", handle_name(sides));
+                if let Some((i, edge, r)) =
+                    held.iter().enumerate().find_map(|(i, r)| moved_edge(start, *r, sides).map(|e| (i, e, r)))
+                {
+                    findings.push(say(format!("frame {i}: its {edge} moved, {start:?} → {r:?}")));
+                }
+                // Long past its limit by the end: holding still.
+                let last = *held.last().unwrap();
+                let tail = &held[held.len() - 4..];
+                if !tail.iter().all(|r| same(*r, last)) {
+                    findings.push(say(format!("still changing at the end: {tail:?}")));
+                }
+                if !SCREEN.contains_rect(last) {
+                    findings.push(say(format!("off the screen at {last:?}")));
+                }
+                // Let go, it stays where it was and as wide; only its height
+                // may still follow its content.
+                if (after.min - last.min).length() > 0.5 || (after.width() - last.width()).abs() > 0.5 {
+                    findings.push(say(format!("let go, it went {last:?} → {after:?}")));
+                }
+            }
+        }
+    }
+    report(findings);
+}
+
+/// Short of its limits, every handle resizes the window as far as it is
+/// dragged, the left and top ones just as the right and bottom ones do.
+#[test]
+fn every_handle_resizes_as_far_as_dragged() {
+    let mut findings = Vec::new();
+    for win in all().into_iter().filter(|w| w.resizable()) {
+        let grown: Vec<egui::Vec2> = HANDLES
+            .iter()
+            .map(|&sides| {
+                let mut rig = Rig::new(win);
+                let start = rig.rect();
+                let (_, after) = rig.drag_handle(sides, outward(sides) * 30.0, 6);
+                after.size() - start.size()
+            })
+            .collect();
+        for (i, &sides) in HANDLES.iter().enumerate() {
+            let name = handle_name(sides);
+            // Grabbed 2 outside the edge: egui puts the edge on the pointer.
+            if outward(sides).x != 0.0 && (grown[i].x - 32.0).abs() > 1.0 {
+                findings.push(format!("{win:?} {name}: dragged 32 wider, grew {:?}", grown[i]));
+            }
+            let m = HANDLES.iter().position(|&h| h == mirrored(sides)).unwrap();
+            if (grown[i] - grown[m]).length() > 1.0 {
+                findings.push(format!(
+                    "{win:?} {name}: grew {:?}, the {} handle {:?}",
+                    grown[i],
+                    handle_name(HANDLES[m]),
+                    grown[m]
+                ));
+            }
+        }
+    }
+    report(findings);
+}
+
 /// Every folded section opened: nothing overlaps or spills, the window holds
 /// steady, and it gets no wider than it opened at — a section is laid out to
 /// the window, not the other way round.
