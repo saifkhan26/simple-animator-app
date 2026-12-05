@@ -89,6 +89,9 @@ pub enum Action {
     LayerPick7,
     LayerPick8,
     LayerPick9,
+    /// Arm the layer pick: the next press on the canvas makes the topmost
+    /// layer with ink under it the active one. Unbound by default.
+    PickLayer,
     FadeOthersToggle,
     /// Pin the colour wheel (see `AppState::set_wheel_pinned`). Unbound.
     WheelPinToggle,
@@ -271,6 +274,7 @@ impl Action {
         Action::LayerPick7,
         Action::LayerPick8,
         Action::LayerPick9,
+        Action::PickLayer,
         Action::FadeOthersToggle,
         Action::WheelPinToggle,
         Action::LayerClipToggle,
@@ -411,6 +415,7 @@ impl Action {
             Action::LayerPick7 => "Select layer 7 (from top)",
             Action::LayerPick8 => "Select layer 8 (from top)",
             Action::LayerPick9 => "Select layer 9 (from top)",
+            Action::PickLayer => "Pick layer: click it on the canvas",
             Action::FadeOthersToggle => "Fade other layers",
             Action::WheelPinToggle => "Pin the colour wheel (one colour for every tool)",
             Action::LayerClipToggle => "Clip layer to the one below",
@@ -528,6 +533,29 @@ impl Action {
             Action::LayerPick9 => 9,
             _ => return None,
         })
+    }
+
+    /// Picks a tool outright: held down while the tool is used, letting go
+    /// brings back the tool before (see `app::spring`).
+    pub fn is_tool_key(self) -> bool {
+        self.pen_slot().is_some()
+            || matches!(
+                self,
+                Action::ToolEraser
+                    | Action::ToolFill
+                    | Action::ToolShape
+                    | Action::ToolTracker
+                    | Action::ToolLasso
+                    | Action::ToolPerspective
+                    | Action::ToolLiquify
+            )
+    }
+
+    /// Fires on the key's first key-down only, never on the auto-repeat that
+    /// holding it sends: a tool key is held on purpose, and its repeats would
+    /// swap the Fill tool's bucket and lasso, or arm and disarm the pick.
+    pub fn fires_once(self) -> bool {
+        self.is_tool_key() || self == Action::PickLayer
     }
 
     /// Held while a canvas drag starts, rather than pressed: the drag
@@ -1515,6 +1543,9 @@ impl ShortcutMap {
                 // auto-repeat into Ctrl+Space, which would fire whatever is
                 // there on every repeat. Only a real key-down counts.
                 if combo.key.is_some_and(|k| hold_keys.contains(&k)) && !fresh_press(i, combo) {
+                    continue;
+                }
+                if action.fires_once() && !fresh_press(i, combo) {
                     continue;
                 }
                 out.push(action);

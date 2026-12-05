@@ -37,11 +37,13 @@ Each link opens that file's page. The page links to the source itself.
 | [`src/app/grids.rs`](src/app/grids.md) | perspective grids on the app side (per-file store, follow, keys, drags) |
 | [`src/app/groups.rs`](src/app/groups.md) | drawing layer groups on screen |
 | [`src/app/lasso_fill.rs`](src/app/lasso_fill.md) | the Fill tool's lasso mode |
+| [`src/app/layer_pick.rs`](src/app/layer_pick.md) | picking a layer by clicking it on the canvas |
 | [`src/app/liquify.rs`](src/app/liquify.md) | a Liquify session on AppState |
 | [`src/app/orient.rs`](src/app/orient.md) | flipping and turning the artwork |
 | [`src/app/pen_slots.rs`](src/app/pen_slots.md) | the pen slots (the row of pens in the Tools panel) |
 | [`src/app/recolor.rs`](src/app/recolor.md) | the Replace color command |
 | [`src/app/select.rs`](src/app/select.md) | the selection: mask, gestures and floating pixels |
+| [`src/app/spring.rs`](src/app/spring.md) | holding a tool key to use a tool for a moment |
 | [`src/app/substitute.rs`](src/app/substitute.md) | reusing drawings across keys |
 | [`src/app/symmetry.rs`](src/app/symmetry.md) | symmetry drawing and Symmetrize |
 | [`src/main.rs`](src/main.md) | where the program starts |
@@ -207,4 +209,4 @@ Each link opens that file's page. The page links to the source itself.
 | [`src/platform.rs`](src/platform.md) | rounded corners and a border for the frameless window (Windows) |
 | [`src/undo.rs`](src/undo.md) | undo and redo history |
 
-_126 pages._
+_128 pages._

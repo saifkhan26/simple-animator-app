@@ -6,12 +6,14 @@ mod button_drag;
 mod grids;
 mod groups;
 mod lasso_fill;
+mod layer_pick;
 mod liquify;
 mod orient;
 pub mod recolor;
 mod substitute;
 pub mod pen_slots;
 mod select;
+mod spring;
 pub mod symmetry;
 
 pub use button_drag::ButtonDragState;
@@ -1835,6 +1837,11 @@ pub struct AppState {
     /// Live zoom-loupe texture, refreshed each frame while picking. Held here so
     /// the handle outlives the frame's paint list.
     pub screen_pick_tex: Option<TextureHandle>,
+    /// The layer pick is armed: the next press on the canvas picks the
+    /// layer under it (see `layer_pick`).
+    pub layer_pick: bool,
+    /// A tool key held down since it changed the tool (see `spring`).
+    spring: Option<spring::Spring>,
 }
 
 impl AppState {
@@ -2128,6 +2135,8 @@ impl AppState {
             screen_pick_arm: false,
             screen_pick_return_tool: ActiveTool::PENCIL,
             screen_pick_tex: None,
+            layer_pick: false,
+            spring: None,
         }
     }
 
@@ -7626,6 +7635,7 @@ impl AppState {
                     self.select_layer(i);
                 }
             }
+            Action::PickLayer => self.toggle_layer_pick(),
             Action::FadeOthersToggle => self.fade_others = !self.fade_others,
             Action::WheelPinToggle => self.set_wheel_pinned(!self.wheel_pinned),
             Action::LayerClipToggle => self.toggle_selected_clip(),
@@ -8071,7 +8081,11 @@ impl AppState {
                         }
                         _ => {}
                     }
-                    self.dispatch(a);
+                    if a.is_tool_key() {
+                        self.dispatch_tool_key(a);
+                    } else {
+                        self.dispatch(a);
+                    }
                 }
                 let (enter, escape) = ctx.input(|i| {
                     (
@@ -8094,7 +8108,9 @@ impl AppState {
                 // progress, a drag in the tracks, the drawings selected
                 // there, and last the canvas selection.
                 if escape && !self.screen_pick {
-                    if self.cancel_liquify()
+                    if self.layer_pick {
+                        self.layer_pick = false;
+                    } else if self.cancel_liquify()
                         || self.cancel_fill()
                         || self.cancel_button_drag()
                         || self.cancel_gesture()
@@ -8129,6 +8145,7 @@ impl AppState {
                 }
             }
         }
+        self.spring_tick(ctx);
         tab_focus
     }
 
