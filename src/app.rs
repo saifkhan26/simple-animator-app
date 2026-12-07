@@ -1,6 +1,7 @@
 //! Top-level application state. Wires project (timeline + layers), tools, UI.
 
 pub mod autosave;
+pub mod blender;
 pub mod brush_sizes;
 mod button_drag;
 mod grids;
@@ -526,6 +527,10 @@ struct UiPrefs {
     fade: FadeOthers,
     /// Where Krita is installed, once found or picked for Edit in Krita.
     krita_path: Option<PathBuf>,
+    /// Let the Blender add-on connect (Settings ▸ Blender), and on which
+    /// loopback port. See `crate::blender_link`.
+    blender_listen: bool,
+    blender_port: u16,
     /// Saved New project presets, in the order the artist made them.
     project_presets: Vec<ProjectPreset>,
     /// What a selection drag draws, and the px a Grow / Shrink / Feather
@@ -689,6 +694,8 @@ impl Default for UiPrefs {
             grid_files: Vec::new(),
             fade: FadeOthers::default(),
             krita_path: None,
+            blender_listen: true,
+            blender_port: crate::blender_link::DEFAULT_PORT,
             project_presets: Vec::new(),
             sel_shape: SelShape::Freehand,
             sel_amount: 4,
@@ -1223,6 +1230,9 @@ pub struct AppState {
     pub krita_toast: Option<(String, bool, Instant)>,
     /// Where Krita is installed. Found or picked once, then remembered.
     pub krita_path: Option<PathBuf>,
+    /// The Blender link (File ▸ Blender): the server the add-on connects
+    /// to, and the request in flight. See `app::blender`.
+    pub blender: blender::BlenderState,
 
     /// GPU texture per CellId, lazily created. See `CellTex`.
     pub cell_textures: HashMap<CellId, CellTex>,
@@ -1869,6 +1879,8 @@ impl AppState {
         // Here, not in `with_prefs`: tests build through that, and must
         // never find or write the real autosave folder.
         state.autosave.start();
+        // Here too: tests never listen.
+        state.start_blender_link(&cc.egui_ctx);
         state.canvas_gpu = cc.wgpu_render_state.as_ref().and_then(CanvasGpu::new);
         state.apply_scheme(&cc.egui_ctx);
         state
@@ -1913,6 +1925,7 @@ impl AppState {
             krita_send: None,
             krita_toast: None,
             krita_path: prefs.krita_path.clone(),
+            blender: blender::BlenderState::new(prefs.blender_listen, prefs.blender_port),
             cell_textures: HashMap::new(),
             ghost_textures: HashMap::new(),
             ghost_stale: HashSet::new(),
@@ -7894,6 +7907,8 @@ impl AppState {
         // the previous one was being saved to.
         self.finish_pending_save();
         self.stop_krita_link();
+        // Its frames were for the project going away.
+        self.cancel_blender_job();
         self.stash_grids();
         self.project = project;
         // Nothing holds an id into it yet, so this is the one moment the
@@ -8231,6 +8246,8 @@ impl eframe::App for AppState {
                 grid_files: self.grid_files_for_prefs(),
                 fade: self.fade,
                 krita_path: self.krita_path.clone(),
+                blender_listen: self.blender.listen,
+                blender_port: self.blender.port,
                 project_presets: self.project_presets.clone(),
                 sel_shape: self.sel_shape,
                 wand: self.wand,
@@ -8374,6 +8391,7 @@ impl eframe::App for AppState {
             ctx.request_repaint_after(wait);
         }
         self.poll_krita(ctx);
+        self.poll_blender();
         self.poll_preview(ctx);
         // A save reports back on a channel, not an input event, so without this
         // the toast would wait for the next mouse move to appear.

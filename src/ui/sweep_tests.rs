@@ -45,6 +45,8 @@ enum Win {
     /// a long name and a blend mode it warns about.
     ExportPasses(ExportKind),
     ImportRange,
+    /// File ▸ Blender ▸ Camera frames to background…
+    BlenderGrab,
     SaveError,
     Unsaved,
     Recovery,
@@ -72,6 +74,7 @@ impl std::fmt::Debug for Win {
             Win::KritaImport => write!(f, "KritaImport"),
             Win::NewProject => write!(f, "NewProject"),
             Win::ImportRange => write!(f, "ImportRange"),
+            Win::BlenderGrab => write!(f, "BlenderGrab"),
             Win::SaveError => write!(f, "SaveError"),
             Win::Unsaved => write!(f, "Unsaved"),
             Win::Recovery => write!(f, "Recovery"),
@@ -103,6 +106,7 @@ fn all() -> Vec<Win> {
         Win::ExportPasses(ExportKind::Mp4),
         Win::ExportPasses(ExportKind::PngSequence),
         Win::ImportRange,
+        Win::BlenderGrab,
         Win::SaveError,
         Win::Unsaved,
         Win::Recovery,
@@ -195,6 +199,7 @@ impl Win {
                 });
                 state.show_import_range = true;
             }
+            Win::BlenderGrab => state.open_blender_grab_dialog(),
             Win::SaveError => {
                 state.save_error =
                     Some("Could not write D:\\Animation\\shot_04\\shot_04_cleanup.anim: access is denied".into())
@@ -252,6 +257,7 @@ impl Win {
             Win::NewProject => new_project_dialog(state, ctx),
             Win::Export(_) | Win::ExportPasses(_) => export_dialog(state, ctx),
             Win::ImportRange => import_range_dialog(state, ctx),
+            Win::BlenderGrab => blender_grab_dialog(state, ctx),
             Win::SaveError => save_error_dialog(state, ctx),
             Win::Unsaved => unsaved_dialog(state, ctx),
             Win::Recovery => recovery_dialog(state, ctx),
@@ -1130,6 +1136,51 @@ fn snapshots() {
     let Some(dir) = std::env::var_os("SNAPSHOT_DIR").map(std::path::PathBuf::from) else {
         return;
     };
+    // Blender: the grab dialog, File ▸ Blender open, linked, and Settings.
+    let mut rig = Rig::new(Win::BlenderGrab);
+    rig.state.blender.fake_peer("5.3.0", "shot_010_layout.blend");
+    snapshot(&mut rig, 2.0).save(dir.join("blender_grab.png")).unwrap();
+    // Set to grab past the timeline's end: the note says it grows.
+    let mut rig = Rig::new(Win::BlenderGrab);
+    rig.state.blender.fake_peer("5.3.0", "shot_010_layout.blend");
+    if let Some(d) = &mut rig.state.blender.dialog {
+        (d.to_end, d.to, d.every, d.half) = (false, 96, 2, true);
+    }
+    snapshot(&mut rig, 2.0).save(dir.join("blender_grab_past_end.png")).unwrap();
+    let mut rig = Rig::new(Win::Menu);
+    rig.state.blender.fake_peer("5.3.0", "shot_010_layout.blend");
+    // At the picture's scale from the start: changing it later lays the
+    // menu out again away from where the pointer hovers.
+    rig.ctx.set_pixels_per_point(2.0);
+    let press = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let shapes = rig.settle();
+    let file = texts(&shapes).into_iter().find(|t| t.text.ends_with("File")).expect("the File menu").rect.center();
+    rig.frame(vec![egui::Event::PointerMoved(file), press(file, true)]);
+    rig.frame(vec![press(file, false)]);
+    let shapes = rig.settle();
+    let item = texts(&shapes).into_iter().find(|t| t.text.ends_with("Blender")).expect("the Blender item").rect.center();
+    rig.frame(vec![egui::Event::PointerMoved(item)]);
+    rig.settle();
+    let menus = rig.ctx.memory(|m| {
+        m.areas()
+            .visible_layer_ids()
+            .into_iter()
+            .filter(|l| l.order == egui::Order::Foreground)
+            .filter_map(|l| egui::AreaState::load(&rig.ctx, l.id).map(|s| s.rect()))
+            .fold(Rect::NOTHING, |a, b| a.union(b))
+    });
+    // Wide enough for the submenu, which opens beside the menu.
+    let wide = Rect::from_min_max(menus.min, egui::pos2(menus.max.x + 300.0, menus.max.y));
+    snapshot_of(&mut rig, 2.0, wide.expand(4.0)).save(dir.join("blender_menu.png")).unwrap();
+    let mut rig = Rig::new(Win::Settings);
+    rig.state.blender.fake_peer("5.3.0", "shot_010_layout.blend");
+    snapshot(&mut rig, 1.0).save(dir.join("blender_settings.png")).unwrap();
+
     // Symmetry: the Symmetrize window, Edit ▸ Symmetry open, and the axis.
     let mut rig = Rig::new(Win::Symmetrize);
     snapshot(&mut rig, 2.0).save(dir.join("symmetrize.png")).unwrap();

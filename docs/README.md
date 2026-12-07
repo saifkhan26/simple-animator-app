@@ -32,6 +32,7 @@ Each link opens that file's page. The page links to the source itself.
 |---|---|
 | [`src/app.rs`](src/app.md) | the app's central state (`AppState`) |
 | [`src/app/autosave.rs`](src/app/autosave.md) | autosave, crash recovery and the unsaved-changes prompt |
+| [`src/app/blender.rs`](src/app/blender.md) | File ▸ Blender on the app's side |
 | [`src/app/brush_sizes.rs`](src/app/brush_sizes.md) | remembered brush sizes (recent, pinned, swap, detents) |
 | [`src/app/button_drag.rs`](src/app/button_drag.md) | what middle/right-button drags do on the canvas |
 | [`src/app/grids.rs`](src/app/grids.md) | perspective grids on the app side (per-file store, follow, keys, drags) |
@@ -205,8 +206,11 @@ Each link opens that file's page. The page links to the source itself.
 
 | File | What it is |
 |---|---|
+| [`src/blender_link.rs`](src/blender_link.md) | the small server the Blender add-on connects to |
+| [`src/blender_link/camera.rs`](src/blender_link/camera.md) | Blender's camera turned into a floor grid |
+| [`src/blender_link/live_tests.rs`](src/blender_link/live_tests.md) | the link tested against a real Blender |
 | [`src/color.rs`](src/color.md) | HSL colours and colour harmonies |
 | [`src/platform.rs`](src/platform.md) | rounded corners and a border for the frameless window (Windows) |
 | [`src/undo.rs`](src/undo.md) | undo and redo history |
 
-_128 pages._
+_132 pages._

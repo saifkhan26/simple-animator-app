@@ -593,6 +593,9 @@ pub struct PerspectiveGrid {
     /// Sorted by frame. None: the grid holds still in its space.
     pub keys: Vec<GridKey>,
     pub wall: Option<WallLink>,
+    /// Laid by File ▸ Blender ▸ Get perspective from camera, which updates
+    /// this grid rather than adding another next time.
+    pub from_blender: bool,
 }
 
 pub const MAX_DIVISIONS: u32 = 64;
@@ -673,6 +676,7 @@ impl Default for PerspectiveGrid {
             follow: Follow::Document,
             keys: Vec::new(),
             wall: None,
+            from_blender: false,
         }
     }
 }

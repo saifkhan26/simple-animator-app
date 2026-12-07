@@ -9,6 +9,7 @@ use crate::app::{
     MP4_PRESETS,
 };
 use crate::app::autosave::{Pending, Unsaved};
+use crate::app::blender::Status as BlenderStatus;
 use crate::app::brush_sizes::{same_size, size_label};
 use crate::app::pen_slots::{pen_action, MAX_PENS, PEN_ICONS};
 use crate::color::{fmt_rgb, parse_color};
@@ -164,6 +165,7 @@ pub fn draw(state: &mut AppState, ctx: &egui::Context) {
     new_project_dialog(state, ctx);
     export_dialog(state, ctx);
     import_range_dialog(state, ctx);
+    blender_grab_dialog(state, ctx);
     recolor_window(state, ctx);
     symmetrize_window(state, ctx);
     if let Some(label) = state.bg_label {
@@ -174,6 +176,7 @@ pub fn draw(state: &mut AppState, ctx: &egui::Context) {
     save_error_dialog(state, ctx);
     save_toast(state, ctx);
     krita_toast(state, ctx);
+    blender_progress(state, ctx);
     wheel_map(state, ctx);
 
     egui::CentralPanel::default()
@@ -5614,6 +5617,9 @@ fn settings_window(state: &mut AppState, ctx: &egui::Context) {
                 );
             });
             ui.add_space(6.0);
+            theme::section_header(ui, ic::CUBE, "Blender");
+            blender_settings(state, ui);
+            ui.add_space(6.0);
             theme::section_header(ui, ic::MOUSE, "Input");
             ui.checkbox(&mut state.invert_timeline_scroll, "Invert timeline scroll")
                 .on_hover_text(
@@ -6295,6 +6301,7 @@ fn perspective_options(state: &mut AppState, ui: &mut egui::Ui) {
                     let [r, gr, b] = g.color;
                     let kind = match (g.kind, parent_no) {
                         (_, Some(p)) => format!(" · wall on {p}"),
+                        _ if g.from_blender => " · Blender".to_string(),
                         (GridKind::Flat | GridKind::Isometric, None) => {
                             format!(" · {}", g.kind.label().to_lowercase())
                         }
@@ -10445,6 +10452,8 @@ fn title_menu(state: &mut AppState, ctx: &egui::Context, ui: &mut egui::Ui) {
             ui.close_menu();
         }
         ui.separator();
+        blender_menu(state, ui);
+        ui.separator();
         if ui
             .button(theme::icon_text(
                 ic::IMAGE,
@@ -11453,6 +11462,270 @@ fn ellipsize_middle(name: &str, max: usize) -> String {
     out.extend(stem.chars().skip(n - tail));
     out.push_str(ext);
     out
+}
+
+/// How the Blender link stands, in a line, and whether it is a problem.
+fn blender_status_line(state: &AppState) -> (String, bool) {
+    match state.blender.status() {
+        BlenderStatus::Linked(p) => (
+            format!("Linked: {} (Blender {})", ellipsize_middle(&p.file, 32), p.blender),
+            false,
+        ),
+        BlenderStatus::Waiting(port) => (format!("Waiting for Blender on port {port}"), false),
+        BlenderStatus::Outdated(p) => (format!("The add-on in Blender {} is out of date", p.blender), true),
+        BlenderStatus::Off => ("Off — Settings ▸ Blender".to_string(), false),
+        BlenderStatus::Failed(e) => (e.to_string(), true),
+    }
+}
+
+/// File ▸ Blender: how the link stands, then its actions — each one job.
+fn blender_menu(state: &mut AppState, ui: &mut egui::Ui) {
+    ui.menu_button(theme::icon_text(ic::CUBE, "Blender"), |ui| {
+        let (line, warn) = blender_status_line(state);
+        let color = if warn { theme::warn() } else { theme::text_muted() };
+        ui.label(egui::RichText::new(line).small().color(color));
+        ui.separator();
+        let ready = state.blender.ready();
+        let why = if state.blender.busy() {
+            "Blender is busy with the last request"
+        } else {
+            "No Blender is linked — see the line above"
+        };
+        if ui
+            .add_enabled(ready, egui::Button::new(theme::icon_text(ic::PERSPECTIVE, "Get perspective from camera")))
+            .on_hover_text(
+                "A floor grid as Blender's scene camera sees it: the floor at the 3D cursor's \
+                 height, in one-unit cells. Keyed on every frame when the camera moves. Run it \
+                 again to update the same grid.",
+            )
+            .on_disabled_hover_text(why)
+            .clicked()
+        {
+            state.blender_get_perspective();
+            ui.close_menu();
+        }
+        if ui
+            .add_enabled(ready, egui::Button::new(theme::icon_text(ic::VIDEO_CAMERA, "Camera view to background")))
+            .on_hover_text(
+                "Blender's camera view on this frame, drawn the way its 3D Viewport shows it \
+                 (overlays too, when they're on), onto the \u{201c}Blender camera\u{201d} layer at the bottom — in place of the \
+                 drawing this frame shows there.",
+            )
+            .on_disabled_hover_text(why)
+            .clicked()
+        {
+            state.blender_grab_frame();
+            ui.close_menu();
+        }
+        if ui
+            .add_enabled(ready, egui::Button::new(theme::icon_text(ic::FILM_STRIP, "Camera frames to background…")))
+            .on_hover_text("Blender's camera view on a range of frames, onto the \u{201c}Blender camera\u{201d} layer")
+            .on_disabled_hover_text(why)
+            .clicked()
+        {
+            state.open_blender_grab_dialog();
+            ui.close_menu();
+        }
+        ui.separator();
+        if ui
+            .button(theme::icon_text(ic::PUZZLE_PIECE, "Save Blender add-on…"))
+            .on_hover_text(
+                "The Animator Link add-on, to install in Blender once: Edit ▸ Preferences ▸ \
+                 Add-ons ▸ Install from Disk. Blender then connects by itself whenever both are open.",
+            )
+            .clicked()
+        {
+            state.save_blender_addon();
+            ui.close_menu();
+        }
+    });
+}
+
+/// Settings ▸ Blender: listen or not, and on which port.
+fn blender_settings(state: &mut AppState, ui: &mut egui::Ui) {
+    let mut changed = ui
+        .checkbox(&mut state.blender.listen, "Let Blender connect")
+        .on_hover_text(
+            "Animator listens on this computer only (127.0.0.1) for the Animator Link add-on \
+             in Blender. File ▸ Blender has its actions, and the add-on.",
+        )
+        .changed();
+    ui.horizontal(|ui| {
+        ui.label("Port");
+        changed |= ui
+            .add_enabled(
+                state.blender.listen,
+                egui::DragValue::new(&mut state.blender.port)
+                    .range(1024..=65535)
+                    .speed(0.0)
+                    .update_while_editing(false),
+            )
+            .on_hover_text("The add-on's port must be the same: Blender's Edit ▸ Preferences ▸ Add-ons ▸ Animator Link.")
+            .changed();
+    });
+    let (line, warn) = blender_status_line(state);
+    let color = if warn { theme::warn() } else { theme::text_muted() };
+    ui.label(egui::RichText::new(line).small().color(color));
+    if changed {
+        state.restart_blender_link();
+    }
+}
+
+/// File ▸ Blender ▸ Camera frames to background…
+fn blender_grab_dialog(state: &mut AppState, ctx: &egui::Context) {
+    let Some(mut d) = state.blender.dialog else {
+        return;
+    };
+    let last = state.project.frame_count.saturating_sub(1);
+    let full = state.project.output_size();
+    let mut open = true;
+    let mut grab = false;
+    let mut cancel = false;
+    egui::Window::new(theme::icon_text(ic::FILM_STRIP, "Camera frames to background"))
+        .id(egui::Id::new("window_blender_grab"))
+        .open(&mut open)
+        .default_pos([380.0, 180.0])
+        .default_width(360.0)
+        .resizable(false)
+        .collapsible(false)
+        .frame(floating_frame())
+        .show(ctx, |ui| {
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(
+                        "Blender's camera view on each frame, drawn the way its 3D Viewport shows \
+                         it (overlays too, when they're on), onto the \u{201c}Blender camera\u{201d} \
+                         layer. It keeps the shape of \
+                         Blender's camera, fitted inside the camera frame. Frames are matched by time \
+                         from Blender's start frame.",
+                    )
+                    .small()
+                    .color(theme::text_muted()),
+                )
+                .wrap(),
+            );
+            ui.add_space(8.0);
+            theme::section_header(ui, ic::FILM_REEL, "Frames");
+            egui::Grid::new("blender_grab_frames")
+                .num_columns(2)
+                .spacing([10.0, 6.0])
+                .show(ui, |ui| {
+                    ui.label("From frame");
+                    let from_max = if d.to_end { last } else { d.to };
+                    ui.add(egui::DragValue::new(&mut d.from).range(0..=from_max).speed(1));
+                    ui.end_row();
+                    ui.label("To");
+                    ui.radio_value(&mut d.to_end, true, format!("The end of the timeline ({last})"));
+                    ui.end_row();
+                    ui.label("");
+                    ui.horizontal(|ui| {
+                        ui.radio_value(&mut d.to_end, false, "Frame");
+                        let r = ui.add(
+                            egui::DragValue::new(&mut d.to)
+                                .range(d.from..=crate::app::blender::MAX_GRAB_FRAME)
+                                .speed(1),
+                        );
+                        // Setting a number picks it.
+                        if r.changed() || r.gained_focus() || r.drag_started() {
+                            d.to_end = false;
+                        }
+                    });
+                    ui.end_row();
+                });
+            d = d.settled(last);
+            if !d.to_end && d.to > last {
+                ui.label(
+                    egui::RichText::new(format!(
+                        "The timeline grows to {} frames (it has {}).",
+                        d.to + 1,
+                        last + 1
+                    ))
+                    .small()
+                    .color(theme::text_muted()),
+                );
+            }
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                for (n, label) in [(1, "Every frame"), (2, "On twos"), (3, "On threes")] {
+                    ui.selectable_value(&mut d.every, n, label);
+                }
+            });
+            ui.add_space(6.0);
+            theme::section_header(ui, ic::IMAGE, "Size");
+            ui.checkbox(&mut d.half, "Half size").on_hover_text(
+                "Each frame at half the width and height, shown twice as big: a quarter of \
+                 the memory.",
+            );
+            let size = crate::app::blender::grab_size(full, d.half, state.max_tex);
+            let (from, to) = d.frames(last);
+            let n = (from..=to).step_by(d.every.max(1)).count();
+            let mb = n as f64 * size.0 as f64 * size.1 as f64 * 4.0 / (1024.0 * 1024.0);
+            let memory = if mb >= 1024.0 { format!("{:.1} GB", mb / 1024.0) } else { format!("{mb:.0} MB") };
+            ui.label(
+                egui::RichText::new(format!(
+                    "{n} frame(s), each up to {} × {} — up to {memory} in memory",
+                    size.0, size.1
+                ))
+                .small()
+                .color(theme::text_muted()),
+            );
+            ui.add_space(8.0);
+            ui.separator();
+            ui.horizontal(|ui| {
+                let ready = state.blender.ready();
+                if ui
+                    .add_enabled(ready, egui::Button::new(theme::icon_text(ic::CHECK, "Grab")))
+                    .on_disabled_hover_text("No Blender is linked, or it is busy")
+                    .clicked()
+                {
+                    grab = true;
+                }
+                if ui.button(theme::icon_text(ic::X, "Cancel")).clicked() {
+                    cancel = true;
+                }
+            });
+        });
+    state.blender.remember_dialog(d);
+    if grab {
+        state.blender.dialog = None;
+        state.blender_grab_range(d);
+    } else if cancel || !open {
+        state.blender.dialog = None;
+    } else {
+        state.blender.dialog = Some(d);
+    }
+}
+
+/// A Blender request in flight: what it is doing, how far, and Stop (Esc).
+fn blender_progress(state: &mut AppState, ctx: &egui::Context) {
+    let Some((label, done)) = state.blender.progress() else {
+        return;
+    };
+    let mut stop = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+    egui::Area::new(egui::Id::new("blender_progress"))
+        .order(egui::Order::Foreground)
+        .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -112.0))
+        .show(ctx, |ui| {
+            egui::Frame::popup(ui.style()).fill(theme::bg_panel()).show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.add(egui::Spinner::new());
+                    ui.label(egui::RichText::new(label).color(theme::text()));
+                    if let Some(f) = done {
+                        ui.add(egui::ProgressBar::new(f).desired_width(120.0));
+                    }
+                    if ui
+                        .button(theme::icon_text(ic::STOP, "Stop"))
+                        .on_hover_text("Stop it (Esc): nothing changes")
+                        .clicked()
+                    {
+                        stop = true;
+                    }
+                });
+            });
+        });
+    if stop {
+        state.cancel_blender_job();
+    }
 }
 
 /// "Edit in Krita" until a link is live, then what the click does instead.

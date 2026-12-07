@@ -1,6 +1,6 @@
 # `src/doc/project.rs` — the animation document (Project)
 
-> **Source:** [src/doc/project.rs](../../../src/doc/project.rs) · **Module:** `crate::doc::project` · **Size:** 3761 lines · Line links as of commit `d88e8f4`
+> **Source:** [src/doc/project.rs](../../../src/doc/project.rs) · **Module:** `crate::doc::project` · **Size:** 3761 lines · Line links as of commit `18ecc37`
 
 ## What this file is for
 
@@ -756,7 +756,7 @@ Insert `n` frames at `at` on `layers` only — what showed from `at` on slides `
 [src/doc/project.rs:975](../../../src/doc/project.rs#L975)
 
 ```rust
-fn grow_by(&mut self, n: usize)
+pub(crate) fn grow_by(&mut self, n: usize)
 ```
 
 Lengthen the timeline by `n`, every layer shorter than that holding its last drawing to the new end. A loop over the whole timeline stays whole; a shorter one stays where it was.

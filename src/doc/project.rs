@@ -972,7 +972,7 @@ impl Project {
     /// Lengthen the timeline by `n`, every layer shorter than that holding
     /// its last drawing to the new end. A loop over the whole timeline stays
     /// whole; a shorter one stays where it was.
-    fn grow_by(&mut self, n: usize) {
+    pub(crate) fn grow_by(&mut self, n: usize) {
         let need = self.frame_count + n;
         let whole_loop = self.loop_start == 0 && self.loop_end >= self.frame_count;
         for l in &mut self.layers {
