@@ -2929,10 +2929,9 @@ impl AppState {
                 );
             }
             Some(FrameScope::Layers(layers)) => {
-                let keep = self.grid_keys_end();
                 self.structural_edit(false, |p| {
                     p.remove_layer_frames_at(&layers, at, n);
-                    p.trim_empty_end(keep);
+                    p.trim_empty_end();
                     // Inside the edit, so undo puts the playhead back too.
                     p.goto(at.saturating_sub(1));
                 });
@@ -6354,27 +6353,12 @@ impl AppState {
     /// ([`Project::trim_empty_end`]). What it picks is kept only while still
     /// on the timeline.
     fn track_edit_trim(&mut self, edit: impl FnOnce(&mut Project) -> Vec<(usize, usize)>) {
-        let keep = self.grid_keys_end();
         self.track_edit(|p| {
             let picked = edit(p);
-            p.trim_empty_end(keep);
+            p.trim_empty_end();
             let fc = p.frame_count;
             picked.into_iter().filter(|&(_, f)| f < fc).collect()
         });
-    }
-
-    /// The frame after the last perspective-grid key on the timeline: a trim
-    /// stops there, as the grids' keys aren't the project's to move.
-    fn grid_keys_end(&self) -> usize {
-        let fc = self.project.frame_count;
-        self.perspective
-            .grids
-            .iter()
-            .flat_map(|g| g.keys.iter().map(|k| k.frame))
-            .filter(|&f| f < fc)
-            .map(|f| f + 1)
-            .max()
-            .unwrap_or(0)
     }
 
     /// Drop the selected drawings `dl` layers and `df` frames away, moving or
@@ -14201,6 +14185,23 @@ mod inbetween_tests {
         st.undo();
         assert_eq!(st.project.frame_count, 8);
         assert_eq!(keys(&st, 2), [0, 4]);
+    }
+
+    /// The longest layer sets the length. The report: a Blender grid keyed
+    /// on every frame held the timeline long after both layers stopped. Its
+    /// keys stay past the new end, for when the timeline grows back.
+    #[test]
+    fn grid_keys_past_the_drawings_dont_hold_the_end() {
+        use crate::tools::perspective::{GridKey, PerspectiveGrid};
+        let mut st = three_layers();
+        let keys: Vec<GridKey> = (0..8).map(|frame| GridKey { frame, ..GridKey::default() }).collect();
+        st.perspective.push(PerspectiveGrid { keys, ..PerspectiveGrid::default() });
+        st.track_sel = [(0, 4), (1, 4), (2, 4)].into_iter().collect();
+        st.project.goto(4);
+        st.dispatch(Action::TrackClear);
+        assert_eq!(st.project.frame_count, 4, "every layer stops on 4");
+        let g = st.perspective.grids.last().unwrap();
+        assert_eq!(g.keys.len(), 8, "the grid keeps its keys");
     }
 
     /// The report: every drawing slid earlier left an empty end. The move

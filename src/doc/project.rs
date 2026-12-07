@@ -1054,9 +1054,12 @@ impl Project {
     }
 
     /// Cut the frames at the timeline's end where nothing shows on any layer
-    /// and no camera or transform key sits — but never below `keep`, for keys
-    /// the project doesn't hold (the grids'), nor below one frame. Returns
-    /// how many frames went.
+    /// and no camera or transform key sits — but never below one frame.
+    /// Returns how many frames went.
+    ///
+    /// The perspective grids' keys don't hold the end: the longest layer
+    /// does. Keys past it stay where they are, for when the timeline grows
+    /// back.
     ///
     /// A layer reaches the end when its last drawing holds open to it, so
     /// nothing is cut then; it stops sooner only on a gap, or with no key at
@@ -1064,9 +1067,9 @@ impl Project {
     /// an edit that can shorten what shows — a move, delete, retime — so the
     /// length follows the drawings; never after an add, which would grow the
     /// end only to lose it again.
-    pub fn trim_empty_end(&mut self, keep: usize) -> usize {
+    pub fn trim_empty_end(&mut self) -> usize {
         let fc = self.frame_count;
-        let mut end = keep.max(1);
+        let mut end = 1;
         for (i, l) in self.layers.iter().enumerate() {
             let reach = match l.exposures.iter().take(fc).rposition(Option::is_some) {
                 None => 0,
@@ -3017,39 +3020,39 @@ mod tests {
         key(&mut p, 1, 0, 50);
         p.clear_blocks(&[(0, 6)]);
         // L2's only drawing holds open: it reaches the end, nothing goes.
-        assert_eq!(p.trim_empty_end(0), 0);
+        assert_eq!(p.trim_empty_end(), 0);
         p.clear_blocks(&[(1, 0)]);
-        assert_eq!(p.trim_empty_end(0), 6, "layer 1 stops at 6, layer 2 shows nothing");
+        assert_eq!(p.trim_empty_end(), 6, "layer 1 stops at 6, layer 2 shows nothing");
         assert_eq!(p.frame_count, 6);
         assert_eq!(p.loop_end, 6);
         assert_eq!(row(&p, 0), vec![1, 1, 1, 4, 4, 4], "its last drawing now holds to the end");
         assert_sound(&p);
     }
 
-    /// Keys past the drawings keep their frames: the camera's, a layer's
-    /// transform keys, and what the caller says to keep (the grids').
+    /// Keys past the drawings keep their frames: the camera's and a layer's
+    /// transform keys.
     #[test]
     fn trimming_stops_at_keys_and_never_empties_the_timeline() {
         let mut p = sheet(12, &[0, 3]);
         p.clear_blocks(&[(0, 3)]);
         p.set_camera_key(7, crate::doc::camera::Camera::default());
-        assert_eq!(p.trim_empty_end(0), 4);
+        assert_eq!(p.trim_empty_end(), 4);
         assert_eq!(p.frame_count, 8);
         p.layers[0].set_transform_key(9, crate::doc::transform::Transform::default());
-        assert_eq!(p.trim_empty_end(0), 0, "a key on 9 is past the end already, 8 is kept");
+        assert_eq!(p.trim_empty_end(), 0, "a key on 9 is past the end already, 8 is kept");
         p.camera_keys.clear();
-        assert_eq!(p.trim_empty_end(5), 3, "kept to 5 for the caller");
+        assert_eq!(p.trim_empty_end(), 5, "down to the drawings");
         // Nothing shows anywhere: one frame stays.
         let mut p = sheet(6, &[0]);
         p.clear_blocks(&[(0, 0)]);
-        p.trim_empty_end(0);
+        p.trim_empty_end();
         assert_eq!(p.frame_count, 1);
         assert_sound(&p);
         // A blank drawing made on purpose is something to keep.
         let mut p = sheet(10, &[0]);
         p.goto(6);
         p.insert_blank_key_here();
-        assert_eq!(p.trim_empty_end(0), 0);
+        assert_eq!(p.trim_empty_end(), 0);
     }
 
     #[test]
