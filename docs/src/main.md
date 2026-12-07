@@ -1,6 +1,6 @@
 # `src/main.rs` — where the program starts
 
-> **Source:** [src/main.rs](../../src/main.rs) · **Module:** `crate` · **Size:** 101 lines · Line links as of commit `d88e8f4`
+> **Source:** [src/main.rs](../../src/main.rs) · **Module:** `crate` · **Size:** 102 lines · Line links as of commit `18ecc37`
 
 ## What this file is for
 
@@ -102,7 +102,7 @@ handles input, playback and background jobs and finally draws the UI with
 ## Free functions
 
 ### `main`
-[src/main.rs:28](../../src/main.rs#L28)
+[src/main.rs:29](../../src/main.rs#L29)
 
 ```rust
 fn main() -> eframe::Result<()>
@@ -120,7 +120,7 @@ graphics driver could be initialised. Returning a `Result` from `main` makes Rus
 exit with a failure code.
 
 ### `native_options`
-[src/main.rs:41](../../src/main.rs#L41)
+[src/main.rs:42](../../src/main.rs#L42)
 
 ```rust
 fn native_options() -> eframe::NativeOptions
@@ -156,4 +156,4 @@ Run with `cargo test tests` · 1 tests
 
 | Test | What it checks |
 |---|---|
-| [`the_window_is_what_the_canvas_pipeline_is_built_for`](../../src/main.rs#L93) | `ui::canvas_gpu` draws inside egui's render pass, so its pipeline has to match the pass eframe opens. A pipeline that doesn't is a wgpu validation error at the first draw — a silent abort in release — so changing any of these means changing `canvas_gpu` first. |
+| [`the_window_is_what_the_canvas_pipeline_is_built_for`](../../src/main.rs#L94) | `ui::canvas_gpu` draws inside egui's render pass, so its pipeline has to match the pass eframe opens. A pipeline that doesn't is a wgpu validation error at the first draw — a silent abort in release — so changing any of these means changing `canvas_gpu` first. |
