@@ -1,6 +1,6 @@
 # `src/tools/krita/tip/auto.rs` — generated ("auto") brush tips
 
-> **Source:** [src/tools/krita/tip/auto.rs](../../../../../src/tools/krita/tip/auto.rs) · **Module:** `crate::tools::krita::tip::auto` · **Size:** 1007 lines · Line links as of commit `9f36313`
+> **Source:** [src/tools/krita/tip/auto.rs](../../../../../src/tools/krita/tip/auto.rs) · **Module:** `crate::tools::krita::tip::auto` · **Size:** 1007 lines · Line links as of commit `9acc14a`
 
 ## What this file is for
 

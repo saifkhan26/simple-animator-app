@@ -1,6 +1,6 @@
 # `src/main.rs` — where the program starts
 
-> **Source:** [src/main.rs](../../src/main.rs) · **Module:** `crate` · **Size:** 102 lines · Line links as of commit `9f36313`
+> **Source:** [src/main.rs](../../src/main.rs) · **Module:** `crate` · **Size:** 102 lines · Line links as of commit `9acc14a`
 
 ## What this file is for
 
