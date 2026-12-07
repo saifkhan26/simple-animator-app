@@ -1,6 +1,6 @@
 # `src/ui/canvas_gpu.rs` — drawing the canvas on the GPU
 
-> **Source:** [src/ui/canvas_gpu.rs](../../../src/ui/canvas_gpu.rs) · **Module:** `crate::ui::canvas_gpu` · **Size:** 1337 lines · Line links as of commit `18ecc37`
+> **Source:** [src/ui/canvas_gpu.rs](../../../src/ui/canvas_gpu.rs) · **Module:** `crate::ui::canvas_gpu` · **Size:** 1337 lines · Line links as of commit `9f36313`
 
 ## What this file is for
 

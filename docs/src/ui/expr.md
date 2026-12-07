@@ -1,6 +1,6 @@
 # `src/ui/expr.rs` — arithmetic in number fields
 
-> **Source:** [src/ui/expr.rs](../../../src/ui/expr.rs) · **Module:** `crate::ui::expr` · **Size:** 221 lines · Line links as of commit `18ecc37`
+> **Source:** [src/ui/expr.rs](../../../src/ui/expr.rs) · **Module:** `crate::ui::expr` · **Size:** 221 lines · Line links as of commit `9f36313`
 
 ## What this file is for
 
