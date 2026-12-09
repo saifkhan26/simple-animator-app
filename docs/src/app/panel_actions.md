@@ -1,6 +1,6 @@
 # `src/app/panel_actions.rs` — keys and pie wedges for options set in panels
 
-> **Source:** [src/app/panel_actions.rs](../../../src/app/panel_actions.rs) · **Module:** `crate::app::panel_actions` · **Size:** 346 lines · Line links as of commit `5d28984`
+> **Source:** [src/app/panel_actions.rs](../../../src/app/panel_actions.rs) · **Module:** `crate::app::panel_actions` · **Size:** 472 lines · Line links as of commit `6eff1a4`
 
 ## What this file is for
 
@@ -89,7 +89,7 @@ Whether guide `g` has the switch action `a` flips: the same rule as the grid's s
 
 ### `mod tests`
 
-Run with `cargo test app::panel_actions::tests` · 6 tests
+Run with `cargo test app::panel_actions::tests` · 13 tests
 
 | Test | What it checks |
 |---|---|
@@ -99,6 +99,13 @@ Run with `cargo test app::panel_actions::tests` · 6 tests
 | [`onion_counts_step_within_their_range`](../../../src/app/panel_actions.rs#L284) | Onion counts step within their range. |
 | [`layer_row_actions_match_the_row_and_blend_and_opacity_undo`](../../../src/app/panel_actions.rs#L301) | Layer row actions match the row and blend and opacity undo. |
 | [`timeline_and_view_switches_flip_their_settings`](../../../src/app/panel_actions.rs#L323) | Timeline and view switches flip their settings. |
+| [`go_to_jumps_to_the_ends_and_the_loop_start`](../../../src/app/panel_actions.rs#L347) | Go to jumps to the ends and the loop start. |
+| [`duplicate_layer_copies_its_drawings_above_it_in_one_undo_step`](../../../src/app/panel_actions.rs#L361) | Duplicate layer copies its drawings above it in one undo step. |
+| [`duplicate_layer_stays_in_its_group_and_a_group_header_does_nothing`](../../../src/app/panel_actions.rs#L392) | Duplicate layer stays in its group and a group header does nothing. |
+| [`merge_down_runs_where_the_button_would`](../../../src/app/panel_actions.rs#L413) | Merge down runs where the button would. |
+| [`pin_frame_pins_this_frame_and_a_second_press_unpins_it`](../../../src/app/panel_actions.rs#L423) | Pin frame pins this frame and a second press unpins it. |
+| [`fill_switches_flip_and_sit_in_the_fill_pie`](../../../src/app/panel_actions.rs#L440) | Fill switches flip and sit in the fill pie. |
+| [`blender_actions_wait_for_a_linked_blender_and_say_why`](../../../src/app/panel_actions.rs#L461) | Blender actions wait for a linked blender and say why. |
 
 **Test helpers** (used only by the tests above):
 
