@@ -3,7 +3,11 @@
 //!
 //! Animator listens on a loopback port; the add-on (`blender-addon/
 //! animator_link.py`, written out by File ▸ Blender ▸ Save Blender add-on…)
-//! connects to it and keeps the connection open. Animator gives the orders —
+//! connects to it and keeps the connection open. The port is the one in
+//! Settings, or any free one when Windows has reserved that (it reserves
+//! blocks of ports, different ones after each restart); Animator writes the
+//! port it got to [`PORT_FILE`] in its config folder, and the add-on reads it
+//! before each try. Animator gives the orders —
 //! "the camera on these frames", "grab the camera view on these frames" — and
 //! Blender answers. The newest Blender to connect is the one linked: an older
 //! connection is closed, so a Blender restarted after a crash simply takes
@@ -31,6 +35,7 @@ use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
@@ -52,6 +57,11 @@ pub const PROTO: u32 = 2;
 
 /// Where Animator listens unless Settings says otherwise.
 pub const DEFAULT_PORT: u16 = 47_811;
+
+/// The file in Animator's config folder that holds the port it listens on.
+/// The add-on reads it before each try, so it finds Animator on whatever
+/// port it got.
+pub const PORT_FILE: &str = "blender-link-port";
 
 /// The add-on, as File ▸ Blender ▸ Save Blender add-on… writes it.
 pub const ADDON_SOURCE: &str = include_str!("../blender-addon/animator_link.py");
@@ -287,6 +297,14 @@ impl Link {
         Ok(Link { port, stop, gen, current, rx, listener: Some(listener) })
     }
 
+    /// Listen on `port`, or on any free port when Windows won't allow that
+    /// one: it reserves blocks of ports, different ones after each restart.
+    /// Fails when `port` is taken (another Animator has the link) or when no
+    /// port can be listened on.
+    pub fn start_or_any(port: u16, wake: Wake) -> io::Result<Link> {
+        or_any_port(port, |p| Link::start(p, wake.clone()))
+    }
+
     /// The port actually listened on.
     pub fn port(&self) -> u16 {
         self.port
@@ -323,6 +341,35 @@ impl Drop for Link {
             let _ = h.join();
         }
     }
+}
+
+/// `start(port)`, or `start(0)` (any free port) when `port` fails for any
+/// reason but being taken.
+fn or_any_port<T>(port: u16, mut start: impl FnMut(u16) -> io::Result<T>) -> io::Result<T> {
+    match start(port) {
+        Err(e) if port != 0 && e.kind() != io::ErrorKind::AddrInUse => {
+            log::warn!("Blender link: can't listen on port {port} ({e}); listening on a free one");
+            start(0)
+        }
+        r => r,
+    }
+}
+
+/// Where the port listened on is written for the add-on ([`PORT_FILE`]).
+/// `None` under test, which never touches the user's config.
+pub fn port_file() -> Option<PathBuf> {
+    if cfg!(test) {
+        return None;
+    }
+    crate::input::shortcuts::config_dir().map(|d| d.join(PORT_FILE))
+}
+
+/// Write `port` to `path` as the add-on reads it: the number, nothing else.
+pub fn write_port(path: &Path, port: u16) -> io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(path, port.to_string())
 }
 
 fn accept_loop(
@@ -617,6 +664,39 @@ mod tests {
     fn a_taken_port_fails_to_start() {
         let link = Link::start(0, quiet()).unwrap();
         assert!(Link::start(link.port(), quiet()).is_err());
+    }
+
+    /// The report: Windows had reserved the port (os error 10013), so the
+    /// link never started. Now it listens on a free one; a port another
+    /// Animator holds still fails.
+    #[test]
+    fn a_refused_port_falls_back_to_a_free_one() {
+        let mut tried = Vec::new();
+        let got = or_any_port(47_811, |p| {
+            tried.push(p);
+            if p == 0 {
+                Ok(51_234)
+            } else {
+                Err(io::Error::from(io::ErrorKind::PermissionDenied))
+            }
+        });
+        assert_eq!(got.unwrap(), 51_234);
+        assert_eq!(tried, [47_811, 0]);
+        let held = Link::start(0, quiet()).unwrap();
+        let err = Link::start_or_any(held.port(), quiet()).err().expect("taken");
+        assert_eq!(err.kind(), io::ErrorKind::AddrInUse);
+    }
+
+    #[test]
+    fn the_port_file_holds_just_the_number() {
+        let dir = std::env::temp_dir().join(format!("animator-port-file-{}", std::process::id()));
+        let path = dir.join("nested").join(PORT_FILE);
+        write_port(&path, 51_234).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "51234");
+        write_port(&path, 47_811).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "47811");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(port_file().is_none(), "never the user's config under test");
     }
 
     #[test]

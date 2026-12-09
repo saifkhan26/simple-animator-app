@@ -97,7 +97,11 @@ pub(crate) fn launch(exe: &Path, port: u16, env: &[(&str, &str)]) -> Blender {
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
     for (k, v) in env {
-        cmd.env(k, v);
+        if v.is_empty() {
+            cmd.env_remove(k);
+        } else {
+            cmd.env(k, v);
+        }
     }
     Blender { child: cmd.spawn().expect("start Blender") }
 }
@@ -309,6 +313,30 @@ fn live_cycles_rendered_is_refused() {
         _ => false,
     });
     assert!(msg.contains("Cycles"), "{msg}");
+}
+
+/// With no port given, the add-on finds Animator through the port file,
+/// on whatever port Animator got. Blender's config folder is a scratch one
+/// holding only that file.
+#[test]
+#[ignore]
+fn live_finds_animator_through_the_port_file() {
+    let Some(exe) = blender_exe() else {
+        return;
+    };
+    let link = Link::start(0, Arc::new(|| {})).unwrap();
+    let home = std::env::temp_dir().join(format!("animator-blender-home-{}", std::process::id()));
+    super::write_port(&home.join("animator-app").join(super::PORT_FILE), link.port()).unwrap();
+    let home_s = home.to_string_lossy().into_owned();
+    let blender = launch(
+        &exe,
+        0,
+        &[("ANIMATOR_LINK_PORT", ""), ("APPDATA", &home_s), ("XDG_CONFIG_HOME", &home_s)],
+    );
+    pump(&link, 90, |e| matches!(e, Event::Connected { .. }));
+    eprintln!("found Animator on port {} through the file", link.port());
+    drop(blender);
+    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]

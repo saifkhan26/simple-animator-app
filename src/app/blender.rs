@@ -224,8 +224,15 @@ impl AppState {
         b.listen_error = None;
         let dropped = b.job.take().is_some();
         if let (true, Some(wake)) = (b.listen, b.wake.clone()) {
-            match Link::start(b.port, wake) {
-                Ok(l) => b.link = Some(l),
+            match Link::start_or_any(b.port, wake) {
+                Ok(l) => {
+                    if let Some(path) = link::port_file() {
+                        if let Err(e) = link::write_port(&path, l.port()) {
+                            log::warn!("Blender link: can't write {}: {e}", path.display());
+                        }
+                    }
+                    b.link = Some(l);
+                }
                 Err(e) => {
                     log::warn!("Blender link: can't listen on port {}: {e}", b.port);
                     b.listen_error = Some(if e.kind() == std::io::ErrorKind::AddrInUse {

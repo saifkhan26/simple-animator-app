@@ -3,8 +3,10 @@ perspective.
 
 Install once (Edit > Preferences > Add-ons > Install from Disk) and tick it.
 From then on Blender connects to Animator by itself whenever both are open;
-the status bar says "Animator: linked". Everything starts in Animator's
-File > Blender menu. Blender only answers:
+the status bar says "Animator: linked". It finds Animator on whatever port
+Animator listens on: Animator writes it to a file in its config folder, read
+before each try. Everything starts in Animator's File > Blender menu.
+Blender only answers:
 
 * the scene camera on Animator's frames, for its perspective grid;
 * the camera's view on those frames, drawn the way the 3D Viewport shows it,
@@ -24,7 +26,7 @@ header length, a JSON header, then the header's "bytes" of payload.
 bl_info = {
     "name": "Animator Link",
     "author": "Animator",
-    "version": (2, 0, 0),
+    "version": (2, 1, 0),
     "blender": (4, 2, 0),
     "location": "Status bar; Animator's File > Blender menu",
     "description": "Lets the Animator app take this Blender's camera view and perspective",
@@ -37,6 +39,7 @@ import math
 import os
 import queue
 import socket
+import sys
 import threading
 
 import bpy
@@ -46,8 +49,9 @@ from bpy.app.handlers import persistent
 
 PROTO = 2
 DEFAULT_PORT = 47811
-# Overrides the port in the add-on's preferences: for running it from a
-# script, where it has none.
+# Where Animator writes the port it listens on, in its config folder.
+PORT_FILE = "blender-link-port"
+# Overrides the port file: for tests, which run their own Animator side.
 ENV_PORT = "ANIMATOR_LINK_PORT"
 MAX_HEADER = 16 << 20
 MAX_SIDE = 16384
@@ -92,9 +96,41 @@ def read_message(s):
 # --- The connection, on threads of its own (never touches bpy) ---------------
 
 
+def port_file():
+    """Animator's port file: in its config folder, as the dirs crate has it."""
+    if sys.platform == "win32":
+        base = os.environ.get("APPDATA")
+    elif sys.platform == "darwin":
+        base = os.path.expanduser("~/Library/Application Support")
+    else:
+        base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    return os.path.join(base, "animator-app", PORT_FILE) if base else None
+
+
+def animator_port():
+    """The port to try now: ANIMATOR_LINK_PORT, else the one Animator wrote,
+    else the default. Read again before every try, so an Animator started
+    later, or on another port, is found."""
+    env = os.environ.get(ENV_PORT)
+    if env:
+        try:
+            return int(env)
+        except ValueError:
+            pass
+    path = port_file()
+    if path:
+        try:
+            with open(path, encoding="ascii") as f:
+                p = int(f.read().strip())
+            if 0 < p < 65536:
+                return p
+        except (OSError, ValueError):
+            pass
+    return DEFAULT_PORT
+
+
 class Net:
-    def __init__(self, port):
-        self.port = port
+    def __init__(self):
         self.inbox = queue.Queue()
         # A few frames at most wait to be sent, so a slow reader can't make
         # Blender hold a whole shot in memory.
@@ -135,7 +171,7 @@ class Net:
     def _run(self):
         while not self.stop.is_set():
             try:
-                s = socket.create_connection(("127.0.0.1", self.port), timeout=2.0)
+                s = socket.create_connection(("127.0.0.1", animator_port()), timeout=2.0)
             except OSError:
                 self.stop.wait(2.0)
                 continue
@@ -211,22 +247,9 @@ class State:
 state = State()
 
 
-def port():
-    env = os.environ.get(ENV_PORT)
-    if env:
-        try:
-            return int(env)
-        except ValueError:
-            pass
-    addon = bpy.context.preferences.addons.get(__name__)
-    if addon is not None and addon.preferences is not None:
-        return int(addon.preferences.port)
-    return DEFAULT_PORT
-
-
 def start_net():
     stop_net()
-    state.net = Net(port())
+    state.net = Net()
     state.net.start()
 
 
@@ -558,26 +581,11 @@ def draw_status(self, context):
     self.layout.label(text=status_text(), icon='LINKED' if linked else 'UNLINKED')
 
 
-def restart(self, context):
-    start_net()
-
-
 class AnimatorLinkPreferences(bpy.types.AddonPreferences):
     bl_idname = __name__
 
-    port: bpy.props.IntProperty(
-        name="Port",
-        description="Where Animator listens. Must match Settings > Blender in Animator",
-        default=DEFAULT_PORT,
-        min=1024,
-        max=65535,
-        update=restart,
-    )
-
     def draw(self, context):
-        col = self.layout.column()
-        col.prop(self, "port")
-        col.label(text=status_text())
+        self.layout.label(text=status_text())
 
 
 @persistent

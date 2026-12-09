@@ -11560,7 +11560,10 @@ fn blender_settings(state: &mut AppState, ui: &mut egui::Ui) {
                     .speed(0.0)
                     .update_while_editing(false),
             )
-            .on_hover_text("The add-on's port must be the same: Blender's Edit ▸ Preferences ▸ Add-ons ▸ Animator Link.")
+            .on_hover_text(
+                "The port Animator tries first. If Windows won't allow it, Animator listens on a free \
+                 one instead; the add-on finds it either way.",
+            )
             .changed();
     });
     let (line, warn) = blender_status_line(state);
