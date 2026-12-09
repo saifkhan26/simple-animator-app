@@ -1,6 +1,6 @@
 # `src/blender_link/live_tests.rs` — the link tested against a real Blender
 
-> **Source:** [src/blender_link/live_tests.rs](../../../src/blender_link/live_tests.rs) · **Module:** `crate::blender_link::live_tests` · **Size:** 398 lines · Line links as of commit `9acc14a`
+> **Source:** [src/blender_link/live_tests.rs](../../../src/blender_link/live_tests.rs) · **Module:** `crate::blender_link::live_tests` · **Size:** 426 lines · Line links as of commit `ca2e8e2`
 
 ## What this file is for
 
@@ -52,7 +52,7 @@ A Blender process started for a test. Dropping it kills the process, so a failed
 | `child` | `Child` | The running Blender. |
 
 ### `struct Cameras`
-[src/blender_link/live_tests.rs:152](../../../src/blender_link/live_tests.rs#L152)
+[src/blender_link/live_tests.rs:156](../../../src/blender_link/live_tests.rs#L156)
 
 A camera answer, taken apart.
 
@@ -101,10 +101,10 @@ Where to write pictures of what came back, from `ANIMATOR_TEST_OUT`; `None` writ
 pub(crate) fn launch(exe: &Path, port: u16, env: &[(&str, &str)]) -> Blender
 ```
 
-Starts Blender with `--factory-startup` on the test scene script, the add-on pointed at `port` through `ANIMATOR_LINK_PORT`, and any extra environment (`ANIMATOR_TEST_SHADING`, `ANIMATOR_TEST_ENGINE`, `ANIMATOR_TEST_STILL`).
+Starts Blender with `--factory-startup` on the test scene script, the add-on pointed at `port` through `ANIMATOR_LINK_PORT`, and any extra environment (`ANIMATOR_TEST_SHADING`, `ANIMATOR_TEST_ENGINE`, `ANIMATOR_TEST_STILL`). An empty value removes the variable instead: the port-file test takes `ANIMATOR_LINK_PORT` away so the add-on has to read the file.
 
 ### `pump`
-[src/blender_link/live_tests.rs:106](../../../src/blender_link/live_tests.rs#L106)
+[src/blender_link/live_tests.rs:110](../../../src/blender_link/live_tests.rs#L110)
 
 ```rust
 fn pump(link: &Link, secs: u64, mut on: impl FnMut(Event) -> bool)
@@ -113,7 +113,7 @@ fn pump(link: &Link, secs: u64, mut on: impl FnMut(Event) -> bool)
 Poll `link` until `done` says so, or panic after `secs`.
 
 ### `connect`
-[src/blender_link/live_tests.rs:119](../../../src/blender_link/live_tests.rs#L119)
+[src/blender_link/live_tests.rs:123](../../../src/blender_link/live_tests.rs#L123)
 
 ```rust
 fn connect(env: &[(&str, &str)]) -> Option<(Link, Blender)>
@@ -122,7 +122,7 @@ fn connect(env: &[(&str, &str)]) -> Option<(Link, Blender)>
 Listens on a free port, starts Blender on it, and waits (up to 90 s) for its hello.
 
 ### `grab`
-[src/blender_link/live_tests.rs:134](../../../src/blender_link/live_tests.rs#L134)
+[src/blender_link/live_tests.rs:138](../../../src/blender_link/live_tests.rs#L138)
 
 ```rust
 fn grab(link: &Link, id: u64, frames: Vec<usize>, w: u32, h: u32) -> (Vec<(usize, Canvas, u64)>, Duration)
@@ -131,7 +131,7 @@ fn grab(link: &Link, id: u64, frames: Vec<usize>, w: u32, h: u32) -> (Vec<(usize
 Sends a Grab and collects its frames until Done; fails on an error or a missing frame. Returns how long it took.
 
 ### `cameras`
-[src/blender_link/live_tests.rs:159](../../../src/blender_link/live_tests.rs#L159)
+[src/blender_link/live_tests.rs:163](../../../src/blender_link/live_tests.rs#L163)
 
 ```rust
 fn cameras(link: &Link, id: u64, frames: Vec<usize>) -> Cameras
@@ -140,7 +140,7 @@ fn cameras(link: &Link, id: u64, frames: Vec<usize>) -> Cameras
 Sends a Camera request and returns its answer: whether the camera is still, its frames, and the 3D cursor.
 
 ### `with_grid`
-[src/blender_link/live_tests.rs:174](../../../src/blender_link/live_tests.rs#L174)
+[src/blender_link/live_tests.rs:178](../../../src/blender_link/live_tests.rs#L178)
 
 ```rust
 fn with_grid(c: &Canvas, pose: &camera::Pose, cells: u32) -> image::RgbaImage
@@ -149,7 +149,7 @@ fn with_grid(c: &Canvas, pose: &camera::Pose, cells: u32) -> image::RgbaImage
 `c` with the floor quad and its cells drawn over it, for looking at.
 
 ### `run`
-[src/blender_link/live_tests.rs:204](../../../src/blender_link/live_tests.rs#L204)
+[src/blender_link/live_tests.rs:208](../../../src/blender_link/live_tests.rs#L208)
 
 ```rust
 fn run(env: &[(&str, &str)], tag: &str)
@@ -158,7 +158,7 @@ fn run(env: &[(&str, &str)], tag: &str)
 The shared live check, run once per shading: camera on every frame, a few grabs with a repeat, the whole shot timed, a cancel part way, and a half-size grab.
 
 ### `grab_once`
-[src/blender_link/live_tests.rs:327](../../../src/blender_link/live_tests.rs#L327)
+[src/blender_link/live_tests.rs:355](../../../src/blender_link/live_tests.rs#L355)
 
 ```rust
 fn grab_once(env: &[(&str, &str)]) -> Option<Canvas>
@@ -167,7 +167,7 @@ fn grab_once(env: &[(&str, &str)]) -> Option<Canvas>
 Frame 0 grabbed small from a Blender set up by `env`.
 
 ### `diff`
-[src/blender_link/live_tests.rs:333](../../../src/blender_link/live_tests.rs#L333)
+[src/blender_link/live_tests.rs:361](../../../src/blender_link/live_tests.rs#L361)
 
 ```rust
 fn diff(a: &Canvas, b: &Canvas) -> usize
@@ -179,13 +179,14 @@ How many pixels differ between two frames of the same size.
 
 ### Tests in this file
 
-Run with `cargo test blender_link::live_tests` · 6 tests
+Run with `cargo test blender_link::live_tests` · 7 tests
 
 | Test | What it checks |
 |---|---|
-| [`live_solid`](../../../src/blender_link/live_tests.rs#L284) | Live solid. |
-| [`live_material_preview`](../../../src/blender_link/live_tests.rs#L290) | Live material preview. |
-| [`live_cycles_rendered_is_refused`](../../../src/blender_link/live_tests.rs#L296) | Live cycles rendered is refused. |
-| [`live_still_camera_sends_one_frame`](../../../src/blender_link/live_tests.rs#L316) | Live still camera sends one frame. |
-| [`live_overlays_follow_the_viewport`](../../../src/blender_link/live_tests.rs#L342) | The grab shows the viewport's overlays when they're on (the floor grid, the cube's selection outline, the light), none when they're off — and looking through the camera in the viewport changes nothing. |
-| [`live_portrait_camera_fits_inside`](../../../src/blender_link/live_tests.rs#L374) | A portrait camera into a landscape box comes back whole: its own shape, as tall as the box, and the floor grid still on its floor. |
+| [`live_solid`](../../../src/blender_link/live_tests.rs#L288) | Live solid. |
+| [`live_material_preview`](../../../src/blender_link/live_tests.rs#L294) | Live material preview. |
+| [`live_cycles_rendered_is_refused`](../../../src/blender_link/live_tests.rs#L300) | Live cycles rendered is refused. |
+| [`live_finds_animator_through_the_port_file`](../../../src/blender_link/live_tests.rs#L323) | With no port given, the add-on finds Animator through the port file, on whatever port Animator got. Blender's config folder is a scratch one holding only that file. |
+| [`live_still_camera_sends_one_frame`](../../../src/blender_link/live_tests.rs#L344) | Live still camera sends one frame. |
+| [`live_overlays_follow_the_viewport`](../../../src/blender_link/live_tests.rs#L370) | The grab shows the viewport's overlays when they're on (the floor grid, the cube's selection outline, the light), none when they're off — and looking through the camera in the viewport changes nothing. |
+| [`live_portrait_camera_fits_inside`](../../../src/blender_link/live_tests.rs#L402) | A portrait camera into a landscape box comes back whole: its own shape, as tall as the box, and the floor grid still on its floor. |

@@ -1,6 +1,6 @@
 # `src/app/blender.rs` — File ▸ Blender on the app's side
 
-> **Source:** [src/app/blender.rs](../../../src/app/blender.rs) · **Module:** `crate::app::blender` · **Size:** 1084 lines · Line links as of commit `9acc14a`
+> **Source:** [src/app/blender.rs](../../../src/app/blender.rs) · **Module:** `crate::app::blender` · **Size:** 1091 lines · Line links as of commit `ca2e8e2`
 
 ## What this file is for
 
@@ -249,7 +249,7 @@ pub fn restart_blender_link(&mut self)
 Stop listening and start again with the current settings. A request in flight is dropped.
 
 ### `AppState::blender_can_ask`
-[src/app/blender.rs:246](../../../src/app/blender.rs#L246)
+[src/app/blender.rs:253](../../../src/app/blender.rs#L253)
 
 ```rust
 fn blender_can_ask(&mut self) -> bool
@@ -258,7 +258,7 @@ fn blender_can_ask(&mut self) -> bool
 Whether a File ▸ Blender action can go ahead; says why not if it can't.
 
 ### `AppState::blender_send`
-[src/app/blender.rs:265](../../../src/app/blender.rs#L265)
+[src/app/blender.rs:272](../../../src/app/blender.rs#L272)
 
 ```rust
 fn blender_send(&mut self, req: Request) -> bool
@@ -267,7 +267,7 @@ fn blender_send(&mut self, req: Request) -> bool
 Sends a request to the linked Blender. If it can't go, the job is dropped and a toast says so.
 
 ### `AppState::blender_get_perspective`
-[src/app/blender.rs:275](../../../src/app/blender.rs#L275)
+[src/app/blender.rs:282](../../../src/app/blender.rs#L282)
 
 ```rust
 pub fn blender_get_perspective(&mut self)
@@ -276,7 +276,7 @@ pub fn blender_get_perspective(&mut self)
 File ▸ Blender ▸ Get perspective from camera.
 
 ### `AppState::blender_grab_frame`
-[src/app/blender.rs:294](../../../src/app/blender.rs#L294)
+[src/app/blender.rs:301](../../../src/app/blender.rs#L301)
 
 ```rust
 pub fn blender_grab_frame(&mut self)
@@ -285,7 +285,7 @@ pub fn blender_grab_frame(&mut self)
 File ▸ Blender ▸ Camera view to background.
 
 ### `AppState::open_blender_grab_dialog`
-[src/app/blender.rs:301](../../../src/app/blender.rs#L301)
+[src/app/blender.rs:308](../../../src/app/blender.rs#L308)
 
 ```rust
 pub fn open_blender_grab_dialog(&mut self)
@@ -294,7 +294,7 @@ pub fn open_blender_grab_dialog(&mut self)
 Camera frames to background…: open its dialog over the whole timeline, or as it was last set.
 
 ### `AppState::blender_grab_range`
-[src/app/blender.rs:311](../../../src/app/blender.rs#L311)
+[src/app/blender.rs:318](../../../src/app/blender.rs#L318)
 
 ```rust
 pub fn blender_grab_range(&mut self, d: GrabDialog)
@@ -303,7 +303,7 @@ pub fn blender_grab_range(&mut self, d: GrabDialog)
 The dialog's Grab.
 
 ### `AppState::blender_grab`
-[src/app/blender.rs:318](../../../src/app/blender.rs#L318)
+[src/app/blender.rs:325](../../../src/app/blender.rs#L325)
 
 ```rust
 fn blender_grab(&mut self, at: Placement, frames: Vec<usize>, half: bool)
@@ -312,7 +312,7 @@ fn blender_grab(&mut self, at: Placement, frames: Vec<usize>, half: bool)
 Starts a grab of `frames`: at the camera frame's size (or half, capped to the GPU's texture limit), placed under the camera as it is on the current frame.
 
 ### `AppState::cancel_blender_job`
-[src/app/blender.rs:337](../../../src/app/blender.rs#L337)
+[src/app/blender.rs:344](../../../src/app/blender.rs#L344)
 
 ```rust
 pub fn cancel_blender_job(&mut self)
@@ -321,7 +321,7 @@ pub fn cancel_blender_job(&mut self)
 Stop the request in flight. Nothing it sent is used.
 
 ### `AppState::save_blender_addon`
-[src/app/blender.rs:346](../../../src/app/blender.rs#L346)
+[src/app/blender.rs:353](../../../src/app/blender.rs#L353)
 
 ```rust
 pub fn save_blender_addon(&mut self)
@@ -330,7 +330,7 @@ pub fn save_blender_addon(&mut self)
 File ▸ Blender ▸ Save Blender add-on…
 
 ### `AppState::poll_blender`
-[src/app/blender.rs:369](../../../src/app/blender.rs#L369)
+[src/app/blender.rs:376](../../../src/app/blender.rs#L376)
 
 ```rust
 pub(super) fn poll_blender(&mut self)
@@ -339,7 +339,7 @@ pub(super) fn poll_blender(&mut self)
 Per frame: take in what Blender sent.
 
 ### `AppState::apply_blender_frames`
-[src/app/blender.rs:426](../../../src/app/blender.rs#L426)
+[src/app/blender.rs:433](../../../src/app/blender.rs#L433)
 
 ```rust
 fn apply_blender_frames(&mut self, job: Job)
@@ -348,7 +348,7 @@ fn apply_blender_frames(&mut self, job: Job)
 A finished grab: works out the layer transform that fills the camera frame (doubled for a half-size grab) and puts the frames on the layer with [`place_frames`](#place_frames), as one undo step.
 
 ### `AppState::apply_blender_camera`
-[src/app/blender.rs:444](../../../src/app/blender.rs#L444)
+[src/app/blender.rs:451](../../../src/app/blender.rs#L451)
 
 ```rust
 fn apply_blender_camera(
@@ -367,7 +367,7 @@ A camera answer: lays the floor ([`camera::floor`](../blender_link/camera.md#flo
 ## `impl GrabDialog`
 
 ### `GrabDialog::settled`
-[src/app/blender.rs:559](../../../src/app/blender.rs#L559)
+[src/app/blender.rs:566](../../../src/app/blender.rs#L566)
 
 ```rust
 pub fn settled(self, last: usize) -> Self
@@ -376,7 +376,7 @@ pub fn settled(self, last: usize) -> Self
 As it can be with a timeline whose last frame is `last`: a start past the end it grabs to pulled back, an end before the start pushed on.
 
 ### `GrabDialog::frames`
-[src/app/blender.rs:566](../../../src/app/blender.rs#L566)
+[src/app/blender.rs:573](../../../src/app/blender.rs#L573)
 
 ```rust
 pub fn frames(&self, last: usize) -> (usize, usize)
@@ -387,7 +387,7 @@ First and last frame it grabs.
 ## Free functions
 
 ### `fit_inside`
-[src/app/blender.rs:575](../../../src/app/blender.rs#L575)
+[src/app/blender.rs:582](../../../src/app/blender.rs#L582)
 
 ```rust
 pub fn fit_inside(outer: (f32, f32), shape: [f64; 2]) -> (f32, f32)
@@ -396,7 +396,7 @@ pub fn fit_inside(outer: (f32, f32), shape: [f64; 2]) -> (f32, f32)
 The size of a frame shaped `shape` (width, height) fitted inside one `outer` in size: as large as fits, never cut. A shape with no size fills it.
 
 ### `centroid`
-[src/app/blender.rs:584](../../../src/app/blender.rs#L584)
+[src/app/blender.rs:591](../../../src/app/blender.rs#L591)
 
 ```rust
 fn centroid(c: &[P; 4]) -> P
@@ -405,7 +405,7 @@ fn centroid(c: &[P; 4]) -> P
 The middle of four points: where a missing vertical vanishing point is put rather than nowhere.
 
 ### `grab_size`
-[src/app/blender.rs:590](../../../src/app/blender.rs#L590)
+[src/app/blender.rs:597](../../../src/app/blender.rs#L597)
 
 ```rust
 pub fn grab_size(full: (u32, u32), half: bool, max_tex: u32) -> (u32, u32)
@@ -414,7 +414,7 @@ pub fn grab_size(full: (u32, u32), half: bool, max_tex: u32) -> (u32, u32)
 How big to grab a `full`-sized camera frame: as is or half, and never past what a texture can hold.
 
 ### `blender_layer`
-[src/app/blender.rs:601](../../../src/app/blender.rs#L601)
+[src/app/blender.rs:608](../../../src/app/blender.rs#L608)
 
 ```rust
 pub fn blender_layer(p: &Project) -> Option<usize>
@@ -423,7 +423,7 @@ pub fn blender_layer(p: &Project) -> Option<usize>
 The `LAYER_NAME` layer, if there is one.
 
 ### `place_frames`
-[src/app/blender.rs:616](../../../src/app/blender.rs#L616)
+[src/app/blender.rs:623](../../../src/app/blender.rs#L623)
 
 ```rust
 pub fn place_frames(p: &mut Project, mut got: Vec<(usize, Canvas, u64)>, at: Placement, xf: Transform) -> usize
@@ -434,7 +434,7 @@ Put grabbed frames on the `LAYER_NAME` layer — made at the bottom of the stack
 A single frame replaces the drawing its frame shows, for as long as that drawing is held; on a layer with nothing on it, it shows on every frame. A range clears its frames and keys each grabbed one, holding repeats; the frame after it keeps showing what it showed. Equal frames share a cell. Returns the layer's index.
 
 ### `same_pixels`
-[src/app/blender.rs:686](../../../src/app/blender.rs#L686)
+[src/app/blender.rs:693](../../../src/app/blender.rs#L693)
 
 ```rust
 fn same_pixels(a: &Canvas, b: &Canvas) -> bool
@@ -450,28 +450,28 @@ Run with `cargo test app::blender::tests` · 18 tests
 
 | Test | What it checks |
 |---|---|
-| [`a_first_grab_makes_a_bottom_reference_layer`](../../../src/app/blender.rs#L721) | A first grab makes a bottom reference layer. |
-| [`one_frame_on_an_empty_layer_shows_on_every_frame`](../../../src/app/blender.rs#L734) | One frame on an empty layer shows on every frame. |
-| [`one_frame_replaces_the_drawing_it_shows_over_its_hold`](../../../src/app/blender.rs#L745) | One frame replaces the drawing it shows over its hold. |
-| [`a_range_keys_its_frames_holds_repeats_and_shares_equal_ones`](../../../src/app/blender.rs#L761) | A range keys its frames holds repeats and shares equal ones. |
-| [`a_range_on_twos_holds_between_and_keeps_what_follows`](../../../src/app/blender.rs#L782) | A range on twos holds between and keeps what follows. |
-| [`a_renamed_layer_is_left_alone`](../../../src/app/blender.rs#L796) | A renamed layer is left alone. |
-| [`the_layer_sits_in_the_camera_frame`](../../../src/app/blender.rs#L807) | The layer sits in the camera frame. |
-| [`grabs_are_capped_to_the_texture_limit`](../../../src/app/blender.rs#L819) | Grabs are capped to the texture limit. |
-| [`perspective_makes_then_updates_one_keyed_grid`](../../../src/app/blender.rs#L828) | A whole Get perspective answer, through the app: a grid made, marked, keyed when the camera moves, and updated — not added to — after. |
-| [`a_level_camera_gets_no_third_point`](../../../src/app/blender.rs#L854) | A level camera gets no third point. |
-| [`grid_corners_follow_the_camera_frame`](../../../src/app/blender.rs#L867) | The grid's corners land where Blender's camera sees the floor's, through Animator's camera frame — here pushed in and moved over. |
-| [`a_frame_fits_inside_keeping_its_shape`](../../../src/app/blender.rs#L883) | A frame fits inside keeping its shape. |
-| [`a_portrait_camera_s_grid_fits_inside_the_frame`](../../../src/app/blender.rs#L893) | A portrait Blender camera in a landscape frame: the grid is laid in Blender's frame, fitted centred inside Animator's — as grabs are. |
-| [`a_narrow_grab_sits_centred_in_the_frame`](../../../src/app/blender.rs#L916) | A grab narrower than the frame — Blender's portrait camera — sits centred in it, through the compositor's own path. |
-| [`a_range_past_the_end_grows_the_timeline`](../../../src/app/blender.rs#L933) | A range past the end grows the timeline. |
-| [`a_long_grab_and_its_longer_timeline_undo_together`](../../../src/app/blender.rs#L949) | A long grab and its longer timeline undo together. |
-| [`the_dialog_grabs_to_the_end_or_to_its_frame`](../../../src/app/blender.rs#L973) | The dialog grabs to the end or to its frame. |
-| [`live_through_the_app`](../../../src/app/blender.rs#L993) | File ▸ Blender's actions through the app against a real Blender (see `crate::blender_link::live_tests` for how to run it): a keyed grid, a grab, a range on twos at half size, and its undo. With `ANIMATOR_TEST_OUT` set, writes the layer's frame 24 with the app's own grid drawn over it, through the app's own transforms. |
+| [`a_first_grab_makes_a_bottom_reference_layer`](../../../src/app/blender.rs#L728) | A first grab makes a bottom reference layer. |
+| [`one_frame_on_an_empty_layer_shows_on_every_frame`](../../../src/app/blender.rs#L741) | One frame on an empty layer shows on every frame. |
+| [`one_frame_replaces_the_drawing_it_shows_over_its_hold`](../../../src/app/blender.rs#L752) | One frame replaces the drawing it shows over its hold. |
+| [`a_range_keys_its_frames_holds_repeats_and_shares_equal_ones`](../../../src/app/blender.rs#L768) | A range keys its frames holds repeats and shares equal ones. |
+| [`a_range_on_twos_holds_between_and_keeps_what_follows`](../../../src/app/blender.rs#L789) | A range on twos holds between and keeps what follows. |
+| [`a_renamed_layer_is_left_alone`](../../../src/app/blender.rs#L803) | A renamed layer is left alone. |
+| [`the_layer_sits_in_the_camera_frame`](../../../src/app/blender.rs#L814) | The layer sits in the camera frame. |
+| [`grabs_are_capped_to_the_texture_limit`](../../../src/app/blender.rs#L826) | Grabs are capped to the texture limit. |
+| [`perspective_makes_then_updates_one_keyed_grid`](../../../src/app/blender.rs#L835) | A whole Get perspective answer, through the app: a grid made, marked, keyed when the camera moves, and updated — not added to — after. |
+| [`a_level_camera_gets_no_third_point`](../../../src/app/blender.rs#L861) | A level camera gets no third point. |
+| [`grid_corners_follow_the_camera_frame`](../../../src/app/blender.rs#L874) | The grid's corners land where Blender's camera sees the floor's, through Animator's camera frame — here pushed in and moved over. |
+| [`a_frame_fits_inside_keeping_its_shape`](../../../src/app/blender.rs#L890) | A frame fits inside keeping its shape. |
+| [`a_portrait_camera_s_grid_fits_inside_the_frame`](../../../src/app/blender.rs#L900) | A portrait Blender camera in a landscape frame: the grid is laid in Blender's frame, fitted centred inside Animator's — as grabs are. |
+| [`a_narrow_grab_sits_centred_in_the_frame`](../../../src/app/blender.rs#L923) | A grab narrower than the frame — Blender's portrait camera — sits centred in it, through the compositor's own path. |
+| [`a_range_past_the_end_grows_the_timeline`](../../../src/app/blender.rs#L940) | A range past the end grows the timeline. |
+| [`a_long_grab_and_its_longer_timeline_undo_together`](../../../src/app/blender.rs#L956) | A long grab and its longer timeline undo together. |
+| [`the_dialog_grabs_to_the_end_or_to_its_frame`](../../../src/app/blender.rs#L980) | The dialog grabs to the end or to its frame. |
+| [`live_through_the_app`](../../../src/app/blender.rs#L1000) | File ▸ Blender's actions through the app against a real Blender (see `crate::blender_link::live_tests` for how to run it): a keyed grid, a grab, a range on twos at half size, and its undo. With `ANIMATOR_TEST_OUT` set, writes the layer's frame 24 with the app's own grid drawn over it, through the app's own transforms. |
 
 **Test helpers** (used only by the tests above):
 
-- [`frame`](../../../src/app/blender.rs#L695) — Frame.
-- [`got`](../../../src/app/blender.rs#L702) — Got.
-- [`range`](../../../src/app/blender.rs#L712) — Range.
-- [`seed_at`](../../../src/app/blender.rs#L716) — Seed at.
+- [`frame`](../../../src/app/blender.rs#L702) — Frame.
+- [`got`](../../../src/app/blender.rs#L709) — Got.
+- [`range`](../../../src/app/blender.rs#L719) — Range.
+- [`seed_at`](../../../src/app/blender.rs#L723) — Seed at.

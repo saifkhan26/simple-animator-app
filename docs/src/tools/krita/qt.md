@@ -1,6 +1,6 @@
 # `src/tools/krita/qt.rs` — Qt's painting maths, reproduced
 
-> **Source:** [src/tools/krita/qt.rs](../../../../src/tools/krita/qt.rs) · **Module:** `crate::tools::krita::qt` · **Size:** 1725 lines · Line links as of commit `9acc14a`
+> **Source:** [src/tools/krita/qt.rs](../../../../src/tools/krita/qt.rs) · **Module:** `crate::tools::krita::qt` · **Size:** 1725 lines · Line links as of commit `ca2e8e2`
 
 ## What this file is for
 
