@@ -1,6 +1,6 @@
 # `src/ui/shell.rs` — TITLE
 
-> **Source:** [src/ui/shell.rs](../../../src/ui/shell.rs) · **Module:** `crate::ui::shell` · **Size:** 19556 lines · Line links as of commit `7ae5d12`
+> **Source:** [src/ui/shell.rs](../../../src/ui/shell.rs) · **Module:** `crate::ui::shell` · **Size:** 19779 lines · Line links as of commit `4cc03c9`
 
 ## What this file is for
 
@@ -5693,3 +5693,20 @@ Run with `cargo test ui::shell::pie_menu_tests` · 5 tests
 - [`state`](../../../src/ui/shell.rs#L19451) — a test state with panels hidden, 12 frames, playhead on frame 0.
 
 **Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L19415), [`AT`](../../../src/ui/shell.rs#L19416)
+
+### `mod ui_glyph_tests`
+
+Run with `cargo test ui::shell::ui_glyph_tests` · 2 tests
+
+| Test | What it checks |
+|---|---|
+| [`the_lexer_finds_strings_and_skips_tests_comments_and_lifetimes`](../../../src/ui/shell.rs#L19734) | The lexer finds strings and skips tests comments and lifetimes. |
+| [`every_glyph_in_ui_text_is_in_the_fonts`](../../../src/ui/shell.rs#L19748) | Every glyph in ui text is in the fonts. |
+
+**Test helpers** (used only by the tests above):
+
+- [`literals`](../../../src/ui/shell.rs#L19575) — The string and char literals of `src` outside `#[cfg(test)] mod` blocks, escapes decoded, each with its line and the text of that line and the one before (where a `log::info!(` often sits).
+- [`is_char_literal`](../../../src/ui/shell.rs#L19712) — Whether the `'` at `i` opens a char literal rather than a lifetime.
+- [`rs_files`](../../../src/ui/shell.rs#L19720) — Rs files.
+
+**Test-only types and constants:** [`TEST_FILES`](../../../src/ui/shell.rs#L19566), [`NOT_SHOWN`](../../../src/ui/shell.rs#L19569)
