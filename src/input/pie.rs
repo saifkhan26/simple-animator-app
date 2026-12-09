@@ -47,9 +47,74 @@ pub enum PieId {
     ToolOptions,
     /// The active brush's pinned and recent sizes.
     Sizes,
+    /// One of the user's own pies, slot 0 to [`CUSTOM_PIES`] - 1. It exists
+    /// while `ShortcutMap::pies` holds its wedges.
+    Custom(u8),
 }
 
+/// Slots for the user's own pies.
+pub const CUSTOM_PIES: usize = 16;
+
+/// The longest a pie's name may be.
+pub const PIE_NAME_MAX: usize = 32;
+
+const CUSTOM_KEYS: [&str; CUSTOM_PIES] = [
+    "custom_1",
+    "custom_2",
+    "custom_3",
+    "custom_4",
+    "custom_5",
+    "custom_6",
+    "custom_7",
+    "custom_8",
+    "custom_9",
+    "custom_10",
+    "custom_11",
+    "custom_12",
+    "custom_13",
+    "custom_14",
+    "custom_15",
+    "custom_16",
+];
+const CUSTOM_LABELS: [&str; CUSTOM_PIES] = [
+    "Pie 1",
+    "Pie 2",
+    "Pie 3",
+    "Pie 4",
+    "Pie 5",
+    "Pie 6",
+    "Pie 7",
+    "Pie 8",
+    "Pie 9",
+    "Pie 10",
+    "Pie 11",
+    "Pie 12",
+    "Pie 13",
+    "Pie 14",
+    "Pie 15",
+    "Pie 16",
+];
+const CUSTOM_ACTIONS: [Action; CUSTOM_PIES] = [
+    Action::PieCustom1,
+    Action::PieCustom2,
+    Action::PieCustom3,
+    Action::PieCustom4,
+    Action::PieCustom5,
+    Action::PieCustom6,
+    Action::PieCustom7,
+    Action::PieCustom8,
+    Action::PieCustom9,
+    Action::PieCustom10,
+    Action::PieCustom11,
+    Action::PieCustom12,
+    Action::PieCustom13,
+    Action::PieCustom14,
+    Action::PieCustom15,
+    Action::PieCustom16,
+];
+
 impl PieId {
+    /// The pies that come with the app, in the order Settings lists them.
     pub const ALL: [PieId; 10] = [
         PieId::Tools,
         PieId::Timing,
@@ -87,6 +152,7 @@ impl PieId {
             PieId::Picked => "Picked drawings",
             PieId::ToolOptions => "Tool options",
             PieId::Sizes => "Brush sizes",
+            PieId::Custom(i) => CUSTOM_LABELS[i as usize % CUSTOM_PIES],
         }
     }
 
@@ -103,11 +169,17 @@ impl PieId {
             PieId::Picked => "picked",
             PieId::ToolOptions => "tool_options",
             PieId::Sizes => "sizes",
+            PieId::Custom(i) => CUSTOM_KEYS[i as usize % CUSTOM_PIES],
         }
     }
 
+    /// Every custom slot, filled or not.
+    pub fn customs() -> impl Iterator<Item = PieId> {
+        (0..CUSTOM_PIES as u8).map(PieId::Custom)
+    }
+
     pub fn from_key(key: &str) -> Option<PieId> {
-        Self::ALL.into_iter().find(|p| p.key() == key)
+        Self::ALL.into_iter().chain(Self::customs()).find(|p| p.key() == key)
     }
 
     /// The line its wedges are saved as in shortcuts.toml.
@@ -118,6 +190,19 @@ impl PieId {
     pub fn from_wedges_key(name: &str) -> Option<PieId> {
         let key = name.strip_prefix("pie_")?.strip_suffix("_wedges")?;
         Self::from_key(key).filter(|p| p.editable())
+    }
+
+    /// The line a name the user gave it is saved as in shortcuts.toml.
+    pub fn name_key(self) -> String {
+        format!("pie_{}_name", self.key())
+    }
+
+    pub fn from_name_key(name: &str) -> Option<PieId> {
+        Self::from_key(name.strip_prefix("pie_")?.strip_suffix("_name")?)
+    }
+
+    pub fn is_custom(self) -> bool {
+        matches!(self, PieId::Custom(_))
     }
 
     pub fn editable(self) -> bool {
@@ -137,11 +222,12 @@ impl PieId {
             PieId::Picked => Action::PiePicked,
             PieId::ToolOptions => Action::PieToolOptions,
             PieId::Sizes => Action::PieSizes,
+            PieId::Custom(i) => CUSTOM_ACTIONS[i as usize % CUSTOM_PIES],
         }
     }
 
     pub fn of_action(a: Action) -> Option<PieId> {
-        Self::ALL.into_iter().find(|p| p.action() == a)
+        Self::ALL.into_iter().chain(Self::customs()).find(|p| p.action() == a)
     }
 
     /// The wedges it starts with. Opposites face each other (rotate
@@ -230,7 +316,7 @@ impl PieId {
                 Some(A::TrackCloseGap),
                 None,
             ],
-            PieId::ToolOptions | PieId::Sizes => [None; WEDGES],
+            PieId::ToolOptions | PieId::Sizes | PieId::Custom(_) => [None; WEDGES],
         }
     }
 }
@@ -400,6 +486,7 @@ mod tests {
             }
             assert_eq!(p.editable(), !set.is_empty(), "{p:?}");
         }
+        assert!(PieId::customs().all(|p| p.editable() && p.defaults() == [None; WEDGES]));
         let tools = [ActiveTool::Pen(0), ActiveTool::Eraser, ActiveTool::Fill, ActiveTool::Shape];
         for t in tools.into_iter().chain(ActiveTool::OTHERS) {
             for a in tool_options(t).into_iter().flatten() {
@@ -410,11 +497,14 @@ mod tests {
 
     #[test]
     fn keys_and_wedge_lines_name_each_pie_once() {
-        for p in PieId::ALL {
+        for p in PieId::ALL.into_iter().chain(PieId::customs()) {
             assert_eq!(PieId::from_key(p.key()), Some(p));
             assert_eq!(PieId::of_action(p.action()), Some(p));
             assert_eq!(PieId::from_wedges_key(&p.wedges_key()), p.editable().then_some(p));
+            assert_eq!(PieId::from_name_key(&p.name_key()), Some(p));
         }
+        assert_eq!(PieId::Custom(2).key(), "custom_3");
+        assert_eq!(PieId::Custom(15).action(), Action::PieCustom16);
         assert_eq!(PieId::from_wedges_key("pie_nope_wedges"), None);
         assert_eq!(PieId::from_wedges_key("pie_tools"), None);
     }

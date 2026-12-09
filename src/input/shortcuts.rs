@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::input::button_drag::ButtonDrag;
-use crate::input::pie::{parse_wedges, wedges_text, PieId, Wedges};
+use crate::input::pie::{parse_wedges, wedges_text, PieId, Wedges, PIE_NAME_MAX};
 
 #[derive(Clone, Copy, Eq, PartialEq, Hash, Ord, PartialOrd, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -230,6 +230,22 @@ pub enum Action {
     PiePicked,
     PieToolOptions,
     PieSizes,
+    PieCustom1,
+    PieCustom2,
+    PieCustom3,
+    PieCustom4,
+    PieCustom5,
+    PieCustom6,
+    PieCustom7,
+    PieCustom8,
+    PieCustom9,
+    PieCustom10,
+    PieCustom11,
+    PieCustom12,
+    PieCustom13,
+    PieCustom14,
+    PieCustom15,
+    PieCustom16,
     // The tools' modes and switches, which the Tool options pie holds. Bound
     // to nothing by default.
     ShapeLine,
@@ -411,6 +427,22 @@ impl Action {
         Action::PiePicked,
         Action::PieToolOptions,
         Action::PieSizes,
+        Action::PieCustom1,
+        Action::PieCustom2,
+        Action::PieCustom3,
+        Action::PieCustom4,
+        Action::PieCustom5,
+        Action::PieCustom6,
+        Action::PieCustom7,
+        Action::PieCustom8,
+        Action::PieCustom9,
+        Action::PieCustom10,
+        Action::PieCustom11,
+        Action::PieCustom12,
+        Action::PieCustom13,
+        Action::PieCustom14,
+        Action::PieCustom15,
+        Action::PieCustom16,
         Action::ShapeLine,
         Action::ShapeRect,
         Action::ShapeEllipse,
@@ -592,6 +624,22 @@ impl Action {
             Action::PiePicked => "Pie: Picked drawings",
             Action::PieToolOptions => "Pie: Tool options",
             Action::PieSizes => "Pie: Brush sizes",
+            Action::PieCustom1 => "Pie: custom 1",
+            Action::PieCustom2 => "Pie: custom 2",
+            Action::PieCustom3 => "Pie: custom 3",
+            Action::PieCustom4 => "Pie: custom 4",
+            Action::PieCustom5 => "Pie: custom 5",
+            Action::PieCustom6 => "Pie: custom 6",
+            Action::PieCustom7 => "Pie: custom 7",
+            Action::PieCustom8 => "Pie: custom 8",
+            Action::PieCustom9 => "Pie: custom 9",
+            Action::PieCustom10 => "Pie: custom 10",
+            Action::PieCustom11 => "Pie: custom 11",
+            Action::PieCustom12 => "Pie: custom 12",
+            Action::PieCustom13 => "Pie: custom 13",
+            Action::PieCustom14 => "Pie: custom 14",
+            Action::PieCustom15 => "Pie: custom 15",
+            Action::PieCustom16 => "Pie: custom 16",
             Action::ShapeLine => "Shape: line",
             Action::ShapeRect => "Shape: rectangle",
             Action::ShapeEllipse => "Shape: ellipse",
@@ -941,7 +989,23 @@ impl Action {
             | A::PieAids
             | A::PiePicked
             | A::PieToolOptions
-            | A::PieSizes => G::Pies,
+            | A::PieSizes
+            | A::PieCustom1
+            | A::PieCustom2
+            | A::PieCustom3
+            | A::PieCustom4
+            | A::PieCustom5
+            | A::PieCustom6
+            | A::PieCustom7
+            | A::PieCustom8
+            | A::PieCustom9
+            | A::PieCustom10
+            | A::PieCustom11
+            | A::PieCustom12
+            | A::PieCustom13
+            | A::PieCustom14
+            | A::PieCustom15
+            | A::PieCustom16 => G::Pies,
             A::ShapeLine
             | A::ShapeRect
             | A::ShapeEllipse
@@ -1107,10 +1171,10 @@ impl KeyGroup {
     }
 }
 
-/// Whether Settings ▸ Keys' search box shows `action`, bound to `combo`:
-/// `query` is in its name, its group's name or its combo as shown, case
-/// and spaces ignored. An empty query shows everything.
-pub fn search_matches(action: Action, combo: Option<KeyCombo>, query: &str) -> bool {
+/// Whether Settings ▸ Keys' search box shows `action`, shown as `label`
+/// and bound to `combo`: `query` is in that name, its group's name or its
+/// combo as shown, case and spaces ignored. An empty query shows everything.
+pub fn search_matches(action: Action, label: &str, combo: Option<KeyCombo>, query: &str) -> bool {
     let squash = |s: &str| -> String {
         s.chars().filter(|c| !c.is_whitespace()).flat_map(char::to_lowercase).collect()
     };
@@ -1118,7 +1182,7 @@ pub fn search_matches(action: Action, combo: Option<KeyCombo>, query: &str) -> b
     if q.is_empty() {
         return true;
     }
-    squash(action.label()).contains(&q)
+    squash(label).contains(&q)
         || squash(action.group().label()).contains(&q)
         || combo.is_some_and(|c| squash(&c.display()).contains(&q))
 }
@@ -1643,6 +1707,9 @@ pub struct ShortcutMap {
     /// tool_ink, …"` with `-` for an empty wedge. Always holds every
     /// [`PieId::EDITABLE`] pie.
     pub pies: BTreeMap<PieId, Wedges>,
+    /// The names the user gave pies, saved as `pie_tools_name = "Inking"`.
+    /// A pie with none goes by [`PieId::label`].
+    pub pie_names: BTreeMap<PieId, String>,
 }
 
 impl Serialize for ShortcutMap {
@@ -1653,7 +1720,7 @@ impl Serialize for ShortcutMap {
         for &a in &self.unbound {
             out.insert(a, String::new());
         }
-        let mut m = ser.serialize_map(Some(out.len() + self.wheel.len() + self.pies.len()))?;
+        let mut m = ser.serialize_map(Some(out.len() + self.wheel.len() + self.pies.len() + self.pie_names.len()))?;
         for (a, c) in &out {
             m.serialize_entry(a, c)?;
         }
@@ -1662,6 +1729,9 @@ impl Serialize for ShortcutMap {
         }
         for (pie, w) in &self.pies {
             m.serialize_entry(&pie.wedges_key(), &wedges_text(w, key_of))?;
+        }
+        for (pie, name) in &self.pie_names {
+            m.serialize_entry(&pie.name_key(), name)?;
         }
         m.end()
     }
@@ -1686,6 +1756,7 @@ impl<'de> Deserialize<'de> for ShortcutMap {
             unread: Vec::new(),
             wheel: BTreeMap::new(),
             pies: BTreeMap::new(),
+            pie_names: BTreeMap::new(),
         };
         for (name, value) in raw {
             let Raw::Text(combo) = value else {
@@ -1693,6 +1764,10 @@ impl<'de> Deserialize<'de> for ShortcutMap {
                 map.unread.push((name, "(not text)".into()));
                 continue;
             };
+            if let Some(pie) = PieId::from_name_key(&name) {
+                map.set_pie_name(pie, &combo);
+                continue;
+            }
             if let Some(pie) = PieId::from_wedges_key(&name) {
                 match parse_wedges(&combo, action_named) {
                     Some(w) => {
@@ -1935,6 +2010,7 @@ impl Default for ShortcutMap {
             unread: Vec::new(),
             wheel: default_wheel(),
             pies: PieId::EDITABLE.into_iter().map(|p| (p, p.defaults())).collect(),
+            pie_names: BTreeMap::new(),
         }
     }
 }
@@ -1961,11 +2037,70 @@ impl ShortcutMap {
         self.pies.get(&pie).copied().unwrap_or_else(|| pie.defaults())
     }
 
+    /// Whether `pie` is there to open: every built-in one, and a custom one
+    /// once added.
+    pub fn pie_exists(&self, pie: PieId) -> bool {
+        !pie.is_custom() || self.pies.contains_key(&pie)
+    }
+
+    /// The custom pies added, in slot order.
+    pub fn custom_pies(&self) -> Vec<PieId> {
+        self.pies.keys().copied().filter(|p| p.is_custom()).collect()
+    }
+
+    /// The name an action goes by in Settings: a pie key's says the name
+    /// the user gave its pie.
+    pub fn action_label(&self, action: Action) -> String {
+        match PieId::of_action(action) {
+            Some(p) => format!("Pie: {}", self.pie_name(p)),
+            None => action.label().to_string(),
+        }
+    }
+
+    /// The name `pie` goes by: the user's, or its own.
+    pub fn pie_name(&self, pie: PieId) -> String {
+        self.pie_names.get(&pie).cloned().unwrap_or_else(|| pie.label().to_string())
+    }
+
+    /// Name `pie` `name`, trimmed and cut to [`PIE_NAME_MAX`]. An empty
+    /// name, or its own, takes the user's away.
+    pub fn set_pie_name(&mut self, pie: PieId, name: &str) {
+        let name: String = name.trim().chars().take(PIE_NAME_MAX).collect();
+        if name.is_empty() || name == pie.label() {
+            self.pie_names.remove(&pie);
+        } else {
+            self.pie_names.insert(pie, name);
+        }
+    }
+
+    /// A new custom pie in the first free slot, holding `wedges`, named
+    /// `name` if given. `None` when every slot is taken.
+    pub fn add_pie(&mut self, wedges: Wedges, name: Option<&str>) -> Option<PieId> {
+        let pie = PieId::customs().find(|p| !self.pies.contains_key(p))?;
+        self.pies.insert(pie, wedges);
+        if let Some(n) = name {
+            self.set_pie_name(pie, n);
+        }
+        Some(pie)
+    }
+
+    /// Take custom pie `pie` away: its wedges, its name and its key. The
+    /// built-in ones stay.
+    pub fn remove_pie(&mut self, pie: PieId) {
+        if !pie.is_custom() {
+            return;
+        }
+        self.pies.remove(&pie);
+        self.pie_names.remove(&pie);
+        self.bindings.remove(&pie.action());
+        self.unbound.remove(&pie.action());
+    }
+
     /// Put `action` on wedge `i` of `pie`, or empty it with `None`. An
     /// action already on another wedge of the same pie moves here, so no
     /// pie holds one twice.
     pub fn set_wedge(&mut self, pie: PieId, i: usize, action: Option<Action>) {
-        if !pie.editable() || i >= crate::input::pie::WEDGES {
+        if !pie.editable() || !self.pie_exists(pie) || i >= crate::input::pie::WEDGES {
             return;
         }
         let w = self.pies.entry(pie).or_insert_with(|| pie.defaults());
@@ -1979,11 +2114,15 @@ impl ShortcutMap {
         w[i] = action;
     }
 
-    /// `pie`'s wedges back as they came.
+    /// A built-in `pie`'s wedges and name back as they came.
     pub fn reset_pie(&mut self, pie: PieId) {
+        if pie.is_custom() {
+            return;
+        }
         if pie.editable() {
             self.pies.insert(pie, pie.defaults());
         }
+        self.pie_names.remove(&pie);
     }
 
     pub fn get(&self, action: Action) -> Option<KeyCombo> {
@@ -2245,6 +2384,7 @@ pub fn parse(text: &str) -> Result<ShortcutMap, String> {
             full.unread = map.unread;
             full.wheel.extend(map.wheel);
             full.pies.extend(map.pies);
+            full.pie_names.extend(map.pie_names);
             Ok(full)
         }
         Err(e) => Err(e.message().to_string()),
@@ -2341,18 +2481,28 @@ fn save_text(old: &str, map: &ShortcutMap) -> Option<String> {
     for (pie, w) in &map.pies {
         want.insert(pie.wedges_key(), wedges_text(w, key_of));
     }
+    for (pie, name) in &map.pie_names {
+        want.insert(pie.name_key(), name.clone());
+    }
     let keep: BTreeSet<&str> = map.unread.iter().map(|(n, _)| n.as_str()).collect();
     // Actions the map no longer mentions (a reset dropped them). A name that
     // isn't an action is not ours to remove.
     let stale: Vec<String> = doc
         .iter()
         .map(|(k, _)| k.to_string())
-        .filter(|k| !want.contains_key(k) && !keep.contains(k.as_str()) && action_named(k).is_some())
+        .filter(|k| {
+            !want.contains_key(k)
+                && !keep.contains(k.as_str())
+                && (action_named(k).is_some() || PieId::from_wedges_key(k).is_some() || PieId::from_name_key(k).is_some())
+        })
         .collect();
     for k in stale {
         doc.remove(&k);
     }
     let same = |key: &str, written: &str, want: &str| {
+        if PieId::from_name_key(key).is_some() {
+            return written == want;
+        }
         if PieId::from_wedges_key(key).is_some() {
             return parse_wedges(written, action_named).is_some_and(|w| Some(w) == parse_wedges(want, action_named));
         }
@@ -2608,6 +2758,45 @@ mod tests {
     }
 
     #[test]
+    fn custom_pies_and_names_save_and_go_again() {
+        use crate::input::pie::{PieId, CUSTOM_PIES};
+        let mut map = ShortcutMap::default();
+        assert!(map.custom_pies().is_empty());
+        let p = map.add_pie([None; 8], Some("  Inking  ")).unwrap();
+        assert_eq!(p, PieId::Custom(0));
+        map.set_wedge(p, 0, Some(Action::Undo));
+        map.set(p.action(), KeyCombo::plain(egui::Key::N));
+        map.set_pie_name(PieId::Tools, "My tools");
+        assert_eq!(map.pie_name(p), "Inking");
+        assert_eq!(map.action_label(p.action()), "Pie: Inking");
+        let text = toml::to_string(&map).unwrap();
+        assert!(text.contains("pie_custom_1_wedges") && text.contains("pie_custom_1_name = \"Inking\""), "{text}");
+        assert!(text.contains("pie_tools_name = \"My tools\""), "{text}");
+        assert_eq!(parse(&text).unwrap(), map);
+
+        // Removing it takes every line of it out of the file.
+        let saved = save_text(&text, &map).unwrap();
+        map.remove_pie(p);
+        let after = save_text(&saved, &map).unwrap();
+        assert!(!after.contains("custom_1"), "{after}");
+        assert_eq!(map.get(p.action()), None);
+        assert!(!map.pie_exists(p));
+        map.set_wedge(p, 0, Some(Action::Undo));
+        assert!(!map.pie_exists(p), "a wedge set doesn't bring it back");
+
+        // An empty name, or its own, is no name; Reset takes a name away too.
+        map.set_pie_name(PieId::View, "   ");
+        assert_eq!(map.pie_name(PieId::View), "View");
+        map.reset_pie(PieId::Tools);
+        assert_eq!(map.pie_name(PieId::Tools), "Tools");
+
+        for _ in 0..CUSTOM_PIES {
+            assert!(map.add_pie([None; 8], None).is_some());
+        }
+        assert_eq!(map.add_pie([None; 8], None), None, "all slots taken");
+    }
+
+    #[test]
     fn a_wedge_set_twice_in_one_pie_moves_rather_than_repeats() {
         use crate::input::pie::PieId;
         let mut map = ShortcutMap::default();
@@ -2636,16 +2825,16 @@ mod tests {
     #[test]
     fn search_matches_name_group_and_combo_ignoring_case_and_spaces() {
         let undo = Some(KeyCombo::ctrl(egui::Key::Z));
-        assert!(search_matches(Action::Undo, undo, ""));
-        assert!(search_matches(Action::Undo, undo, "  "));
-        assert!(search_matches(Action::Undo, undo, "UNDO"));
-        assert!(search_matches(Action::Undo, undo, "ctrl + z"));
-        assert!(search_matches(Action::Undo, undo, "edit and"), "its group");
-        assert!(!search_matches(Action::Undo, undo, "shift+z"));
-        assert!(!search_matches(Action::Undo, None, "ctrl+z"), "unbound has no combo");
+        assert!(search_matches(Action::Undo, Action::Undo.label(), undo, ""));
+        assert!(search_matches(Action::Undo, Action::Undo.label(), undo, "  "));
+        assert!(search_matches(Action::Undo, Action::Undo.label(), undo, "UNDO"));
+        assert!(search_matches(Action::Undo, Action::Undo.label(), undo, "ctrl + z"));
+        assert!(search_matches(Action::Undo, Action::Undo.label(), undo, "edit and"), "its group");
+        assert!(!search_matches(Action::Undo, Action::Undo.label(), undo, "shift+z"));
+        assert!(!search_matches(Action::Undo, Action::Undo.label(), None, "ctrl+z"), "unbound has no combo");
         let g = Some(KeyCombo::shift_alt(egui::Key::G));
-        assert!(search_matches(Action::TogglePerspectiveGrid, g, "Shift+Alt+G"));
-        assert!(!search_matches(Action::TogglePerspectiveGrid, g, "Shift+G"));
+        assert!(search_matches(Action::TogglePerspectiveGrid, Action::TogglePerspectiveGrid.label(), g, "Shift+Alt+G"));
+        assert!(!search_matches(Action::TogglePerspectiveGrid, Action::TogglePerspectiveGrid.label(), g, "Shift+G"));
     }
 
     #[test]

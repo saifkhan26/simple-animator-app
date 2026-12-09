@@ -51,6 +51,9 @@ impl AppState {
     /// A pie's key went down: open it at the pen on the next frame (see
     /// [`AppState::take_pie_request`]), or close it if it is the one open.
     pub(super) fn pie_key(&mut self, id: PieId) {
+        if !self.shortcuts.pie_exists(id) {
+            return;
+        }
         if self.pie.is_some_and(|p| p.id == id) {
             self.pie = None;
         } else {
@@ -125,6 +128,30 @@ impl AppState {
     pub fn close_pie(&mut self) -> bool {
         self.pie_request = None;
         self.pie.take().is_some()
+    }
+
+    /// Take custom pie `pie` away, with its key, and set back to Nothing a
+    /// button that opened it.
+    pub fn remove_custom_pie(&mut self, pie: PieId) {
+        use crate::input::button_drag::ButtonDrag;
+        if !pie.is_custom() {
+            return;
+        }
+        self.shortcuts.remove_pie(pie);
+        for b in [&mut self.middle_drag, &mut self.right_drag] {
+            if *b == ButtonDrag::Pie(pie) {
+                *b = ButtonDrag::None;
+            }
+        }
+        if self.pie.is_some_and(|p| p.id == pie) {
+            self.pie = None;
+        }
+        if self.rebinding == Some(pie.action()) {
+            self.rebinding = None;
+        }
+        if matches!(&self.pie_name_edit, Some((p, _)) if *p == pie) {
+            self.pie_name_edit = None;
+        }
     }
 
     /// What pie `id`'s wedges hold now.
@@ -481,6 +508,29 @@ mod tests {
         st.pie_pick(PieId::Sizes, 1);
         assert_eq!(st.brush.radius, 12.0);
         assert!(st.pie_item_on(PieItem::Size(12.0)));
+    }
+
+    #[test]
+    fn a_custom_pie_opens_only_once_added_and_leaves_no_trace_removed() {
+        use crate::input::button_drag::ButtonDrag;
+        let mut st = AppState::for_test();
+        let p = PieId::Custom(3);
+        st.dispatch(p.action());
+        assert_eq!(st.pie_request, None, "not added yet");
+        assert_eq!(st.shortcuts.add_pie([Some(Action::ToolEraser), None, None, None, None, None, None, None], None), Some(PieId::Custom(0)));
+        let p = PieId::Custom(0);
+        st.dispatch(p.action());
+        assert_eq!(st.pie_request, Some(p));
+        st.right_drag = ButtonDrag::Pie(p);
+        open(&mut st, p);
+        st.pie_hover(at(0));
+        st.pie_key_held(false, 11.0);
+        assert_eq!(st.tool, ActiveTool::Eraser);
+        open(&mut st, p);
+        st.remove_custom_pie(p);
+        assert!(st.pie.is_none());
+        assert_eq!(st.right_drag, ButtonDrag::None);
+        assert!(!st.shortcuts.pie_exists(p));
     }
 
     #[test]

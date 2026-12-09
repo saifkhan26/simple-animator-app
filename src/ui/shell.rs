@@ -5724,6 +5724,12 @@ fn settings_input(state: &mut AppState, ui: &mut egui::Ui) {
         );
     ui.add_space(4.0);
     // Pen barrel buttons arrive as these same two buttons.
+    // Every pie a button can open, the user's own by the names they gave.
+    let pie_names: Vec<(crate::input::pie::PieId, String)> = crate::input::pie::PieId::ALL
+        .into_iter()
+        .chain(state.shortcuts.custom_pies())
+        .map(|p| (p, state.shortcuts.pie_name(p)))
+        .collect();
     egui::Grid::new("button_drags")
         .num_columns(2)
         .spacing([12.0, 6.0])
@@ -5734,7 +5740,13 @@ fn settings_input(state: &mut AppState, ui: &mut egui::Ui) {
             ] {
                 ui.label(label);
                 egui::ComboBox::from_id_salt(label)
-                    .selected_text(slot.label())
+                    .selected_text(match *slot {
+                    ButtonDrag::Pie(p) => pie_names
+                        .iter()
+                        .find(|(q, _)| *q == p)
+                        .map_or_else(|| slot.label().to_string(), |(_, n)| format!("Pie: {n}")),
+                    b => b.label().to_string(),
+                })
                     .width(160.0)
                     .show_ui(ui, |ui| {
                         for b in ButtonDrag::ALL {
@@ -5742,9 +5754,9 @@ fn settings_input(state: &mut AppState, ui: &mut egui::Ui) {
                                 .on_hover_text(b.hint());
                         }
                         ui.separator();
-                        for p in crate::input::pie::PieId::ALL {
-                            let b = ButtonDrag::Pie(p);
-                            ui.selectable_value(slot, b, b.label()).on_hover_text(b.hint());
+                        for (p, name) in &pie_names {
+                            let b = ButtonDrag::Pie(*p);
+                            ui.selectable_value(slot, b, format!("Pie: {name}")).on_hover_text(b.hint());
                         }
                     })
                     .response
@@ -5764,36 +5776,25 @@ const PIE_COMPASS: [[Option<usize>; 3]; 3] =
 /// The width of a wedge's picker in Settings ▸ Pies.
 const PIE_PICKER_W: f32 = 112.0;
 
-/// Settings ▸ Pies: each action pie's key and its eight wedges, laid out as
-/// the pie is, and what the two that fill themselves hold.
+/// Settings ▸ Pies: each pie's name, key and eight wedges, laid out as the
+/// pie is. The user's own pies come after the built-in ones, with a button
+/// to add one, and the two that fill themselves come last.
 fn settings_pies(state: &mut AppState, ui: &mut egui::Ui) {
-    use crate::input::pie::PieId;
+    use crate::input::pie::{PieId, CUSTOM_PIES, WEDGES};
     ui.label(
         egui::RichText::new(
             "Hold a pie's key to open it at the pen, aim and let go. A quick tap leaves it open \
-             for a click. Keys are set under Keys \u{2014} Pie menus; a mouse or pen button can \
-             open one too, under Input.",
+             for a click. Click a pie's name to rename it. A mouse or pen button can open one \
+             too, under Input.",
         )
         .color(theme::text_muted())
         .size(11.0),
     );
-    for pie in PieId::EDITABLE {
+    let mut pies: Vec<PieId> = PieId::EDITABLE.to_vec();
+    pies.extend(state.shortcuts.custom_pies());
+    for pie in pies {
         ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(pie.label()).strong());
-            pie_key_button(state, ui, pie.action());
-            let changed = state.shortcuts.pie(pie) != pie.defaults();
-            ui.add_enabled_ui(changed, |ui| {
-                if ui
-                    .small_button(theme::icon_text(ic::ARROW_COUNTER_CLOCKWISE, "Reset"))
-                    .on_hover_text("This pie's wedges back as they came")
-                    .clicked()
-                {
-                    state.shortcuts.reset_pie(pie);
-                    crate::input::shortcuts::save(&state.shortcuts);
-                }
-            });
-        });
+        pie_header(state, ui, pie);
         egui::Grid::new(("pie_grid", pie.key())).num_columns(3).spacing([6.0, 4.0]).show(ui, |ui| {
             for row in PIE_COMPASS {
                 for cell in row {
@@ -5809,16 +5810,103 @@ fn settings_pies(state: &mut AppState, ui: &mut egui::Ui) {
         });
     }
     ui.add_space(8.0);
+    let free = state.shortcuts.custom_pies().len() < CUSTOM_PIES;
+    let add = ui
+        .add_enabled(free, egui::Button::new(theme::icon_text(ic::PLUS, "New pie")))
+        .on_hover_text("A pie of your own: eight empty wedges, a name and a key to set")
+        .on_disabled_hover_text(format!("All {CUSTOM_PIES} of your own pies are in use"));
+    if add.clicked() {
+        if let Some(p) = state.shortcuts.add_pie([None; WEDGES], None) {
+            crate::input::shortcuts::save(&state.shortcuts);
+            state.pie_name_focus = Some(p);
+        }
+    }
+    ui.add_space(8.0);
     theme::section_header(ui, ic::SPARKLE, "Filled for you");
     for (pie, what) in [
         (PieId::ToolOptions, "The tool in hand's modes and switches: shape kinds, selection shapes, fill modes, smoothing, guides to add."),
         (PieId::Sizes, "The brush's pinned sizes, then the ones drawn at lately, smallest at N."),
     ] {
-        ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(pie.label()).strong());
-            pie_key_button(state, ui, pie.action());
-        });
+        pie_header(state, ui, pie);
         ui.label(egui::RichText::new(what).color(theme::text_muted()).size(11.0));
+    }
+}
+
+/// The width of a pie's name field in Settings ▸ Pies.
+const PIE_NAME_W: f32 = 150.0;
+
+/// A pie's row in Settings ▸ Pies: its name to edit and its key; then for
+/// an action pie Duplicate, and Reset for a built-in one or Remove for one
+/// of the user's.
+fn pie_header(state: &mut AppState, ui: &mut egui::Ui, pie: crate::input::pie::PieId) {
+    use crate::input::pie::CUSTOM_PIES;
+    ui.horizontal(|ui| {
+        pie_name_field(state, ui, pie);
+        pie_key_button(state, ui, pie.action());
+        if pie.editable() {
+            let free = state.shortcuts.custom_pies().len() < CUSTOM_PIES;
+            let dup = ui
+                .add_enabled(free, egui::Button::new(ic::COPY).small())
+                .on_hover_text("Duplicate: a pie of your own with these wedges, to change from there")
+                .on_disabled_hover_text(format!("All {CUSTOM_PIES} of your own pies are in use"));
+            if dup.clicked() {
+                let (wedges, name) = (state.shortcuts.pie(pie), format!("{} copy", state.shortcuts.pie_name(pie)));
+                if let Some(p) = state.shortcuts.add_pie(wedges, Some(&name)) {
+                    crate::input::shortcuts::save(&state.shortcuts);
+                    state.pie_name_focus = Some(p);
+                }
+            }
+        }
+        if pie.is_custom() {
+            if ui.small_button(ic::TRASH).on_hover_text("Remove this pie, and its key with it").clicked() {
+                state.remove_custom_pie(pie);
+                crate::input::shortcuts::save(&state.shortcuts);
+            }
+        } else {
+            let changed = state.shortcuts.pie(pie) != pie.defaults() || state.shortcuts.pie_names.contains_key(&pie);
+            ui.add_enabled_ui(changed, |ui| {
+                if ui
+                    .small_button(ic::ARROW_COUNTER_CLOCKWISE)
+                    .on_hover_text("This pie's wedges and name back as they came")
+                    .clicked()
+                {
+                    state.shortcuts.reset_pie(pie);
+                    crate::input::shortcuts::save(&state.shortcuts);
+                }
+            });
+        }
+    });
+}
+
+/// A pie's name, edited in place. What is typed is kept aside until the
+/// field lets go, so clearing it to type a new one doesn't bring the old
+/// name back mid-word; an empty name then means the pie's own.
+fn pie_name_field(state: &mut AppState, ui: &mut egui::Ui, pie: crate::input::pie::PieId) {
+    use crate::input::pie::PIE_NAME_MAX;
+    let editing = matches!(&state.pie_name_edit, Some((p, _)) if *p == pie);
+    let mut text = match &state.pie_name_edit {
+        Some((p, t)) if *p == pie => t.clone(),
+        _ => state.shortcuts.pie_name(pie),
+    };
+    let resp = ui
+        .add(
+            egui::TextEdit::singleline(&mut text)
+                .id(egui::Id::new(("pie_name", pie.key())))
+                .char_limit(PIE_NAME_MAX)
+                .desired_width(PIE_NAME_W),
+        )
+        .on_hover_text("Click to rename this pie");
+    if state.pie_name_focus == Some(pie) {
+        state.pie_name_focus = None;
+        resp.request_focus();
+        resp.scroll_to_me(None);
+    }
+    if resp.has_focus() {
+        state.pie_name_edit = Some((pie, text));
+    } else if editing {
+        state.shortcuts.set_pie_name(pie, &text);
+        crate::input::shortcuts::save(&state.shortcuts);
+        state.pie_name_edit = None;
     }
 }
 
@@ -6027,7 +6115,8 @@ fn settings_keys(
             .copied()
             .filter(|&a| a.group() == group)
             .filter(|&a| !only_clashes || is_bad(a))
-            .filter(|&a| search_matches(a, map.get(a), &query))
+            .filter(|&a| crate::input::pie::PieId::of_action(a).map_or(true, |p| map.pie_exists(p)))
+            .filter(|&a| search_matches(a, &map.action_label(a), map.get(a), &query))
             .collect()
     };
     egui::ScrollArea::vertical()
@@ -6335,7 +6424,7 @@ fn shortcut_row(
     // shares its width, and the longest name alone is wider than the rest.
     ui.scope(|ui| {
         ui.set_max_width(SHORTCUT_NAME_W);
-        ui.add(egui::Label::new(action.label()).wrap());
+        ui.add(egui::Label::new(state.shortcuts.action_label(action)).wrap());
     });
     let combo_text = state
         .shortcuts
@@ -9993,7 +10082,7 @@ fn draw_pie(state: &AppState, ctx: &egui::Context, p: &crate::app::PieOpen) {
         Stroke::new(if p.hover.is_none() { 2.0 } else { 1.0 }, theme::text_muted()),
     );
     // The pie's name above the ring.
-    let title = painter.layout_no_wrap(p.id.label().to_string(), egui::FontId::proportional(12.0), theme::text_muted());
+    let title = painter.layout_no_wrap(state.shortcuts.pie_name(p.id), egui::FontId::proportional(12.0), theme::text_muted());
     let at = c - Vec2::new(title.size().x * 0.5, PIE_RIM + 6.0 + title.size().y);
     let back = Rect::from_min_size(at, title.size()).expand2(Vec2::new(6.0, 2.0));
     painter.rect_filled(back, 4.0, theme::bg_panel());
@@ -19774,5 +19863,53 @@ mod ui_glyph_tests {
         for icon in [ic::ARROW_RIGHT, ic::ARROW_LEFT, ic::DIAMOND, ic::INTERSECT] {
             assert!(icon.chars().all(has), "icon {icon:?} doesn't draw in text");
         }
+    }
+}
+
+/// Settings ▸ Pies: a pie just added takes the keyboard for its name, and
+/// the name lands when the field lets go.
+#[cfg(test)]
+mod custom_pie_tests {
+    use super::*;
+    use crate::input::pie::PieId;
+
+    const SCREEN: Rect = Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1400.0, 1000.0));
+
+    fn frame(ctx: &egui::Context, st: &mut AppState, events: Vec<egui::Event>) {
+        let raw = egui::RawInput { screen_rect: Some(SCREEN), events, ..Default::default() };
+        let _ = ctx.run(raw, |ctx| settings_window(st, ctx));
+    }
+
+    #[test]
+    fn a_new_pies_name_takes_the_keys_at_once_and_lands_on_enter() {
+        let mut st = AppState::for_test();
+        st.shortcuts = crate::input::shortcuts::ShortcutMap::default();
+        st.show_settings = true;
+        st.settings_tab = SettingsTab::Pies;
+        let ctx = egui::Context::default();
+        crate::ui::theme::install(&ctx);
+        frame(&ctx, &mut st, vec![]);
+        // What New pie does.
+        let p = st.shortcuts.add_pie([None; 8], None).unwrap();
+        st.pie_name_focus = Some(p);
+        frame(&ctx, &mut st, vec![]);
+        frame(&ctx, &mut st, vec![]);
+        assert!(ctx.memory(|m| m.has_focus(egui::Id::new(("pie_name", p.key())))), "ready to type");
+        let key = |k, m| egui::Event::Key { key: k, physical_key: Some(k), pressed: true, repeat: false, modifiers: m };
+        frame(&ctx, &mut st, vec![key(egui::Key::A, egui::Modifiers::COMMAND)]);
+        frame(&ctx, &mut st, vec![egui::Event::Text("Inking".into())]);
+        assert_eq!(st.shortcuts.pie_name(p), "Pie 1", "kept aside while typing");
+        frame(&ctx, &mut st, vec![key(egui::Key::Enter, egui::Modifiers::NONE)]);
+        frame(&ctx, &mut st, vec![]);
+        assert_eq!(st.shortcuts.pie_name(p), "Inking");
+        assert!(st.pie_name_edit.is_none());
+        // Cleared and let go: the pie's own name again.
+        st.pie_name_focus = Some(p);
+        frame(&ctx, &mut st, vec![]);
+        frame(&ctx, &mut st, vec![key(egui::Key::A, egui::Modifiers::COMMAND)]);
+        frame(&ctx, &mut st, vec![key(egui::Key::Backspace, egui::Modifiers::NONE)]);
+        frame(&ctx, &mut st, vec![key(egui::Key::Enter, egui::Modifiers::NONE)]);
+        frame(&ctx, &mut st, vec![]);
+        assert_eq!(st.shortcuts.pie_name(p), "Pie 1");
     }
 }

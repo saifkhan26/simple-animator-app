@@ -1754,6 +1754,12 @@ pub struct AppState {
     /// A pie whose key went down this frame, opened at the pen once the
     /// pointer is known.
     pub pie_request: Option<crate::input::pie::PieId>,
+    /// A pie's name being typed in Settings ▸ Pies, kept until the field
+    /// lets go. Session-only.
+    pub pie_name_edit: Option<(crate::input::pie::PieId, String)>,
+    /// A pie whose name field takes the keyboard on its next frame: one just
+    /// added, to be named.
+    pub pie_name_focus: Option<crate::input::pie::PieId>,
     /// The Settings tab showing. Kept in the prefs.
     pub settings_tab: SettingsTab,
     /// What the Keys tab's search box holds: shows only the bindings whose
@@ -2188,6 +2194,8 @@ impl AppState {
             shortcut_clashes_only: false,
             pie: None,
             pie_request: None,
+            pie_name_edit: None,
+            pie_name_focus: None,
             settings_tab: SettingsTab::from_key(&prefs.settings_tab),
             shortcut_filter: String::new(),
             layer_rename: None,
@@ -7882,7 +7890,23 @@ impl AppState {
             | Action::PieAids
             | Action::PiePicked
             | Action::PieToolOptions
-            | Action::PieSizes => {
+            | Action::PieSizes
+            | Action::PieCustom1
+            | Action::PieCustom2
+            | Action::PieCustom3
+            | Action::PieCustom4
+            | Action::PieCustom5
+            | Action::PieCustom6
+            | Action::PieCustom7
+            | Action::PieCustom8
+            | Action::PieCustom9
+            | Action::PieCustom10
+            | Action::PieCustom11
+            | Action::PieCustom12
+            | Action::PieCustom13
+            | Action::PieCustom14
+            | Action::PieCustom15
+            | Action::PieCustom16 => {
                 if let Some(p) = crate::input::pie::PieId::of_action(action) {
                     self.pie_key(p);
                 }

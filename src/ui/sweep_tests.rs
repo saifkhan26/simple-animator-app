@@ -156,6 +156,13 @@ impl Win {
             Win::Settings(tab) => {
                 state.show_settings = true;
                 state.settings_tab = tab;
+                // Pies of the user's own, one with the longest name allowed.
+                if tab == SettingsTab::Pies && state.shortcuts.custom_pies().is_empty() {
+                    let long = "W".repeat(crate::input::pie::PIE_NAME_MAX);
+                    state.shortcuts.add_pie(crate::input::pie::PieId::Tools.defaults(), Some(&long));
+                    state.shortcuts.add_pie([None; 8], None);
+                    state.shortcuts.set_pie_name(crate::input::pie::PieId::Sizes, &long);
+                }
             }
             Win::BrushSettings => {
                 state.show_brush_settings = true;
