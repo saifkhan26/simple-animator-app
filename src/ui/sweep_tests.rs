@@ -156,12 +156,14 @@ impl Win {
             Win::Settings(tab) => {
                 state.show_settings = true;
                 state.settings_tab = tab;
-                // Pies of the user's own, one with the longest name allowed.
+                // Pies of the user's own, one with the longest name allowed,
+                // and a built-in one removed, so Add back shows.
                 if tab == SettingsTab::Pies && state.shortcuts.custom_pies().is_empty() {
                     let long = "W".repeat(crate::input::pie::PIE_NAME_MAX);
                     state.shortcuts.add_pie(crate::input::pie::PieId::Tools.defaults(), Some(&long));
                     state.shortcuts.add_pie([None; 8], None);
                     state.shortcuts.set_pie_name(crate::input::pie::PieId::Sizes, &long);
+                    state.shortcuts.remove_pie(crate::input::pie::PieId::Picked);
                 }
             }
             Win::BrushSettings => {

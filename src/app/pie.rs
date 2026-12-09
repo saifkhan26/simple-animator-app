@@ -130,14 +130,13 @@ impl AppState {
         self.pie.take().is_some()
     }
 
-    /// Take custom pie `pie` away, with its key, and set back to Nothing a
-    /// button that opened it.
-    pub fn remove_custom_pie(&mut self, pie: PieId) {
+    /// Take `pie` away, built-in or the user's, with its key, and set back to
+    /// Nothing a button that opened it. The last pie left stays.
+    pub fn remove_pie(&mut self, pie: PieId) {
         use crate::input::button_drag::ButtonDrag;
-        if !pie.is_custom() {
+        if !self.shortcuts.remove_pie(pie) {
             return;
         }
-        self.shortcuts.remove_pie(pie);
         for b in [&mut self.middle_drag, &mut self.right_drag] {
             if *b == ButtonDrag::Pie(pie) {
                 *b = ButtonDrag::None;
@@ -527,10 +526,43 @@ mod tests {
         st.pie_key_held(false, 11.0);
         assert_eq!(st.tool, ActiveTool::Eraser);
         open(&mut st, p);
-        st.remove_custom_pie(p);
+        st.remove_pie(p);
         assert!(st.pie.is_none());
         assert_eq!(st.right_drag, ButtonDrag::None);
         assert!(!st.shortcuts.pie_exists(p));
+    }
+
+    #[test]
+    fn a_removed_built_in_pie_neither_opens_nor_answers_its_button() {
+        use crate::input::button_drag::ButtonDrag;
+        let mut st = AppState::for_test();
+        st.shortcuts.set(Action::PieView, crate::input::shortcuts::KeyCombo::plain(egui::Key::P));
+        st.middle_drag = ButtonDrag::Pie(PieId::View);
+        open(&mut st, PieId::View);
+        st.remove_pie(PieId::View);
+        assert!(st.pie.is_none(), "the open pie closes");
+        assert_eq!(st.middle_drag, ButtonDrag::None);
+        assert_eq!(st.shortcuts.get(Action::PieView), None, "its key is free");
+        st.dispatch(Action::PieView);
+        assert_eq!(st.pie_request, None);
+        st.shortcuts.add_back_pie(PieId::View);
+        st.dispatch(Action::PieView);
+        assert_eq!(st.pie_request, Some(PieId::View));
+    }
+
+    #[test]
+    fn the_last_pie_left_stays() {
+        let mut st = AppState::for_test();
+        for p in PieId::ALL {
+            st.remove_pie(p);
+        }
+        assert_eq!(st.shortcuts.pie_count(), 1);
+        assert!(st.shortcuts.pie_exists(PieId::Sizes), "the last in the list is the one kept");
+        let c = st.shortcuts.add_pie([None; WEDGES], None).unwrap();
+        st.remove_pie(PieId::Sizes);
+        assert_eq!(st.shortcuts.pie_count(), 1);
+        st.remove_pie(c);
+        assert!(st.shortcuts.pie_exists(c), "now the only one");
     }
 
     #[test]

@@ -1901,12 +1901,38 @@ pub struct ShortcutMap {
     /// `shift_wheel = "drawings"` and so on. Always holds all four.
     pub wheel: BTreeMap<WheelSlot, WheelAction>,
     /// The action pies' wedges, saved as `pie_tools_wedges = "tool_pencil,
-    /// tool_ink, …"` with `-` for an empty wedge. Always holds every
-    /// [`PieId::EDITABLE`] pie.
+    /// tool_ink, …"` with `-` for an empty wedge. Holds every
+    /// [`PieId::EDITABLE`] pie the user hasn't removed.
     pub pies: BTreeMap<PieId, Wedges>,
     /// The names the user gave pies, saved as `pie_tools_name = "Inking"`.
     /// A pie with none goes by [`PieId::label`].
     pub pie_names: BTreeMap<PieId, String>,
+    /// The built-in pies the user removed, saved as one line,
+    /// `pies_removed = "tools, sizes"`.
+    pub pies_removed: BTreeSet<PieId>,
+}
+
+/// The line the removed built-in pies are saved as.
+const PIES_REMOVED_KEY: &str = "pies_removed";
+
+/// The removed built-in pies as their line says them: keys, commas between.
+fn pies_removed_text(removed: &BTreeSet<PieId>) -> String {
+    removed.iter().map(|p| p.key()).collect::<Vec<_>>().join(", ")
+}
+
+/// A `pies_removed` line read back. A name that isn't a built-in pie is
+/// skipped, with a warning.
+fn parse_pies_removed(text: &str) -> BTreeSet<PieId> {
+    let mut out = BTreeSet::new();
+    for k in text.split(',').map(str::trim).filter(|k| !k.is_empty()) {
+        match PieId::from_key(k).filter(|p| !p.is_custom()) {
+            Some(p) => {
+                out.insert(p);
+            }
+            None => log::warn!("shortcuts: {PIES_REMOVED_KEY} names {k:?}, not a built-in pie; skipped"),
+        }
+    }
+    out
 }
 
 impl Serialize for ShortcutMap {
@@ -1917,7 +1943,9 @@ impl Serialize for ShortcutMap {
         for &a in &self.unbound {
             out.insert(a, String::new());
         }
-        let mut m = ser.serialize_map(Some(out.len() + self.wheel.len() + self.pies.len() + self.pie_names.len()))?;
+        let removed = usize::from(!self.pies_removed.is_empty());
+        let mut m =
+            ser.serialize_map(Some(out.len() + self.wheel.len() + self.pies.len() + self.pie_names.len() + removed))?;
         for (a, c) in &out {
             m.serialize_entry(a, c)?;
         }
@@ -1929,6 +1957,9 @@ impl Serialize for ShortcutMap {
         }
         for (pie, name) in &self.pie_names {
             m.serialize_entry(&pie.name_key(), name)?;
+        }
+        if !self.pies_removed.is_empty() {
+            m.serialize_entry(PIES_REMOVED_KEY, &pies_removed_text(&self.pies_removed))?;
         }
         m.end()
     }
@@ -1954,6 +1985,7 @@ impl<'de> Deserialize<'de> for ShortcutMap {
             wheel: BTreeMap::new(),
             pies: BTreeMap::new(),
             pie_names: BTreeMap::new(),
+            pies_removed: BTreeSet::new(),
         };
         for (name, value) in raw {
             let Raw::Text(combo) = value else {
@@ -1961,6 +1993,10 @@ impl<'de> Deserialize<'de> for ShortcutMap {
                 map.unread.push((name, "(not text)".into()));
                 continue;
             };
+            if name == PIES_REMOVED_KEY {
+                map.pies_removed = parse_pies_removed(&combo);
+                continue;
+            }
             if let Some(pie) = PieId::from_name_key(&name) {
                 map.set_pie_name(pie, &combo);
                 continue;
@@ -2208,6 +2244,7 @@ impl Default for ShortcutMap {
             wheel: default_wheel(),
             pies: PieId::EDITABLE.into_iter().map(|p| (p, p.defaults())).collect(),
             pie_names: BTreeMap::new(),
+            pies_removed: BTreeSet::new(),
         }
     }
 }
@@ -2234,10 +2271,19 @@ impl ShortcutMap {
         self.pies.get(&pie).copied().unwrap_or_else(|| pie.defaults())
     }
 
-    /// Whether `pie` is there to open: every built-in one, and a custom one
-    /// once added.
+    /// Whether `pie` is there to open: a built-in one unless removed, and a
+    /// custom one once added.
     pub fn pie_exists(&self, pie: PieId) -> bool {
-        !pie.is_custom() || self.pies.contains_key(&pie)
+        if pie.is_custom() {
+            self.pies.contains_key(&pie)
+        } else {
+            !self.pies_removed.contains(&pie)
+        }
+    }
+
+    /// How many pies there are to open, built-in and custom.
+    pub fn pie_count(&self) -> usize {
+        PieId::ALL.into_iter().filter(|&p| self.pie_exists(p)).count() + self.custom_pies().len()
     }
 
     /// The custom pies added, in slot order.
@@ -2281,16 +2327,34 @@ impl ShortcutMap {
         Some(pie)
     }
 
-    /// Take custom pie `pie` away: its wedges, its name and its key. The
-    /// built-in ones stay.
-    pub fn remove_pie(&mut self, pie: PieId) {
+    /// Take `pie` away: its wedges, its name and its key. A built-in one is
+    /// marked removed, to come back with [`ShortcutMap::add_back_pie`]. The
+    /// last pie left stays. Returns whether it went.
+    pub fn remove_pie(&mut self, pie: PieId) -> bool {
+        if !self.pie_exists(pie) || self.pie_count() <= 1 {
+            return false;
+        }
         if !pie.is_custom() {
-            return;
+            self.pies_removed.insert(pie);
         }
         self.pies.remove(&pie);
         self.pie_names.remove(&pie);
         self.bindings.remove(&pie.action());
         self.unbound.remove(&pie.action());
+        true
+    }
+
+    /// The built-in pies removed, in Settings order.
+    pub fn removed_pies(&self) -> Vec<PieId> {
+        PieId::ALL.into_iter().filter(|p| self.pies_removed.contains(p)).collect()
+    }
+
+    /// A removed built-in `pie` back as it came, wedges and name. Its key
+    /// is the user's to set again.
+    pub fn add_back_pie(&mut self, pie: PieId) {
+        if self.pies_removed.remove(&pie) {
+            self.reset_pie(pie);
+        }
     }
 
     /// Put `action` on wedge `i` of `pie`, or empty it with `None`. An
@@ -2313,7 +2377,7 @@ impl ShortcutMap {
 
     /// A built-in `pie`'s wedges and name back as they came.
     pub fn reset_pie(&mut self, pie: PieId) {
-        if pie.is_custom() {
+        if !self.pie_exists(pie) || pie.is_custom() {
             return;
         }
         if pie.editable() {
@@ -2582,6 +2646,12 @@ pub fn parse(text: &str) -> Result<ShortcutMap, String> {
             full.wheel.extend(map.wheel);
             full.pies.extend(map.pies);
             full.pie_names.extend(map.pie_names);
+            // A removed built-in pie keeps no wedges, so its line goes.
+            for p in &map.pies_removed {
+                full.pies.remove(p);
+                full.pie_names.remove(p);
+            }
+            full.pies_removed = map.pies_removed;
             Ok(full)
         }
         Err(e) => Err(e.message().to_string()),
@@ -2681,6 +2751,9 @@ fn save_text(old: &str, map: &ShortcutMap) -> Option<String> {
     for (pie, name) in &map.pie_names {
         want.insert(pie.name_key(), name.clone());
     }
+    if !map.pies_removed.is_empty() {
+        want.insert(PIES_REMOVED_KEY.to_string(), pies_removed_text(&map.pies_removed));
+    }
     let keep: BTreeSet<&str> = map.unread.iter().map(|(n, _)| n.as_str()).collect();
     // Actions the map no longer mentions (a reset dropped them). A name that
     // isn't an action is not ours to remove.
@@ -2690,7 +2763,10 @@ fn save_text(old: &str, map: &ShortcutMap) -> Option<String> {
         .filter(|k| {
             !want.contains_key(k)
                 && !keep.contains(k.as_str())
-                && (action_named(k).is_some() || PieId::from_wedges_key(k).is_some() || PieId::from_name_key(k).is_some())
+                && (action_named(k).is_some()
+                    || PieId::from_wedges_key(k).is_some()
+                    || PieId::from_name_key(k).is_some()
+                    || k == PIES_REMOVED_KEY)
         })
         .collect();
     for k in stale {
@@ -2699,6 +2775,9 @@ fn save_text(old: &str, map: &ShortcutMap) -> Option<String> {
     let same = |key: &str, written: &str, want: &str| {
         if PieId::from_name_key(key).is_some() {
             return written == want;
+        }
+        if key == PIES_REMOVED_KEY {
+            return parse_pies_removed(written) == parse_pies_removed(want);
         }
         if PieId::from_wedges_key(key).is_some() {
             return parse_wedges(written, action_named).is_some_and(|w| Some(w) == parse_wedges(want, action_named));
@@ -2991,6 +3070,42 @@ mod tests {
             assert!(map.add_pie([None; 8], None).is_some());
         }
         assert_eq!(map.add_pie([None; 8], None), None, "all slots taken");
+    }
+
+    #[test]
+    fn removed_built_in_pies_save_as_one_line_and_come_back_as_they_came() {
+        use crate::input::pie::PieId;
+        let mut map = ShortcutMap::default();
+        map.set_wedge(PieId::Tools, 0, Some(Action::Undo));
+        map.set_pie_name(PieId::Tools, "Mine");
+        map.set(Action::PieTools, KeyCombo::plain(egui::Key::P));
+        let text = toml::to_string(&map).unwrap();
+        assert!(map.remove_pie(PieId::Tools));
+        assert!(map.remove_pie(PieId::Sizes), "a pie that fills itself goes too");
+        assert!(!map.remove_pie(PieId::Sizes), "already gone");
+        let saved = save_text(&text, &map).unwrap();
+        assert!(saved.contains("pies_removed = \"tools, sizes\""), "{saved}");
+        assert!(!saved.contains("pie_tools"), "its wedges, name and key lines go: {saved}");
+        assert_eq!(parse(&saved).unwrap(), map);
+        assert!(!map.pie_exists(PieId::Tools));
+        assert_eq!(map.removed_pies(), vec![PieId::Tools, PieId::Sizes]);
+        map.set_wedge(PieId::Tools, 0, Some(Action::Undo));
+        assert!(!map.pie_exists(PieId::Tools), "a wedge set doesn't bring it back");
+
+        // Back as it came; the line goes once none is left removed.
+        map.add_back_pie(PieId::Tools);
+        assert_eq!(map.pie(PieId::Tools), PieId::Tools.defaults());
+        assert_eq!(map.pie_name(PieId::Tools), "Tools");
+        assert_eq!(map.get(Action::PieTools), None, "the key is the user's to set again");
+        map.add_back_pie(PieId::Sizes);
+        let back = save_text(&saved, &map).unwrap();
+        assert!(!back.contains("pies_removed"), "{back}");
+        assert_eq!(parse(&back).unwrap(), map);
+
+        // A hand-written line keeps only the built-in pies it names.
+        let read = parse("pies_removed = \"view, nope, custom_1,\"").unwrap();
+        assert_eq!(read.removed_pies(), vec![PieId::View]);
+        assert!(!read.pies.contains_key(&PieId::View));
     }
 
     #[test]
