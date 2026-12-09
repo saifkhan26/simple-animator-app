@@ -277,6 +277,47 @@ pub enum Action {
     GuideParallel,
     GuidePoint,
     GuideEllipse,
+    // Options otherwise set in a panel: the active guide's settings, the
+    // onion, the active layer's row, the timeline, the view and camera.
+    GuideVisibleToggle,
+    GuideLockToggle,
+    GuideMagnetToggle,
+    GuideHorizonToggle,
+    GuideExtendToggle,
+    GuideFillCanvasToggle,
+    GuideInfiniteToggle,
+    GuideDiagonalsToggle,
+    GuideCentreLinesToggle,
+    GuideRingsToggle,
+    GuideInfiniteRulerToggle,
+    GuideKeyAdd,
+    GuideKeyDelete,
+    GuideResetShape,
+    GuideDuplicate,
+    GuideRemove,
+    OnionByKeysToggle,
+    OnionMoreBefore,
+    OnionFewerBefore,
+    OnionMoreAfter,
+    OnionFewerAfter,
+    LoopToggle,
+    StepOnes,
+    StepTwos,
+    StepThrees,
+    AutoKeyDrawToggle,
+    AutoKeyTransformToggle,
+    LayerLockToggle,
+    LayerReferenceToggle,
+    LayerBlendNext,
+    LayerBlendNormal,
+    LayerBlendMultiply,
+    LayerOpacityUp,
+    LayerOpacityDown,
+    CameraGuideToggle,
+    DimOutsideCameraToggle,
+    LayerBoundsToggle,
+    LockBrushToViewToggle,
+    TintOutsideToggle,
 }
 
 impl Action {
@@ -472,6 +513,45 @@ impl Action {
         Action::GuideParallel,
         Action::GuidePoint,
         Action::GuideEllipse,
+        Action::GuideVisibleToggle,
+        Action::GuideLockToggle,
+        Action::GuideMagnetToggle,
+        Action::GuideHorizonToggle,
+        Action::GuideExtendToggle,
+        Action::GuideFillCanvasToggle,
+        Action::GuideInfiniteToggle,
+        Action::GuideDiagonalsToggle,
+        Action::GuideCentreLinesToggle,
+        Action::GuideRingsToggle,
+        Action::GuideInfiniteRulerToggle,
+        Action::GuideKeyAdd,
+        Action::GuideKeyDelete,
+        Action::GuideResetShape,
+        Action::GuideDuplicate,
+        Action::GuideRemove,
+        Action::OnionByKeysToggle,
+        Action::OnionMoreBefore,
+        Action::OnionFewerBefore,
+        Action::OnionMoreAfter,
+        Action::OnionFewerAfter,
+        Action::LoopToggle,
+        Action::StepOnes,
+        Action::StepTwos,
+        Action::StepThrees,
+        Action::AutoKeyDrawToggle,
+        Action::AutoKeyTransformToggle,
+        Action::LayerLockToggle,
+        Action::LayerReferenceToggle,
+        Action::LayerBlendNext,
+        Action::LayerBlendNormal,
+        Action::LayerBlendMultiply,
+        Action::LayerOpacityUp,
+        Action::LayerOpacityDown,
+        Action::CameraGuideToggle,
+        Action::DimOutsideCameraToggle,
+        Action::LayerBoundsToggle,
+        Action::LockBrushToViewToggle,
+        Action::TintOutsideToggle,
     ];
 
     pub fn label(self) -> &'static str {
@@ -669,6 +749,45 @@ impl Action {
             Action::GuideParallel => "Add guide: parallel lines",
             Action::GuidePoint => "Add guide: vanishing point",
             Action::GuideEllipse => "Add guide: ellipse",
+            Action::GuideVisibleToggle => "Active guide: show or hide",
+            Action::GuideLockToggle => "Active guide: lock",
+            Action::GuideMagnetToggle => "Active guide: snap strokes to it",
+            Action::GuideHorizonToggle => "Active guide: horizon and vanishing points",
+            Action::GuideExtendToggle => "Active guide: extend lines to vanishing points",
+            Action::GuideFillCanvasToggle => "Active guide: fill canvas",
+            Action::GuideInfiniteToggle => "Active guide: infinite floor",
+            Action::GuideDiagonalsToggle => "Active guide: cell diagonals",
+            Action::GuideCentreLinesToggle => "Active guide: centre lines (an ellipse's axes)",
+            Action::GuideRingsToggle => "Active guide: rings (ellipse)",
+            Action::GuideInfiniteRulerToggle => "Active guide: infinite ruler",
+            Action::GuideKeyAdd => "Active guide: key it on this frame",
+            Action::GuideKeyDelete => "Active guide: delete its key on this frame",
+            Action::GuideResetShape => "Active guide: reset shape",
+            Action::GuideDuplicate => "Duplicate the active guide",
+            Action::GuideRemove => "Remove the active guide",
+            Action::OnionByKeysToggle => "Onion: count key drawings, not frames",
+            Action::OnionMoreBefore => "Onion: one more ghost before",
+            Action::OnionFewerBefore => "Onion: one fewer ghost before",
+            Action::OnionMoreAfter => "Onion: one more ghost after",
+            Action::OnionFewerAfter => "Onion: one fewer ghost after",
+            Action::LoopToggle => "Loop playback",
+            Action::StepOnes => "Step: on 1s",
+            Action::StepTwos => "Step: on 2s",
+            Action::StepThrees => "Step: on 3s",
+            Action::AutoKeyDrawToggle => "Auto-key on drawing",
+            Action::AutoKeyTransformToggle => "Auto-key on transform",
+            Action::LayerLockToggle => "Lock the active layer",
+            Action::LayerReferenceToggle => "Light-table reference layer, on or off",
+            Action::LayerBlendNext => "Blend mode: the next one",
+            Action::LayerBlendNormal => "Blend mode: Normal",
+            Action::LayerBlendMultiply => "Blend mode: Multiply",
+            Action::LayerOpacityUp => "Layer opacity up 10%",
+            Action::LayerOpacityDown => "Layer opacity down 10%",
+            Action::CameraGuideToggle => "Show the camera guide",
+            Action::DimOutsideCameraToggle => "Dim outside the camera",
+            Action::LayerBoundsToggle => "Show layer bounds",
+            Action::LockBrushToViewToggle => "Lock brush size to the view",
+            Action::TintOutsideToggle => "Tint outside the selection",
         }
     }
 
@@ -815,6 +934,45 @@ impl Action {
             Action::GuideParallel => "Parallel",
             Action::GuidePoint => "Vanish point",
             Action::GuideEllipse => "Ellipse guide",
+            Action::GuideVisibleToggle => "Show guide",
+            Action::GuideLockToggle => "Lock guide",
+            Action::GuideMagnetToggle => "Guide magnet",
+            Action::GuideHorizonToggle => "Horizon",
+            Action::GuideExtendToggle => "Extend lines",
+            Action::GuideFillCanvasToggle => "Fill canvas",
+            Action::GuideInfiniteToggle => "Infinite floor",
+            Action::GuideDiagonalsToggle => "Diagonals",
+            Action::GuideCentreLinesToggle => "Centre lines",
+            Action::GuideRingsToggle => "Rings",
+            Action::GuideInfiniteRulerToggle => "Infinite ruler",
+            Action::GuideKeyAdd => "Key guide",
+            Action::GuideKeyDelete => "Del. guide key",
+            Action::GuideResetShape => "Reset guide",
+            Action::GuideDuplicate => "Copy guide",
+            Action::GuideRemove => "Remove guide",
+            Action::OnionByKeysToggle => "Onion by keys",
+            Action::OnionMoreBefore => "Onion + before",
+            Action::OnionFewerBefore => "Onion − before",
+            Action::OnionMoreAfter => "Onion + after",
+            Action::OnionFewerAfter => "Onion − after",
+            Action::LoopToggle => "Loop",
+            Action::StepOnes => "On 1s",
+            Action::StepTwos => "On 2s",
+            Action::StepThrees => "On 3s",
+            Action::AutoKeyDrawToggle => "Auto-key draw",
+            Action::AutoKeyTransformToggle => "Auto-key move",
+            Action::LayerLockToggle => "Lock layer",
+            Action::LayerReferenceToggle => "Reference",
+            Action::LayerBlendNext => "Next blend",
+            Action::LayerBlendNormal => "Normal",
+            Action::LayerBlendMultiply => "Multiply",
+            Action::LayerOpacityUp => "Opacity +",
+            Action::LayerOpacityDown => "Opacity −",
+            Action::CameraGuideToggle => "Camera guide",
+            Action::DimOutsideCameraToggle => "Dim outside",
+            Action::LayerBoundsToggle => "Layer bounds",
+            Action::LockBrushToViewToggle => "Brush to view",
+            Action::TintOutsideToggle => "Tint outside",
             _ => self.label(),
         }
     }
@@ -1035,6 +1193,45 @@ impl Action {
             | A::GuideParallel
             | A::GuidePoint
             | A::GuideEllipse => G::Aids,
+            A::GuideVisibleToggle
+            | A::GuideLockToggle
+            | A::GuideMagnetToggle
+            | A::GuideHorizonToggle
+            | A::GuideExtendToggle
+            | A::GuideFillCanvasToggle
+            | A::GuideInfiniteToggle
+            | A::GuideDiagonalsToggle
+            | A::GuideCentreLinesToggle
+            | A::GuideRingsToggle
+            | A::GuideInfiniteRulerToggle
+            | A::GuideKeyAdd
+            | A::GuideKeyDelete
+            | A::GuideResetShape
+            | A::GuideDuplicate
+            | A::GuideRemove => G::Aids,
+            A::OnionByKeysToggle
+            | A::OnionMoreBefore
+            | A::OnionFewerBefore
+            | A::OnionMoreAfter
+            | A::OnionFewerAfter
+            | A::LoopToggle
+            | A::StepOnes
+            | A::StepTwos
+            | A::StepThrees
+            | A::AutoKeyDrawToggle
+            | A::AutoKeyTransformToggle => G::Frames,
+            A::LayerLockToggle
+            | A::LayerReferenceToggle
+            | A::LayerBlendNext
+            | A::LayerBlendNormal
+            | A::LayerBlendMultiply
+            | A::LayerOpacityUp
+            | A::LayerOpacityDown => G::Layers,
+            A::CameraGuideToggle
+            | A::DimOutsideCameraToggle => G::Camera,
+            A::LayerBoundsToggle
+            | A::LockBrushToViewToggle
+            | A::TintOutsideToggle => G::View,
             A::SelModeAdd
             | A::SelModeSubtract
             | A::SelModeIntersect

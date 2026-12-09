@@ -10,6 +10,7 @@ mod lasso_fill;
 mod layer_pick;
 mod liquify;
 mod orient;
+mod panel_actions;
 mod pie;
 pub mod recolor;
 mod substitute;
@@ -7940,6 +7941,45 @@ impl AppState {
             | Action::GuideParallel
             | Action::GuidePoint
             | Action::GuideEllipse => self.dispatch_mode(action),
+            Action::GuideVisibleToggle
+            | Action::GuideLockToggle
+            | Action::GuideMagnetToggle
+            | Action::GuideHorizonToggle
+            | Action::GuideExtendToggle
+            | Action::GuideFillCanvasToggle
+            | Action::GuideInfiniteToggle
+            | Action::GuideDiagonalsToggle
+            | Action::GuideCentreLinesToggle
+            | Action::GuideRingsToggle
+            | Action::GuideInfiniteRulerToggle
+            | Action::GuideKeyAdd
+            | Action::GuideKeyDelete
+            | Action::GuideResetShape
+            | Action::GuideDuplicate
+            | Action::GuideRemove
+            | Action::OnionByKeysToggle
+            | Action::OnionMoreBefore
+            | Action::OnionFewerBefore
+            | Action::OnionMoreAfter
+            | Action::OnionFewerAfter
+            | Action::LoopToggle
+            | Action::StepOnes
+            | Action::StepTwos
+            | Action::StepThrees
+            | Action::AutoKeyDrawToggle
+            | Action::AutoKeyTransformToggle
+            | Action::LayerLockToggle
+            | Action::LayerReferenceToggle
+            | Action::LayerBlendNext
+            | Action::LayerBlendNormal
+            | Action::LayerBlendMultiply
+            | Action::LayerOpacityUp
+            | Action::LayerOpacityDown
+            | Action::CameraGuideToggle
+            | Action::DimOutsideCameraToggle
+            | Action::LayerBoundsToggle
+            | Action::LockBrushToViewToggle
+            | Action::TintOutsideToggle => self.dispatch_panel(action),
         }
     }
 

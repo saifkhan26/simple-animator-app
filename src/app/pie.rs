@@ -261,7 +261,7 @@ impl AppState {
             A::SmoothingBasic => return smoothing(Smoothing::Basic),
             A::SmoothingWeighted => return smoothing(Smoothing::Weighted),
             A::SmoothingStabilizer => return smoothing(Smoothing::Stabilizer),
-            _ => return None,
+            _ => return self.panel_on(a),
         })
     }
 
@@ -292,7 +292,7 @@ impl AppState {
             A::LayerNewCleanup => {
                 self.project.layers.get(self.project.current_layer).is_some_and(|l| !l.is_group())
             }
-            _ => PieId::of_action(a).is_none(),
+            _ => self.panel_ready(a).unwrap_or_else(|| PieId::of_action(a).is_none()),
         }
     }
 
