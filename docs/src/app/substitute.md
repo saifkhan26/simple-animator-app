@@ -1,6 +1,6 @@
 # `src/app/substitute.rs` — reusing drawings across keys
 
-> **Source:** [src/app/substitute.rs](../../../src/app/substitute.rs) · **Module:** `crate::app::substitute` · **Size:** 429 lines · Line links as of commit `19341e6`
+> **Source:** [src/app/substitute.rs](../../../src/app/substitute.rs) · **Module:** `crate::app::substitute` · **Size:** 429 lines · Line links as of commit `da44202`
 
 ## What this file is for
 

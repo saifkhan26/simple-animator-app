@@ -1,6 +1,6 @@
 # `src/ui/sweep_tests.rs` — TITLE
 
-> **Source:** [src/ui/sweep_tests.rs](../../../src/ui/sweep_tests.rs) · **Module:** `crate::ui::sweep_tests` · **Size:** 1533 lines · Line links as of commit `19341e6`
+> **Source:** [src/ui/sweep_tests.rs](../../../src/ui/sweep_tests.rs) · **Module:** `crate::ui::sweep_tests` · **Size:** 1533 lines · Line links as of commit `da44202`
 
 ## What this file is for
 

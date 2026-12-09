@@ -1,6 +1,6 @@
 # `src/tools/fill.rs` — flood fill, gap closing and fill painting
 
-> **Source:** [src/tools/fill.rs](../../../src/tools/fill.rs) · **Module:** `crate::tools::fill` · **Size:** 3306 lines · Line links as of commit `19341e6`
+> **Source:** [src/tools/fill.rs](../../../src/tools/fill.rs) · **Module:** `crate::tools::fill` · **Size:** 3306 lines · Line links as of commit `da44202`
 
 ## What this file is for
 

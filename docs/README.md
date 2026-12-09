@@ -41,6 +41,7 @@ Each link opens that file's page. The page links to the source itself.
 | [`src/app/layer_pick.rs`](src/app/layer_pick.md) | picking a layer by clicking it on the canvas |
 | [`src/app/liquify.rs`](src/app/liquify.md) | a Liquify session on AppState |
 | [`src/app/orient.rs`](src/app/orient.md) | flipping and turning the artwork |
+| [`src/app/panel_actions.rs`](src/app/panel_actions.md) | keys and pie wedges for options set in panels |
 | [`src/app/pen_slots.rs`](src/app/pen_slots.md) | the pen slots (the row of pens in the Tools panel) |
 | [`src/app/pie.rs`](src/app/pie.md) | opening a pie menu and picking from it |
 | [`src/app/recolor.rs`](src/app/recolor.md) | the Replace color command |
@@ -215,4 +216,4 @@ Each link opens that file's page. The page links to the source itself.
 | [`src/platform.rs`](src/platform.md) | rounded corners and a border for the frameless window (Windows) |
 | [`src/undo.rs`](src/undo.md) | undo and redo history |
 
-_134 pages._
+_135 pages._
