@@ -244,7 +244,7 @@ pub fn describe(b: &PixelBrush) -> Vec<String> {
             continue;
         }
         let what: Vec<&str> = o.sensors.iter().map(|s| sensor_name(s.kind)).collect();
-        lines.push(format!("{name} ← {}", what.join(" + ")));
+        lines.push(format!("{name} {} {}", egui_phosphor::regular::ARROW_LEFT, what.join(" + ")));
     }
     if b.texture.is_some() {
         lines.push("Paper texture".to_owned());

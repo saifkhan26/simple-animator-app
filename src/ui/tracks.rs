@@ -1410,7 +1410,7 @@ fn drag_label(state: &AppState, t: Target, copy: bool) -> Option<String> {
         }
         Target::Edge {
             old_len, new_len, ..
-        } => Some(format!("{old_len} → {new_len} fr")),
+        } => Some(format!("{old_len} {} {new_len} fr", ic::ARROW_RIGHT)),
         _ => None,
     }
 }

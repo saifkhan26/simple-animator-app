@@ -1,6 +1,6 @@
 # `src/ui/theme.rs` — colour schemes, fonts and icon buttons
 
-> **Source:** [src/ui/theme.rs](../../../src/ui/theme.rs) · **Module:** `crate::ui::theme` · **Size:** 620 lines · Line links as of commit `7ae5d12`
+> **Source:** [src/ui/theme.rs](../../../src/ui/theme.rs) · **Module:** `crate::ui::theme` · **Size:** 620 lines · Line links as of commit `4cc03c9`
 
 ## What this file is for
 

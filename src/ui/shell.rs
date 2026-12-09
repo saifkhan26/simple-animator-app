@@ -2571,22 +2571,22 @@ fn brush_dynamics(state: &mut AppState, ui: &mut egui::Ui) {
             .on_hover_text("Gap between stamps, as a fraction of the dab.");
     });
 
-    ui.add(egui::Slider::new(&mut state.brush.size.amount, 0.0..=1.0).text("Pres → size"));
+    ui.add(egui::Slider::new(&mut state.brush.size.amount, 0.0..=1.0).text(format!("Pres {} size", ic::ARROW_RIGHT)));
     ui.add(egui::Slider::new(&mut state.brush.size.gamma, 0.3..=3.0).text("Size curve"))
         .on_hover_text(
             "Below 1 the brush reaches full width the moment it touches; \
              above 1 it holds thin until you lean on it, which is what \
              gives a long taper.",
         );
-    ui.add(egui::Slider::new(&mut state.brush.flow_dyn.amount, 0.0..=1.0).text("Pres → flow"));
+    ui.add(egui::Slider::new(&mut state.brush.flow_dyn.amount, 0.0..=1.0).text(format!("Pres {} flow", ic::ARROW_RIGHT)));
     ui.add(egui::Slider::new(&mut state.brush.flow_dyn.gamma, 0.3..=3.0).text("Flow curve"));
 
     ui.add_enabled_ui(dab, |ui| {
         ui.add(
-            egui::Slider::new(&mut state.brush.tilt_elongation, 0.0..=1.0).text("Tilt → shape"),
+            egui::Slider::new(&mut state.brush.tilt_elongation, 0.0..=1.0).text(format!("Tilt {} shape", ic::ARROW_RIGHT)),
         )
         .on_hover_text("Leaning the pen flattens the dab across the lean.");
-        ui.add(egui::Slider::new(&mut state.brush.tilt_size, 0.0..=1.0).text("Tilt → size"));
+        ui.add(egui::Slider::new(&mut state.brush.tilt_size, 0.0..=1.0).text(format!("Tilt {} size", ic::ARROW_RIGHT)));
     });
     if dab && !state.pen.pen_active() {
         ui.label(
@@ -5498,7 +5498,7 @@ fn xsheet_content(state: &mut AppState, ui: &mut egui::Ui) {
                                     // frame strip it can show every layer's
                                     // transform keys, not just the active one.
                                     let label = if state.project.layers[li].has_transform_key(f) {
-                                        format!("{label} ◆")
+                                        format!("{label} {}", ic::DIAMOND)
                                     } else {
                                         label
                                     };
@@ -6590,7 +6590,7 @@ fn perspective_options(state: &mut AppState, ui: &mut egui::Ui) {
                         (GridKind::PanVertical, None) => " · vertical".to_string(),
                         _ => String::new(),
                     };
-                    let keyed = if g.keys.is_empty() { "" } else { " ◆" };
+                    let keyed = if g.keys.is_empty() { String::new() } else { format!(" {}", ic::DIAMOND) };
                     let label = format!("{} {}{kind}{keyed}", g.kind.row_name(), i + 1);
                     // The buttons on the right first, then the name in what is
                     // left between: cut short with an ellipsis rather than run
@@ -10359,7 +10359,7 @@ fn draw_tool_cursor(state: &AppState, ui: &egui::Ui, canvas_rect: Rect, pos: egu
                 SelOp::Replace => None,
                 SelOp::Add => Some("+"),
                 SelOp::Subtract => Some("−"),
-                SelOp::Intersect => Some("∩"),
+                SelOp::Intersect => Some(ic::INTERSECT),
             };
             if let Some(b) = badge {
                 let at = pos + egui::vec2(9.0, 10.0);
@@ -11892,7 +11892,7 @@ fn blender_status_line(state: &AppState) -> (String, bool) {
         ),
         BlenderStatus::Waiting(port) => (format!("Waiting for Blender on port {port}"), false),
         BlenderStatus::Outdated(p) => (format!("The add-on in Blender {} is out of date", p.blender), true),
-        BlenderStatus::Off => ("Off — Settings ▸ Blender".to_string(), false),
+        BlenderStatus::Off => ("Off — Settings › Blender".to_string(), false),
         BlenderStatus::Failed(e) => (e.to_string(), true),
     }
 }
@@ -11949,8 +11949,8 @@ fn blender_menu(state: &mut AppState, ui: &mut egui::Ui) {
         if ui
             .button(theme::icon_text(ic::PUZZLE_PIECE, "Save Blender add-on…"))
             .on_hover_text(
-                "The Animator Link add-on, to install in Blender once: Edit ▸ Preferences ▸ \
-                 Add-ons ▸ Install from Disk. Blender then connects by itself whenever both are open.",
+                "The Animator Link add-on, to install in Blender once: Edit › Preferences › \
+                 Add-ons › Install from Disk. Blender then connects by itself whenever both are open.",
             )
             .clicked()
         {
@@ -11966,7 +11966,7 @@ fn blender_settings(state: &mut AppState, ui: &mut egui::Ui) {
         .checkbox(&mut state.blender.listen, "Let Blender connect")
         .on_hover_text(
             "Animator listens on this computer only (127.0.0.1) for the Animator Link add-on \
-             in Blender. File ▸ Blender has its actions, and the add-on.",
+             in Blender. File › Blender has its actions, and the add-on.",
         )
         .changed();
     ui.horizontal(|ui| {
@@ -17079,7 +17079,7 @@ mod krita_brush_tests {
 
         // A sensor on: Size reads speed too. Off again: nothing to keep.
         use crate::tools::krita::sensors::SensorKind;
-        click_text(&ctx, &mut state, "Size ← Tilt amount");
+        click_text(&ctx, &mut state, &format!("Size {} Tilt amount", ic::ARROW_LEFT));
         // Opening is animated.
         for _ in 0..30 {
             run(&ctx, &mut state, vec![]);
@@ -17089,7 +17089,7 @@ mod krita_brush_tests {
         assert!(state.krita_brush().size.sensors.iter().any(|s| s.kind == SensorKind::Speed));
         click_text(&ctx, &mut state, "Speed");
         assert!(state.brush.krita_overrides.is_empty(), "{:?}", state.brush.krita_overrides);
-        click_text(&ctx, &mut state, "Size ← Tilt amount");
+        click_text(&ctx, &mut state, &format!("Size {} Tilt amount", ic::ARROW_LEFT));
         for _ in 0..30 {
             run(&ctx, &mut state, vec![]);
         }
@@ -19551,5 +19551,228 @@ mod pie_menu_tests {
         assert!(st.pie.is_none());
         assert_eq!(st.tool, ActiveTool::Lasso);
         assert!(st.stroke.is_none());
+    }
+}
+
+/// Every glyph the UI's text can show is in its fonts: a missing one draws
+/// as an empty box. Reads the source itself, so a new string can't slip in
+/// one the fonts lack (`→`, `▸` and `←` did).
+#[cfg(test)]
+mod ui_glyph_tests {
+    use std::collections::BTreeMap;
+    use std::path::Path;
+
+    /// Files compiled only for the tests.
+    const TEST_FILES: [&str; 3] = ["krita_stress.rs", "golden_tests.rs", "sweep_tests.rs"];
+    /// Text that never reaches the screen when it starts a literal's line:
+    /// logs, panics and test checks.
+    const NOT_SHOWN: [&str; 9] =
+        ["log::", "println!", "eprintln!", "panic!", "assert", "expect(", "unreachable!", "debug!", "trace!"];
+
+    /// The string and char literals of `src` outside `#[cfg(test)] mod`
+    /// blocks, escapes decoded, each with its line and the text of that
+    /// line and the one before (where a `log::info!(` often sits).
+    pub(super) fn literals(src: &str) -> Vec<(usize, String, String)> {
+        let lines: Vec<&str> = src.lines().collect();
+        let b: Vec<char> = src.chars().collect();
+        let mut out = Vec::new();
+        let (mut i, mut line, mut depth) = (0usize, 1usize, 0i32);
+        // Brace depth at which a test module opened, while inside one.
+        let mut skip_from: Option<i32> = None;
+        let mut test_mod_pending = false;
+        let starts = |i: usize, pat: &str| pat.chars().enumerate().all(|(k, c)| b.get(i + k) == Some(&c));
+        let context = |l: usize| format!("{}\n{}", lines[l.saturating_sub(2)], lines[l - 1]);
+        while i < b.len() {
+            let c = b[i];
+            if c == '\n' {
+                line += 1;
+                i += 1;
+            } else if starts(i, "//") {
+                while i < b.len() && b[i] != '\n' {
+                    i += 1;
+                }
+            } else if starts(i, "/*") {
+                i += 2;
+                while i < b.len() && !starts(i, "*/") {
+                    if b[i] == '\n' {
+                        line += 1;
+                    }
+                    i += 1;
+                }
+                i += 2;
+            } else if starts(i, "#[cfg(test)]") {
+                // A test module follows if `mod` comes before any `;` or `{`.
+                let rest: String = b[i + 12..b.len().min(i + 200)].iter().collect();
+                let head = rest.split(|c| c == '{' || c == ';').next().unwrap_or("");
+                test_mod_pending = head.split_whitespace().any(|w| w == "mod") && rest.contains('{');
+                i += 12;
+            } else if c == '{' {
+                if test_mod_pending && skip_from.is_none() {
+                    skip_from = Some(depth);
+                    test_mod_pending = false;
+                }
+                depth += 1;
+                i += 1;
+            } else if c == '}' {
+                depth -= 1;
+                if skip_from == Some(depth) {
+                    skip_from = None;
+                }
+                i += 1;
+            } else if c == ';' {
+                test_mod_pending = false;
+                i += 1;
+            } else if (c == 'r' || (c == 'b' && b.get(i + 1) == Some(&'r')))
+                && (i == 0 || !(b[i - 1].is_alphanumeric() || b[i - 1] == '_'))
+                && {
+                    let mut k = i + if c == 'b' { 2 } else { 1 };
+                    while b.get(k) == Some(&'#') {
+                        k += 1;
+                    }
+                    b.get(k) == Some(&'"')
+                }
+            {
+                // Raw string: no escapes, ends at `"` and as many `#`.
+                let mut k = i + if c == 'b' { 2 } else { 1 };
+                let mut hashes = 0;
+                while b[k] == '#' {
+                    hashes += 1;
+                    k += 1;
+                }
+                k += 1;
+                let (start_line, mut text) = (line, String::new());
+                let close: String = std::iter::once('"').chain(std::iter::repeat('#').take(hashes)).collect();
+                while k < b.len() && !starts(k, &close) {
+                    if b[k] == '\n' {
+                        line += 1;
+                    }
+                    text.push(b[k]);
+                    k += 1;
+                }
+                if skip_from.is_none() {
+                    out.push((start_line, text, context(start_line)));
+                }
+                i = k + close.chars().count();
+            } else if c == '"' || (c == '\'' && is_char_literal(&b, i)) {
+                let quote = c;
+                let (start_line, mut text) = (line, String::new());
+                let mut k = i + 1;
+                while k < b.len() && b[k] != quote {
+                    if b[k] == '\\' {
+                        k += 1;
+                        match b.get(k) {
+                            Some('\n') => {
+                                line += 1;
+                                k += 1;
+                                while b.get(k).is_some_and(|c| c.is_whitespace()) {
+                                    if b[k] == '\n' {
+                                        line += 1;
+                                    }
+                                    k += 1;
+                                }
+                                continue;
+                            }
+                            Some('u') => {
+                                let end = (k..b.len()).find(|&j| b[j] == '}').unwrap_or(k);
+                                let hex: String = b[k + 2..end].iter().collect();
+                                if let Some(ch) = u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32) {
+                                    text.push(ch);
+                                }
+                                k = end + 1;
+                                continue;
+                            }
+                            Some('x') => {
+                                k += 3;
+                                continue;
+                            }
+                            _ => {
+                                k += 1;
+                                continue;
+                            }
+                        }
+                    }
+                    if b[k] == '\n' {
+                        line += 1;
+                    }
+                    text.push(b[k]);
+                    k += 1;
+                }
+                if skip_from.is_none() {
+                    out.push((start_line, text, context(start_line)));
+                }
+                i = k + 1;
+            } else {
+                i += 1;
+            }
+        }
+        out
+    }
+
+    /// Whether the `'` at `i` opens a char literal rather than a lifetime.
+    fn is_char_literal(b: &[char], i: usize) -> bool {
+        match b.get(i + 1) {
+            Some('\\') => true,
+            Some(_) => b.get(i + 2) == Some(&'\''),
+            None => false,
+        }
+    }
+
+    fn rs_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                rs_files(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs")
+                && !TEST_FILES.iter().any(|t| p.file_name().is_some_and(|n| n == *t))
+            {
+                out.push(p);
+            }
+        }
+    }
+
+    #[test]
+    fn the_lexer_finds_strings_and_skips_tests_comments_and_lifetimes() {
+        let src = "fn a<'x>(s: &'x str) -> char { '\u{2192}' }\n// \"no\"\nconst T: &str = \"one \\\n     two \\u{25b8}\";\n#[cfg(test)]\nmod tests {\n    const N: &str = \"\u{2190}\";\n}\nconst R: &str = r#\"raw \"q\"\"#;\n";
+        let got: Vec<(usize, String)> = literals(src).into_iter().map(|(l, t, _)| (l, t)).collect();
+        assert_eq!(
+            got,
+            vec![
+                (1, "\u{2192}".to_string()),
+                (3, "one two \u{25b8}".to_string()),
+                (9, "raw \"q\"".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn every_glyph_in_ui_text_is_in_the_fonts() {
+        let ctx = egui::Context::default();
+        crate::ui::theme::install(&ctx);
+        let _ = ctx.run(egui::RawInput::default(), |_| {});
+        let _ = ctx.run(egui::RawInput::default(), |_| {});
+        let has = |c: char| ctx.fonts(|f| f.has_glyphs(&egui::FontId::proportional(14.0), &c.to_string()));
+        let mut files = Vec::new();
+        rs_files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut files);
+        let mut missing: BTreeMap<char, Vec<String>> = BTreeMap::new();
+        for f in files {
+            let src = std::fs::read_to_string(&f).unwrap();
+            for (line, text, at) in literals(&src) {
+                if NOT_SHOWN.iter().any(|n| at.contains(n)) {
+                    continue;
+                }
+                for c in text.chars().filter(|c| !c.is_ascii() && !c.is_whitespace()) {
+                    if !has(c) {
+                        let name = f.file_name().unwrap().to_string_lossy();
+                        missing.entry(c).or_default().push(format!("{name}:{line}"));
+                    }
+                }
+            }
+        }
+        assert!(missing.is_empty(), "glyphs the fonts lack, which would draw as boxes: {missing:#?}");
+        // The icons that stand in for the ones they lack, inside plain text.
+        use egui_phosphor::regular as ic;
+        for icon in [ic::ARROW_RIGHT, ic::ARROW_LEFT, ic::DIAMOND, ic::INTERSECT] {
+            assert!(icon.chars().all(has), "icon {icon:?} doesn't draw in text");
+        }
     }
 }

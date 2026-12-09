@@ -541,7 +541,7 @@ pub fn read_filtered(bytes: Vec<u8>, keep: &dyn Fn(&str, &[String]) -> bool) -> 
     if cs != "RGBA" {
         bail!(
             "This Krita file is in the {cs} colour space. Convert it to 8-bit RGBA in Krita \
-             (Image ▸ Convert Image Color Space) and save again."
+             (Image › Convert Image Color Space) and save again."
         );
     }
     let width = attr_i32(image, "width").max(1) as u32;

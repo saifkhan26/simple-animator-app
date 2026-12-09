@@ -1,6 +1,6 @@
 # `src/io/image_import.rs` — importing a still image (file or clipboard)
 
-> **Source:** [src/io/image_import.rs](../../../src/io/image_import.rs) · **Module:** `crate::io::image_import` · **Size:** 202 lines · Line links as of commit `7ae5d12`
+> **Source:** [src/io/image_import.rs](../../../src/io/image_import.rs) · **Module:** `crate::io::image_import` · **Size:** 202 lines · Line links as of commit `4cc03c9`
 
 ## What this file is for
 

@@ -387,7 +387,7 @@ fn option(ui: &mut egui::Ui, base: &Preset, cur: &Preset, o: &mut Vec<(String, S
     } else if !d.use_curve {
         format!("{label}: fixed")
     } else {
-        format!("{label} ← {}", reads.join(" + "))
+        format!("{label} {} {}", egui_phosphor::regular::ARROW_LEFT, reads.join(" + "))
     };
     egui::CollapsingHeader::new(header)
         .id_salt(("krita-option", spec.id))

@@ -255,15 +255,15 @@ impl AppState {
             Status::Linked(_) if self.blender.job.is_some() => "Blender is still busy with the last request.",
             Status::Linked(_) => return true,
             Status::Outdated(_) => {
-                "The add-on in Blender is out of date: File ▸ Blender ▸ Save Blender add-on…, then \
+                "The add-on in Blender is out of date: File › Blender › Save Blender add-on…, then \
                  install it in Blender again."
             }
             Status::Waiting(_) => {
                 "No Blender is linked. Open Blender with the Animator Link add-on enabled \
-                 (File ▸ Blender ▸ Save Blender add-on… to get it)."
+                 (File › Blender › Save Blender add-on… to get it)."
             }
-            Status::Off => "The Blender link is off: turn it on in Settings ▸ Blender.",
-            Status::Failed(_) => "The Blender link isn't listening: see Settings ▸ Blender.",
+            Status::Off => "The Blender link is off: turn it on in Settings › Blender.",
+            Status::Failed(_) => "The Blender link isn't listening: see Settings › Blender.",
         };
         self.krita_notice(why, true);
         false
@@ -362,7 +362,7 @@ impl AppState {
         match std::fs::write(&path, link::ADDON_SOURCE) {
             Ok(()) => self.krita_notice(
                 format!(
-                    "Saved {}. In Blender: Edit ▸ Preferences ▸ Add-ons, Install from Disk (in the \
+                    "Saved {}. In Blender: Edit › Preferences › Add-ons, Install from Disk (in the \
                      menu at the top right), pick the file and tick \u{201c}Animator Link\u{201d}.",
                     path.display()
                 ),
@@ -383,7 +383,7 @@ impl AppState {
                 Event::Connected { blender, file, proto } => {
                     if proto != PROTO {
                         self.krita_notice(
-                            "The Animator Link add-on in Blender is out of date: File ▸ Blender ▸ \
+                            "The Animator Link add-on in Blender is out of date: File › Blender › \
                              Save Blender add-on…, then install it in Blender again.",
                             true,
                         );

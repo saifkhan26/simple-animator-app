@@ -8831,7 +8831,7 @@ impl AppState {
         match crate::krita_helper::install() {
             Ok(dir) => self.krita_notice(
                 format!(
-                    "Krita helper installed in {}. Now in Krita: Settings ▸ Configure Krita ▸ \
+                    "Krita helper installed in {}. Now in Krita: Settings › Configure Krita › \
                      Python Plugin Manager, tick \u{201c}Animator Link\u{201d}, then restart Krita.",
                     dir.display()
                 ),
@@ -8903,7 +8903,7 @@ impl AppState {
                         },
                         None => (
                             "Sent to Krita again. Krita doesn't reload open files: close it there \
-                             without saving, then reopen it from File ▸ Open Recent."
+                             without saving, then reopen it from File › Open Recent."
                                 .to_string(),
                             false,
                         ),
@@ -8912,10 +8912,10 @@ impl AppState {
                     if silent {
                         msg.push_str(
                             " The Krita helper didn't answer: tick \u{201c}Animator Link\u{201d} in Krita's \
-                             Settings ▸ Configure Krita ▸ Python Plugin Manager and restart Krita.",
+                             Settings › Configure Krita › Python Plugin Manager and restart Krita.",
                         );
                     } else if resend && !crate::krita_helper::installed() {
-                        msg.push_str(" File ▸ Install Krita helper makes this automatic.");
+                        msg.push_str(" File › Install Krita helper makes this automatic.");
                     }
                     self.krita_notice(msg, warn);
                 }
