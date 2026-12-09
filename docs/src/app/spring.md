@@ -1,6 +1,6 @@
 # `src/app/spring.rs` — holding a tool key to use a tool for a moment
 
-> **Source:** [src/app/spring.rs](../../../src/app/spring.rs) · **Module:** `crate::app::spring` · **Size:** 250 lines · Line links as of commit `4cc03c9`
+> **Source:** [src/app/spring.rs](../../../src/app/spring.rs) · **Module:** `crate::app::spring` · **Size:** 250 lines · Line links as of commit `19341e6`
 
 ## What this file is for
 

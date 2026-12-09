@@ -1,6 +1,6 @@
 # `src/input/shortcuts.rs` — key bindings, the mouse-wheel map and `shortcuts.toml`
 
-> **Source:** [src/input/shortcuts.rs](../../../src/input/shortcuts.rs) · **Module:** `crate::input::shortcuts` · **Size:** 3208 lines · Line links as of commit `4cc03c9`
+> **Source:** [src/input/shortcuts.rs](../../../src/input/shortcuts.rs) · **Module:** `crate::input::shortcuts` · **Size:** 3397 lines · Line links as of commit `19341e6`
 
 ## What this file is for
 
@@ -390,6 +390,22 @@ and `CanvasRotate` (`Alt`) — see `shared_on_purpose`.
 | `PiePicked` | Opens the Picked drawings pie. |
 | `PieToolOptions` | Opens the Tool options pie, which follows the tool in hand. |
 | `PieSizes` | Opens the Brush sizes pie. |
+| `PieCustom1` | Opens custom pie 1, once it has been added. |
+| `PieCustom2` | Opens custom pie 2, once it has been added. |
+| `PieCustom3` | Opens custom pie 3, once it has been added. |
+| `PieCustom4` | Opens custom pie 4, once it has been added. |
+| `PieCustom5` | Opens custom pie 5, once it has been added. |
+| `PieCustom6` | Opens custom pie 6, once it has been added. |
+| `PieCustom7` | Opens custom pie 7, once it has been added. |
+| `PieCustom8` | Opens custom pie 8, once it has been added. |
+| `PieCustom9` | Opens custom pie 9, once it has been added. |
+| `PieCustom10` | Opens custom pie 10, once it has been added. |
+| `PieCustom11` | Opens custom pie 11, once it has been added. |
+| `PieCustom12` | Opens custom pie 12, once it has been added. |
+| `PieCustom13` | Opens custom pie 13, once it has been added. |
+| `PieCustom14` | Opens custom pie 14, once it has been added. |
+| `PieCustom15` | Opens custom pie 15, once it has been added. |
+| `PieCustom16` | Opens custom pie 16, once it has been added. |
 | `ShapeLine` | The Shape tool, drawing lines. |
 | `ShapeRect` | The Shape tool, drawing rectangles. |
 | `ShapeEllipse` | The Shape tool, drawing ellipses. |
@@ -421,7 +437,7 @@ and `CanvasRotate` (`Alt`) — see `shared_on_purpose`.
 | `GuideEllipse` | Adds an ellipse guide. |
 
 ### `const Action::ALL`
-[src/input/shortcuts.rs:267](../../../src/input/shortcuts.rs#L267)
+[src/input/shortcuts.rs:283](../../../src/input/shortcuts.rs#L283)
 
 ```rust
 pub const ALL: &'static [Action] = &[
@@ -437,7 +453,7 @@ pub const ALL: &'static [Action] = &[
 variant **except** the two retired ones (`ToolColorPicker`, `ToggleCheckerBg`).
 
 ### `const Action::PENS`
-[src/input/shortcuts.rs:775](../../../src/input/shortcuts.rs#L775)
+[src/input/shortcuts.rs:823](../../../src/input/shortcuts.rs#L823)
 
 ```rust
 pub const PENS: [Action; 6] = [
@@ -452,7 +468,7 @@ pub const PENS: [Action; 6] = [
 The actions that pick each pen slot, slot 1 first.
 
 ### `enum KeyGroup`
-[src/input/shortcuts.rs:1058](../../../src/input/shortcuts.rs#L1058)
+[src/input/shortcuts.rs:1122](../../../src/input/shortcuts.rs#L1122)
 
 The headings Settings ▸ Keys lists the bindings under, in order.
 
@@ -472,7 +488,7 @@ The headings Settings ▸ Keys lists the bindings under, in order.
 | `Held` | Held while a canvas drag starts rather than pressed — the `Action::is_hold` ones, listed last with their own note. |
 
 ### `const KeyGroup::ALL`
-[src/input/shortcuts.rs:1077](../../../src/input/shortcuts.rs#L1077)
+[src/input/shortcuts.rs:1141](../../../src/input/shortcuts.rs#L1141)
 
 ```rust
 pub const ALL: [KeyGroup; 12] = [
@@ -488,7 +504,7 @@ pub const ALL: [KeyGroup; 12] = [
 variant **except** the two retired ones (`ToolColorPicker`, `ToggleCheckerBg`).
 
 ### `const HOLD_DRAGS`
-[src/input/shortcuts.rs:1128](../../../src/input/shortcuts.rs#L1128)
+[src/input/shortcuts.rs:1192](../../../src/input/shortcuts.rs#L1192)
 
 ```rust
 pub const HOLD_DRAGS: [Action; 7] = [
@@ -505,7 +521,7 @@ with equally specific combos: `CanvasZoom`, `CanvasRotate`, `CanvasPan`, `HoldTo
 `HoldScrub`, `HoldFlip`, `HoldSwatchPie`. Read by `ShortcutMap::held_drag`.
 
 ### `struct KeyCombo`
-[src/input/shortcuts.rs:1139](../../../src/input/shortcuts.rs#L1139)
+[src/input/shortcuts.rs:1203](../../../src/input/shortcuts.rs#L1203)
 
 One key combination. `Copy`, so it is passed around by value like a number. Written to the file as
 a single string such as `"Ctrl+Shift+Z"` (see its `Serialize` impl).
@@ -518,7 +534,7 @@ a single string such as `"Ctrl+Shift+Z"` (see its `Serialize` impl).
 | `alt` | `bool` | Alt must be down. |
 
 ### `struct HoldCapture`
-[src/input/shortcuts.rs:1284](../../../src/input/shortcuts.rs#L1284)
+[src/input/shortcuts.rs:1348](../../../src/input/shortcuts.rs#L1348)
 
 The little state machine Settings uses while waiting for a new **hold** binding. Unlike a press
 binding, a hold may be bare modifiers — but egui reports no key event for Shift, Ctrl or Alt
@@ -531,7 +547,7 @@ back up.
 | `peak` | `(bool, bool, bool)` | Ctrl, Shift, Alt — each `true` if it has been down at any point since arming. |
 
 ### `enum Clash`
-[src/input/shortcuts.rs:1383](../../../src/input/shortcuts.rs#L1383)
+[src/input/shortcuts.rs:1447](../../../src/input/shortcuts.rs#L1447)
 
 Something else sitting on a binding's combo, as the Settings list flags it.
 
@@ -542,7 +558,7 @@ Something else sitting on a binding's combo, as the Settings list flags it.
 | `Shared(Action, &'static str)` | Another action on the same combo **by design**, kept apart by the rule in the text. Shown as a note, not a conflict. |
 
 ### `const FOCUS_PASS_KEYS`
-[src/input/shortcuts.rs:1457](../../../src/input/shortcuts.rs#L1457)
+[src/input/shortcuts.rs:1521](../../../src/input/shortcuts.rs#L1521)
 
 ```rust
 pub const FOCUS_PASS_KEYS: [egui::Key; 2] = [egui::Key::Tab, egui::Key::Backtick];
@@ -555,7 +571,7 @@ character no name or number field needs. Whatever the map binds to them fires (m
 like any other press).
 
 ### `const CAPTURE_KEYS`
-[src/input/shortcuts.rs:1460](../../../src/input/shortcuts.rs#L1460)
+[src/input/shortcuts.rs:1524](../../../src/input/shortcuts.rs#L1524)
 
 ```rust
 pub const CAPTURE_KEYS: [egui::Key; 65] = {
@@ -572,12 +588,12 @@ Space, Tab, Backspace, backtick, `F1`–`F12` and the four arrows. Built inside 
 `use egui::Key::*;` so the names can be written bare.
 
 ### `enum WheelSlot`
-[src/input/shortcuts.rs:1475](../../../src/input/shortcuts.rs#L1475)
+[src/input/shortcuts.rs:1539](../../../src/input/shortcuts.rs#L1539)
 
 Which modifier the mouse wheel is turned with. Each slot holds one `WheelAction`, so the wheel
 can't clash with itself; turning it with two or more modifiers does nothing.
 
-`WheelSlot::ALL` ([line 1483](../../../src/input/shortcuts.rs#L1483)) lists the four in that order.
+`WheelSlot::ALL` ([line 1547](../../../src/input/shortcuts.rs#L1547)) lists the four in that order.
 
 | Variant | Meaning |
 |---|---|
@@ -587,7 +603,7 @@ can't clash with itself; turning it with two or more modifiers does nothing.
 | `Alt` | Alt+Wheel |
 
 ### `const WheelSlot::ALL`
-[src/input/shortcuts.rs:1483](../../../src/input/shortcuts.rs#L1483)
+[src/input/shortcuts.rs:1547](../../../src/input/shortcuts.rs#L1547)
 
 ```rust
 pub const ALL: [WheelSlot; 4] = [WheelSlot::Plain, WheelSlot::Shift, WheelSlot::Ctrl, WheelSlot::Alt];
@@ -597,13 +613,13 @@ pub const ALL: [WheelSlot; 4] = [WheelSlot::Plain, WheelSlot::Shift, WheelSlot::
 variant **except** the two retired ones (`ToolColorPicker`, `ToggleCheckerBg`).
 
 ### `enum WheelAction`
-[src/input/shortcuts.rs:1525](../../../src/input/shortcuts.rs#L1525)
+[src/input/shortcuts.rs:1589](../../../src/input/shortcuts.rs#L1589)
 
 What one notch of the wheel does, in whichever slot it sits. It applies over the canvas, the
 Timeline and the mini timeline alike — except `PanTimeline`, which only the Timeline's tracks
 have.
 
-`WheelAction::ALL` ([line 1541](../../../src/input/shortcuts.rs#L1541)) lists all seven in that
+`WheelAction::ALL` ([line 1605](../../../src/input/shortcuts.rs#L1605)) lists all seven in that
 order.
 
 | Variant | Meaning |
@@ -617,7 +633,7 @@ order.
 | `Nothing` | — |
 
 ### `const WheelAction::ALL`
-[src/input/shortcuts.rs:1541](../../../src/input/shortcuts.rs#L1541)
+[src/input/shortcuts.rs:1605](../../../src/input/shortcuts.rs#L1605)
 
 ```rust
 pub const ALL: [WheelAction; 7] = [
@@ -633,7 +649,7 @@ pub const ALL: [WheelAction; 7] = [
 variant **except** the two retired ones (`ToolColorPicker`, `ToggleCheckerBg`).
 
 ### `struct ShortcutMap`
-[src/input/shortcuts.rs:1630](../../../src/input/shortcuts.rs#L1630)
+[src/input/shortcuts.rs:1694](../../../src/input/shortcuts.rs#L1694)
 
 The user's whole keymap. Saved as `action = "Combo"` lines plus the four wheel lines. An action
 the user unbound is saved as `action = ""` and kept in `unbound`, so loading doesn't hand it its
@@ -647,9 +663,10 @@ takes its default on the next load.
 | `unread` | `Vec<(String, String)>` | File lines that didn't read, as `(name, value)`: an action this build doesn't know, or a combo that doesn't parse. The action keeps its default meanwhile, and saving leaves the line as written until the action is bound here — "a typo in a hand edit is the user's to fix, not the app's to overwrite". |
 | `wheel` | `BTreeMap<WheelSlot, WheelAction>` | What the wheel does in each slot. Always holds all four slots. |
 | `pies` | `BTreeMap<PieId, Wedges>` | The action pies' wedges, saved as `pie_tools_wedges = "tool_pencil, tool_ink, …"` with `-` for an empty wedge. Always holds every `PieId::EDITABLE` pie. |
+| `pie_names` | `BTreeMap<PieId, String>` | The names the user gave pies, saved as `pie_tools_name = "Inking"`. A pie with none goes by `PieId::label`. |
 
 ### `enum Raw`
-[src/input/shortcuts.rs:1678](../../../src/input/shortcuts.rs#L1678)
+[src/input/shortcuts.rs:1748](../../../src/input/shortcuts.rs#L1748)
 
 A helper enum declared inside `ShortcutMap::deserialize`. With `#[serde(untagged)]`, serde tries each
 variant in turn: a value that is text becomes `Raw::Text`, anything else TOML allows (a number, a
@@ -664,7 +681,7 @@ line instead of failing the whole file.
 ## `impl Action`
 
 ### `Action::label`
-[src/input/shortcuts.rs:445](../../../src/input/shortcuts.rs#L445)
+[src/input/shortcuts.rs:477](../../../src/input/shortcuts.rs#L477)
 
 ```rust
 pub fn label(self) -> &'static str
@@ -674,7 +691,7 @@ The human-readable name of an action, shown in the Settings shortcut list and in
 `Action::ToolPencil` → `"Tool: Pencil"`. One `match` arm per action returning a string literal.
 
 ### `Action::short_label`
-[src/input/shortcuts.rs:629](../../../src/input/shortcuts.rs#L629)
+[src/input/shortcuts.rs:677](../../../src/input/shortcuts.rs#L677)
 
 ```rust
 pub fn short_label(self) -> &'static str
@@ -683,7 +700,7 @@ pub fn short_label(self) -> &'static str
 The name a pie's wedge shows: short, to fit. The full `Action::label` for anything without one of its own.
 
 ### `Action::pen_slot`
-[src/input/shortcuts.rs:785](../../../src/input/shortcuts.rs#L785)
+[src/input/shortcuts.rs:833](../../../src/input/shortcuts.rs#L833)
 
 ```rust
 pub fn pen_slot(self) -> Option<usize>
@@ -692,7 +709,7 @@ pub fn pen_slot(self) -> Option<usize>
 The pen slot this action picks, from 0, if it picks one.
 
 ### `Action::layer_pick`
-[src/input/shortcuts.rs:791](../../../src/input/shortcuts.rs#L791)
+[src/input/shortcuts.rs:839](../../../src/input/shortcuts.rs#L839)
 
 ```rust
 pub fn layer_pick(self) -> Option<usize>
@@ -702,7 +719,7 @@ For the "select layer n" actions (`LayerPick1`…`LayerPick9`) returns `Some(n)`
 the top of the Layers panel starting at 1; `None` for every other action.
 
 ### `Action::group`
-[src/input/shortcuts.rs:808](../../../src/input/shortcuts.rs#L808)
+[src/input/shortcuts.rs:856](../../../src/input/shortcuts.rs#L856)
 
 ```rust
 pub fn group(self) -> KeyGroup
@@ -711,7 +728,7 @@ pub fn group(self) -> KeyGroup
 The heading it is listed under in Settings ▸ Keys. Every action names one, so a new action can't be left out of the list.
 
 ### `Action::is_tool_key`
-[src/input/shortcuts.rs:994](../../../src/input/shortcuts.rs#L994)
+[src/input/shortcuts.rs:1058](../../../src/input/shortcuts.rs#L1058)
 
 ```rust
 pub fn is_tool_key(self) -> bool
@@ -720,7 +737,7 @@ pub fn is_tool_key(self) -> bool
 Picks a tool outright: held down while the tool is used, letting go brings back the tool before (see `app::spring`).
 
 ### `Action::fires_once`
-[src/input/shortcuts.rs:1011](../../../src/input/shortcuts.rs#L1011)
+[src/input/shortcuts.rs:1075](../../../src/input/shortcuts.rs#L1075)
 
 ```rust
 pub fn fires_once(self) -> bool
@@ -729,7 +746,7 @@ pub fn fires_once(self) -> bool
 Fires on the key's first key-down only, never on the auto-repeat that holding it sends: a tool key is held on purpose, and its repeats would swap the Fill tool's bucket and lasso, or arm and disarm the pick.
 
 ### `Action::is_hold`
-[src/input/shortcuts.rs:1018](../../../src/input/shortcuts.rs#L1018)
+[src/input/shortcuts.rs:1082](../../../src/input/shortcuts.rs#L1082)
 
 ```rust
 pub fn is_hold(self) -> bool
@@ -740,7 +757,7 @@ pan/zoom/rotate, tool-adjust, scrub, flip, swatch pie, the selection modes and t
 Their combos may be a key, bare modifiers, or both, and they never fire as a press.
 
 ### `Action::is_mid_drag`
-[src/input/shortcuts.rs:1035](../../../src/input/shortcuts.rs#L1035)
+[src/input/shortcuts.rs:1099](../../../src/input/shortcuts.rs#L1099)
 
 ```rust
 pub fn is_mid_drag(self) -> bool
@@ -750,7 +767,7 @@ True for the holds read only once a drag is already under way (ShapeMove, ShapeC
 returns a bool for "does this value match this pattern".
 
 ### `Action::hold_drag`
-[src/input/shortcuts.rs:1042](../../../src/input/shortcuts.rs#L1042)
+[src/input/shortcuts.rs:1106](../../../src/input/shortcuts.rs#L1106)
 
 ```rust
 pub fn hold_drag(self) -> Option<ButtonDrag>
@@ -763,7 +780,7 @@ pie) returns which `ButtonDrag` gesture it is; `None` for everything else, inclu
 ## `impl KeyGroup`
 
 ### `KeyGroup::label`
-[src/input/shortcuts.rs:1092](../../../src/input/shortcuts.rs#L1092)
+[src/input/shortcuts.rs:1156](../../../src/input/shortcuts.rs#L1156)
 
 ```rust
 pub fn label(self) -> &'static str
@@ -774,10 +791,10 @@ The heading the group shows in Settings ▸ Keys. The search box matches it too,
 ## Free functions
 
 ### `search_matches`
-[src/input/shortcuts.rs:1113](../../../src/input/shortcuts.rs#L1113)
+[src/input/shortcuts.rs:1177](../../../src/input/shortcuts.rs#L1177)
 
 ```rust
-pub fn search_matches(action: Action, combo: Option<KeyCombo>, query: &str) -> bool
+pub fn search_matches(action: Action, label: &str, combo: Option<KeyCombo>, query: &str) -> bool
 ```
 
 Whether Settings ▸ Keys' search box shows `action`, bound to `combo`: `query` is in its name, its group's name or its combo as shown, case and spaces ignored. An empty query shows everything.
@@ -785,7 +802,7 @@ Whether Settings ▸ Keys' search box shows `action`, bound to `combo`: `query` 
 ## `impl KeyCombo`
 
 ### `KeyCombo::plain`
-[src/input/shortcuts.rs:1148](../../../src/input/shortcuts.rs#L1148)
+[src/input/shortcuts.rs:1212](../../../src/input/shortcuts.rs#L1212)
 
 ```rust
 pub fn plain(key: egui::Key) -> Self
@@ -796,7 +813,7 @@ Builds a combo of `key` with no modifiers. The next few functions (`ctrl`, `shif
 exist so the default map reads cleanly: `KeyCombo::ctrl(K::Z)` for Ctrl+Z.
 
 ### `KeyCombo::ctrl`
-[src/input/shortcuts.rs:1156](../../../src/input/shortcuts.rs#L1156)
+[src/input/shortcuts.rs:1220](../../../src/input/shortcuts.rs#L1220)
 
 ```rust
 pub fn ctrl(key: egui::Key) -> Self
@@ -805,7 +822,7 @@ pub fn ctrl(key: egui::Key) -> Self
 A combo of Ctrl + `key`.
 
 ### `KeyCombo::shift`
-[src/input/shortcuts.rs:1164](../../../src/input/shortcuts.rs#L1164)
+[src/input/shortcuts.rs:1228](../../../src/input/shortcuts.rs#L1228)
 
 ```rust
 pub fn shift(key: egui::Key) -> Self
@@ -814,7 +831,7 @@ pub fn shift(key: egui::Key) -> Self
 A combo of Shift + `key`.
 
 ### `KeyCombo::alt`
-[src/input/shortcuts.rs:1172](../../../src/input/shortcuts.rs#L1172)
+[src/input/shortcuts.rs:1236](../../../src/input/shortcuts.rs#L1236)
 
 ```rust
 pub fn alt(key: egui::Key) -> Self
@@ -823,7 +840,7 @@ pub fn alt(key: egui::Key) -> Self
 A combo of Alt + `key`.
 
 ### `KeyCombo::ctrl_shift`
-[src/input/shortcuts.rs:1181](../../../src/input/shortcuts.rs#L1181)
+[src/input/shortcuts.rs:1245](../../../src/input/shortcuts.rs#L1245)
 
 ```rust
 pub fn ctrl_shift(key: egui::Key) -> Self
@@ -832,7 +849,7 @@ pub fn ctrl_shift(key: egui::Key) -> Self
 A combo of Ctrl + Shift + `key`.
 
 ### `KeyCombo::ctrl_alt`
-[src/input/shortcuts.rs:1190](../../../src/input/shortcuts.rs#L1190)
+[src/input/shortcuts.rs:1254](../../../src/input/shortcuts.rs#L1254)
 
 ```rust
 pub fn ctrl_alt(key: egui::Key) -> Self
@@ -841,7 +858,7 @@ pub fn ctrl_alt(key: egui::Key) -> Self
 A combo of Ctrl + Alt + `key`.
 
 ### `KeyCombo::shift_alt`
-[src/input/shortcuts.rs:1199](../../../src/input/shortcuts.rs#L1199)
+[src/input/shortcuts.rs:1263](../../../src/input/shortcuts.rs#L1263)
 
 ```rust
 pub fn shift_alt(key: egui::Key) -> Self
@@ -850,7 +867,7 @@ pub fn shift_alt(key: egui::Key) -> Self
 A combo of Shift + Alt + `key`.
 
 ### `KeyCombo::modifier_only`
-[src/input/shortcuts.rs:1209](../../../src/input/shortcuts.rs#L1209)
+[src/input/shortcuts.rs:1273](../../../src/input/shortcuts.rs#L1273)
 
 ```rust
 pub fn modifier_only(ctrl: bool, shift: bool, alt: bool) -> Self
@@ -860,7 +877,7 @@ A combo with no key, only modifiers (e.g. "Ctrl" alone) — used for drag gestur
 zoom.
 
 ### `KeyCombo::display`
-[src/input/shortcuts.rs:1218](../../../src/input/shortcuts.rs#L1218)
+[src/input/shortcuts.rs:1282](../../../src/input/shortcuts.rs#L1282)
 
 ```rust
 pub fn display(self) -> String
@@ -870,7 +887,7 @@ Turns a combo into its text form, like `"Ctrl+Shift+Z"` or `"Alt"` for a modifie
 also exactly how combos are written in `shortcuts.toml`.
 
 ### `KeyCombo::matches`
-[src/input/shortcuts.rs:1244](../../../src/input/shortcuts.rs#L1244)
+[src/input/shortcuts.rs:1308](../../../src/input/shortcuts.rs#L1308)
 
 ```rust
 pub fn matches(self, i: &egui::InputState) -> bool
@@ -881,7 +898,7 @@ Windows/Super key ignored). Modifier-only combos never match here — they are d
 with `held`.
 
 ### `KeyCombo::held`
-[src/input/shortcuts.rs:1258](../../../src/input/shortcuts.rs#L1258)
+[src/input/shortcuts.rs:1322](../../../src/input/shortcuts.rs#L1322)
 
 ```rust
 pub fn held(self, i: &egui::InputState) -> bool
@@ -891,7 +908,7 @@ True while the combo is being held down: its key (if any) is down with exactly i
 key-less combo needs at least one modifier. Used to choose a drag gesture when a drag starts.
 
 ### `KeyCombo::still_held`
-[src/input/shortcuts.rs:1270](../../../src/input/shortcuts.rs#L1270)
+[src/input/shortcuts.rs:1334](../../../src/input/shortcuts.rs#L1334)
 
 ```rust
 pub fn still_held(self, i: &egui::InputState) -> bool
@@ -904,7 +921,7 @@ a gesture started with Space survives Shift being pressed on top mid-drag. `self
 ## `impl HoldCapture`
 
 ### `HoldCapture::step`
-[src/input/shortcuts.rs:1294](../../../src/input/shortcuts.rs#L1294)
+[src/input/shortcuts.rs:1358](../../../src/input/shortcuts.rs#L1358)
 
 ```rust
 pub fn step(&mut self, mods: egui::Modifiers, pressed: Option<egui::Key>) -> Option<KeyCombo>
@@ -917,7 +934,7 @@ and returns the captured combo once it is complete.
 ## `impl Serialize for KeyCombo`
 
 ### `KeyCombo::serialize`
-[src/input/shortcuts.rs:1322](../../../src/input/shortcuts.rs#L1322)
+[src/input/shortcuts.rs:1386](../../../src/input/shortcuts.rs#L1386)
 
 ```rust
 fn serialize<S: serde::Serializer>(&self, ser: S) -> Result<S::Ok, S::Error>
@@ -929,7 +946,7 @@ Tells serde how to write a combo: as its display string (`"Ctrl+Z"`). Implementi
 ## `impl<'de> Deserialize<'de> for KeyCombo`
 
 ### `KeyCombo::deserialize`
-[src/input/shortcuts.rs:1328](../../../src/input/shortcuts.rs#L1328)
+[src/input/shortcuts.rs:1392](../../../src/input/shortcuts.rs#L1392)
 
 ```rust
 fn deserialize<D: serde::Deserializer<'de>>(de: D) -> Result<Self, D::Error>
@@ -941,7 +958,7 @@ becomes a serde error mentioning the bad text.
 ## Free functions
 
 ### `parse_combo`
-[src/input/shortcuts.rs:1334](../../../src/input/shortcuts.rs#L1334)
+[src/input/shortcuts.rs:1398](../../../src/input/shortcuts.rs#L1398)
 
 ```rust
 fn parse_combo(s: &str) -> Option<KeyCombo>
@@ -962,7 +979,7 @@ parse_combo("banana")       // None
 ## `impl Clash`
 
 ### `Clash::is_conflict`
-[src/input/shortcuts.rs:1396](../../../src/input/shortcuts.rs#L1396)
+[src/input/shortcuts.rs:1460](../../../src/input/shortcuts.rs#L1460)
 
 ```rust
 pub fn is_conflict(self) -> bool
@@ -974,7 +991,7 @@ shown only as a note).
 ## Free functions
 
 ### `shared_on_purpose`
-[src/input/shortcuts.rs:1403](../../../src/input/shortcuts.rs#L1403)
+[src/input/shortcuts.rs:1467](../../../src/input/shortcuts.rs#L1467)
 
 ```rust
 fn shared_on_purpose(a: Action, b: Action) -> Option<&'static str>
@@ -985,7 +1002,7 @@ through depending on context; for such a pair this returns the reason (shown in 
 `None`.
 
 ### `builtin_clash`
-[src/input/shortcuts.rs:1428](../../../src/input/shortcuts.rs#L1428)
+[src/input/shortcuts.rs:1492](../../../src/input/shortcuts.rs#L1492)
 
 ```rust
 fn builtin_clash(action: Action, c: KeyCombo) -> Option<&'static str>
@@ -995,7 +1012,7 @@ Whether a combo collides with keys the app reads directly instead of through the
 Enter, the Ctrl+Shift+Z redo alias), returning what it collides with.
 
 ### `fresh_press`
-[src/input/shortcuts.rs:1446](../../../src/input/shortcuts.rs#L1446)
+[src/input/shortcuts.rs:1510](../../../src/input/shortcuts.rs#L1510)
 
 ```rust
 fn fresh_press(i: &egui::InputState, combo: &KeyCombo) -> bool
@@ -1008,7 +1025,7 @@ It scans egui's event list with `iter().any(...)` and a `matches!` pattern with 
 ## `impl WheelSlot`
 
 ### `WheelSlot::key`
-[src/input/shortcuts.rs:1486](../../../src/input/shortcuts.rs#L1486)
+[src/input/shortcuts.rs:1550](../../../src/input/shortcuts.rs#L1550)
 
 ```rust
 pub fn key(self) -> &'static str
@@ -1017,7 +1034,7 @@ pub fn key(self) -> &'static str
 The name a wheel slot has in `shortcuts.toml` (`wheel`, `shift_wheel`, `ctrl_wheel`, `alt_wheel`).
 
 ### `WheelSlot::label`
-[src/input/shortcuts.rs:1495](../../../src/input/shortcuts.rs#L1495)
+[src/input/shortcuts.rs:1559](../../../src/input/shortcuts.rs#L1559)
 
 ```rust
 pub fn label(self) -> &'static str
@@ -1026,7 +1043,7 @@ pub fn label(self) -> &'static str
 The slot's display name in Settings ("Wheel", "Shift+Wheel", …).
 
 ### `WheelSlot::named`
-[src/input/shortcuts.rs:1505](../../../src/input/shortcuts.rs#L1505)
+[src/input/shortcuts.rs:1569](../../../src/input/shortcuts.rs#L1569)
 
 ```rust
 fn named(name: &str) -> Option<Self>
@@ -1035,7 +1052,7 @@ fn named(name: &str) -> Option<Self>
 Finds the slot whose file name is `name`, if any.
 
 ### `WheelSlot::of`
-[src/input/shortcuts.rs:1510](../../../src/input/shortcuts.rs#L1510)
+[src/input/shortcuts.rs:1574](../../../src/input/shortcuts.rs#L1574)
 
 ```rust
 pub fn of(mods: egui::Modifiers) -> Option<Self>
@@ -1047,7 +1064,7 @@ Which slot the mouse wheel is in given the held modifiers; `None` when two or mo
 ## `impl WheelAction`
 
 ### `WheelAction::label`
-[src/input/shortcuts.rs:1551](../../../src/input/shortcuts.rs#L1551)
+[src/input/shortcuts.rs:1615](../../../src/input/shortcuts.rs#L1615)
 
 ```rust
 pub fn label(self) -> &'static str
@@ -1056,7 +1073,7 @@ pub fn label(self) -> &'static str
 The display name of a wheel action ("Step frames", "Zoom", …).
 
 ### `WheelAction::hint`
-[src/input/shortcuts.rs:1563](../../../src/input/shortcuts.rs#L1563)
+[src/input/shortcuts.rs:1627](../../../src/input/shortcuts.rs#L1627)
 
 ```rust
 pub fn hint(self) -> &'static str
@@ -1065,7 +1082,7 @@ pub fn hint(self) -> &'static str
 The longer explanation of a wheel action shown as a tooltip in Settings.
 
 ### `WheelAction::name`
-[src/input/shortcuts.rs:1587](../../../src/input/shortcuts.rs#L1587)
+[src/input/shortcuts.rs:1651](../../../src/input/shortcuts.rs#L1651)
 
 ```rust
 pub fn name(self) -> &'static str
@@ -1074,7 +1091,7 @@ pub fn name(self) -> &'static str
 The value a wheel action is written as in `shortcuts.toml`.
 
 ### `WheelAction::named`
-[src/input/shortcuts.rs:1601](../../../src/input/shortcuts.rs#L1601)
+[src/input/shortcuts.rs:1665](../../../src/input/shortcuts.rs#L1665)
 
 ```rust
 fn named(s: &str) -> Option<Self>
@@ -1085,7 +1102,7 @@ Reads a wheel action from its file value, ignoring case; an empty value or `none
 ## Free functions
 
 ### `default_wheel`
-[src/input/shortcuts.rs:1613](../../../src/input/shortcuts.rs#L1613)
+[src/input/shortcuts.rs:1677](../../../src/input/shortcuts.rs#L1677)
 
 ```rust
 fn default_wheel() -> BTreeMap<WheelSlot, WheelAction>
@@ -1097,7 +1114,7 @@ pans the timeline. `BTreeMap::from([...])` builds a sorted map from an array of 
 ## `impl Serialize for ShortcutMap`
 
 ### `ShortcutMap::serialize`
-[src/input/shortcuts.rs:1649](../../../src/input/shortcuts.rs#L1649)
+[src/input/shortcuts.rs:1716](../../../src/input/shortcuts.rs#L1716)
 
 ```rust
 fn serialize<S: serde::Serializer>(&self, ser: S) -> Result<S::Ok, S::Error>
@@ -1110,7 +1127,7 @@ sorted so the file is stable between saves.
 ## `impl<'de> Deserialize<'de> for ShortcutMap`
 
 ### `ShortcutMap::deserialize`
-[src/input/shortcuts.rs:1673](../../../src/input/shortcuts.rs#L1673)
+[src/input/shortcuts.rs:1743](../../../src/input/shortcuts.rs#L1743)
 
 ```rust
 fn deserialize<D: serde::Deserializer<'de>>(de: D) -> Result<Self, D::Error>
@@ -1123,7 +1140,7 @@ in `unread` so saving later doesn't destroy the user's line. Missing actions get
 ## `impl Default for ShortcutMap`
 
 ### `ShortcutMap::default`
-[src/input/shortcuts.rs:1740](../../../src/input/shortcuts.rs#L1740)
+[src/input/shortcuts.rs:1815](../../../src/input/shortcuts.rs#L1815)
 
 ```rust
 fn default() -> Self
@@ -1136,7 +1153,7 @@ map. `use egui::Key as K;` is a local alias so the long list stays readable.
 ## Free functions
 
 ### `action_named`
-[src/input/shortcuts.rs:1943](../../../src/input/shortcuts.rs#L1943)
+[src/input/shortcuts.rs:2019](../../../src/input/shortcuts.rs#L2019)
 
 ```rust
 fn action_named(name: &str) -> Option<Action>
@@ -1146,7 +1163,7 @@ Finds the action a line in the file names (e.g. `tool_pencil`), using serde to c
 into the enum the same way loading does.
 
 ### `key_of`
-[src/input/shortcuts.rs:1950](../../../src/input/shortcuts.rs#L1950)
+[src/input/shortcuts.rs:2026](../../../src/input/shortcuts.rs#L2026)
 
 ```rust
 fn key_of(action: Action) -> String
@@ -1157,7 +1174,7 @@ The name an action is written under in the file — the reverse of `action_named
 ## `impl ShortcutMap`
 
 ### `ShortcutMap::pie`
-[src/input/shortcuts.rs:1960](../../../src/input/shortcuts.rs#L1960)
+[src/input/shortcuts.rs:2036](../../../src/input/shortcuts.rs#L2036)
 
 ```rust
 pub fn pie(&self, pie: PieId) -> Wedges
@@ -1165,8 +1182,71 @@ pub fn pie(&self, pie: PieId) -> Wedges
 
 Pie `pie`'s wedges: the user's for an action pie, and none for the two that fill themselves.
 
+### `ShortcutMap::pie_exists`
+[src/input/shortcuts.rs:2042](../../../src/input/shortcuts.rs#L2042)
+
+```rust
+pub fn pie_exists(&self, pie: PieId) -> bool
+```
+
+Whether `pie` is there to open: every built-in one, and a custom one once added.
+
+### `ShortcutMap::custom_pies`
+[src/input/shortcuts.rs:2047](../../../src/input/shortcuts.rs#L2047)
+
+```rust
+pub fn custom_pies(&self) -> Vec<PieId>
+```
+
+The custom pies added, in slot order.
+
+### `ShortcutMap::action_label`
+[src/input/shortcuts.rs:2053](../../../src/input/shortcuts.rs#L2053)
+
+```rust
+pub fn action_label(&self, action: Action) -> String
+```
+
+The name an action goes by in Settings: a pie key's says the name the user gave its pie.
+
+### `ShortcutMap::pie_name`
+[src/input/shortcuts.rs:2061](../../../src/input/shortcuts.rs#L2061)
+
+```rust
+pub fn pie_name(&self, pie: PieId) -> String
+```
+
+The name `pie` goes by: the user's, or its own.
+
+### `ShortcutMap::set_pie_name`
+[src/input/shortcuts.rs:2067](../../../src/input/shortcuts.rs#L2067)
+
+```rust
+pub fn set_pie_name(&mut self, pie: PieId, name: &str)
+```
+
+Name `pie` `name`, trimmed and cut to `PIE_NAME_MAX`. An empty name, or its own, takes the user's away.
+
+### `ShortcutMap::add_pie`
+[src/input/shortcuts.rs:2078](../../../src/input/shortcuts.rs#L2078)
+
+```rust
+pub fn add_pie(&mut self, wedges: Wedges, name: Option<&str>) -> Option<PieId>
+```
+
+A new custom pie in the first free slot, holding `wedges`, named `name` if given. `None` when every slot is taken.
+
+### `ShortcutMap::remove_pie`
+[src/input/shortcuts.rs:2089](../../../src/input/shortcuts.rs#L2089)
+
+```rust
+pub fn remove_pie(&mut self, pie: PieId)
+```
+
+Take custom pie `pie` away: its wedges, its name and its key. The built-in ones stay.
+
 ### `ShortcutMap::set_wedge`
-[src/input/shortcuts.rs:1967](../../../src/input/shortcuts.rs#L1967)
+[src/input/shortcuts.rs:2102](../../../src/input/shortcuts.rs#L2102)
 
 ```rust
 pub fn set_wedge(&mut self, pie: PieId, i: usize, action: Option<Action>)
@@ -1175,7 +1255,7 @@ pub fn set_wedge(&mut self, pie: PieId, i: usize, action: Option<Action>)
 Put `action` on wedge `i` of `pie`, or empty it with `None`. An action already on another wedge of the same pie moves here, so no pie holds one twice.
 
 ### `ShortcutMap::reset_pie`
-[src/input/shortcuts.rs:1983](../../../src/input/shortcuts.rs#L1983)
+[src/input/shortcuts.rs:2118](../../../src/input/shortcuts.rs#L2118)
 
 ```rust
 pub fn reset_pie(&mut self, pie: PieId)
@@ -1184,7 +1264,7 @@ pub fn reset_pie(&mut self, pie: PieId)
 `pie`'s wedges back as they came.
 
 ### `ShortcutMap::get`
-[src/input/shortcuts.rs:1989](../../../src/input/shortcuts.rs#L1989)
+[src/input/shortcuts.rs:2128](../../../src/input/shortcuts.rs#L2128)
 
 ```rust
 pub fn get(&self, action: Action) -> Option<KeyCombo>
@@ -1193,7 +1273,7 @@ pub fn get(&self, action: Action) -> Option<KeyCombo>
 The combo bound to `action`, if any.
 
 ### `ShortcutMap::set`
-[src/input/shortcuts.rs:1992](../../../src/input/shortcuts.rs#L1992)
+[src/input/shortcuts.rs:2131](../../../src/input/shortcuts.rs#L2131)
 
 ```rust
 pub fn set(&mut self, action: Action, combo: KeyCombo)
@@ -1203,7 +1283,7 @@ Binds `action` to `combo`, removing it from the unbound set and forgetting any u
 for it.
 
 ### `ShortcutMap::forget_unread`
-[src/input/shortcuts.rs:1999](../../../src/input/shortcuts.rs#L1999)
+[src/input/shortcuts.rs:2138](../../../src/input/shortcuts.rs#L2138)
 
 ```rust
 fn forget_unread(&mut self, action: Action)
@@ -1212,7 +1292,7 @@ fn forget_unread(&mut self, action: Action)
 Drops the stored unreadable line for `action` from the file text, since it now has a real binding.
 
 ### `ShortcutMap::wheel_action`
-[src/input/shortcuts.rs:2005](../../../src/input/shortcuts.rs#L2005)
+[src/input/shortcuts.rs:2144](../../../src/input/shortcuts.rs#L2144)
 
 ```rust
 pub fn wheel_action(&self, mods: egui::Modifiers) -> WheelAction
@@ -1221,7 +1301,7 @@ pub fn wheel_action(&self, mods: egui::Modifiers) -> WheelAction
 What the wheel does with these modifiers held (Nothing for two or more modifiers).
 
 ### `ShortcutMap::wheel_slot_of`
-[src/input/shortcuts.rs:2012](../../../src/input/shortcuts.rs#L2012)
+[src/input/shortcuts.rs:2151](../../../src/input/shortcuts.rs#L2151)
 
 ```rust
 pub fn wheel_slot_of(&self, action: WheelAction) -> Option<WheelSlot>
@@ -1230,7 +1310,7 @@ pub fn wheel_slot_of(&self, action: WheelAction) -> Option<WheelSlot>
 The first wheel slot that holds `action`, if any.
 
 ### `ShortcutMap::set_wheel`
-[src/input/shortcuts.rs:2018](../../../src/input/shortcuts.rs#L2018)
+[src/input/shortcuts.rs:2157](../../../src/input/shortcuts.rs#L2157)
 
 ```rust
 pub fn set_wheel(&mut self, slot: WheelSlot, action: WheelAction)
@@ -1239,7 +1319,7 @@ pub fn set_wheel(&mut self, slot: WheelSlot, action: WheelAction)
 Puts `action` into wheel `slot`.
 
 ### `ShortcutMap::clear`
-[src/input/shortcuts.rs:2025](../../../src/input/shortcuts.rs#L2025)
+[src/input/shortcuts.rs:2164](../../../src/input/shortcuts.rs#L2164)
 
 ```rust
 pub fn clear(&mut self, action: Action)
@@ -1249,7 +1329,7 @@ Unbinds `action` permanently — it stays unbound across save/load rather than g
 back.
 
 ### `ShortcutMap::held_drag`
-[src/input/shortcuts.rs:2034](../../../src/input/shortcuts.rs#L2034)
+[src/input/shortcuts.rs:2173](../../../src/input/shortcuts.rs#L2173)
 
 ```rust
 pub fn held_drag(&self, i: &egui::InputState) -> Option<(Action, KeyCombo)>
@@ -1259,7 +1339,7 @@ The drag gesture being held right now and the combo holding it. A combo with a k
 modifier one (Ctrl+Space beats Ctrl); otherwise the order in `HOLD_DRAGS` decides.
 
 ### `ShortcutMap::mid_drag_keys`
-[src/input/shortcuts.rs:2050](../../../src/input/shortcuts.rs#L2050)
+[src/input/shortcuts.rs:2189](../../../src/input/shortcuts.rs#L2189)
 
 ```rust
 pub fn mid_drag_keys(&self) -> Vec<egui::Key>
@@ -1269,7 +1349,7 @@ The keys bound to the mid-drag holds (move/centre a shape). While a shape is bei
 keys belong to the hold, not to any press shortcut.
 
 ### `ShortcutMap::still_held`
-[src/input/shortcuts.rs:2060](../../../src/input/shortcuts.rs#L2060)
+[src/input/shortcuts.rs:2199](../../../src/input/shortcuts.rs#L2199)
 
 ```rust
 pub fn still_held(&self, action: Action, i: &egui::InputState) -> bool
@@ -1278,7 +1358,7 @@ pub fn still_held(&self, action: Action, i: &egui::InputState) -> bool
 Whether `action`'s hold is still down, extra modifiers allowed.
 
 ### `ShortcutMap::hold_keys`
-[src/input/shortcuts.rs:2066](../../../src/input/shortcuts.rs#L2066)
+[src/input/shortcuts.rs:2205](../../../src/input/shortcuts.rs#L2205)
 
 ```rust
 pub(crate) fn hold_keys(&self) -> Vec<egui::Key>
@@ -1288,7 +1368,7 @@ The keys used by hold bindings; a press shortcut on one of them fires only on it
 never on auto-repeat.
 
 ### `ShortcutMap::clashes`
-[src/input/shortcuts.rs:2076](../../../src/input/shortcuts.rs#L2076)
+[src/input/shortcuts.rs:2215](../../../src/input/shortcuts.rs#L2215)
 
 ```rust
 pub fn clashes(&self) -> BTreeMap<Action, Vec<Clash>>
@@ -1298,7 +1378,7 @@ Every binding that shares its combo with another (or with a built-in key), as a 
 the list of clashes, for the Settings window. Bindings with no clash are absent.
 
 ### `ShortcutMap::conflict_count`
-[src/input/shortcuts.rs:2096](../../../src/input/shortcuts.rs#L2096)
+[src/input/shortcuts.rs:2235](../../../src/input/shortcuts.rs#L2235)
 
 ```rust
 pub fn conflict_count(&self) -> usize
@@ -1307,7 +1387,7 @@ pub fn conflict_count(&self) -> usize
 How many bindings have a real conflict (notes don't count) — shown as a badge in Settings.
 
 ### `ShortcutMap::poll_actions`
-[src/input/shortcuts.rs:2106](../../../src/input/shortcuts.rs#L2106)
+[src/input/shortcuts.rs:2245](../../../src/input/shortcuts.rs#L2245)
 
 ```rust
 pub fn poll_actions(&self, ctx: &egui::Context) -> Vec<Action>
@@ -1323,7 +1403,7 @@ key press ─► egui InputState ─► ShortcutMap::poll_actions ─► [Action
 ```
 
 ### `ShortcutMap::poll_focused`
-[src/input/shortcuts.rs:2143](../../../src/input/shortcuts.rs#L2143)
+[src/input/shortcuts.rs:2282](../../../src/input/shortcuts.rs#L2282)
 
 ```rust
 pub fn poll_focused(&self, ctx: &egui::Context) -> Vec<Action>
@@ -1335,7 +1415,7 @@ actions bound to the keys allowed through focus (`FOCUS_PASS_KEYS`, e.g. Tab) fi
 ## Free functions
 
 ### `config_dir`
-[src/input/shortcuts.rs:2157](../../../src/input/shortcuts.rs#L2157)
+[src/input/shortcuts.rs:2296](../../../src/input/shortcuts.rs#L2296)
 
 ```rust
 pub fn config_dir() -> Option<PathBuf>
@@ -1345,7 +1425,7 @@ The app's settings folder: the OS config directory plus `animator-app` (on Windo
 `%APPDATA%\animator-app`). Holds `shortcuts.toml`, `ui.ron` and imported brushes.
 
 ### `config_path`
-[src/input/shortcuts.rs:2168](../../../src/input/shortcuts.rs#L2168)
+[src/input/shortcuts.rs:2307](../../../src/input/shortcuts.rs#L2307)
 
 ```rust
 fn config_path() -> Option<PathBuf>
@@ -1355,7 +1435,7 @@ The path of `shortcuts.toml` — but `None` when compiled for tests (`cfg!(test)
 can never overwrite the real user's key bindings (this happened once).
 
 ### `load`
-[src/input/shortcuts.rs:2177](../../../src/input/shortcuts.rs#L2177)
+[src/input/shortcuts.rs:2316](../../../src/input/shortcuts.rs#L2316)
 
 ```rust
 pub fn load() -> (ShortcutMap, Option<String>)
@@ -1365,7 +1445,7 @@ Loads the user's shortcuts at startup: the parsed file, or defaults plus the err
 file is broken (and the broken file is not overwritten), or defaults if there is no file.
 
 ### `load_from_str`
-[src/input/shortcuts.rs:2191](../../../src/input/shortcuts.rs#L2191)
+[src/input/shortcuts.rs:2330](../../../src/input/shortcuts.rs#L2330)
 
 ```rust
 pub fn load_from_str(text: &str) -> ShortcutMap
@@ -1374,7 +1454,7 @@ pub fn load_from_str(text: &str) -> ShortcutMap
 Parses shortcuts from text, falling back to all defaults on error (used by tests).
 
 ### `parse`
-[src/input/shortcuts.rs:2199](../../../src/input/shortcuts.rs#L2199)
+[src/input/shortcuts.rs:2338](../../../src/input/shortcuts.rs#L2338)
 
 ```rust
 pub fn parse(text: &str) -> Result<ShortcutMap, String>
@@ -1384,7 +1464,7 @@ Parses `shortcuts.toml` text with the `toml` crate into a `ShortcutMap` (migrati
 and filling defaults for anything missing), or returns the error as a string.
 
 ### `read_file`
-[src/input/shortcuts.rs:2256](../../../src/input/shortcuts.rs#L2256)
+[src/input/shortcuts.rs:2396](../../../src/input/shortcuts.rs#L2396)
 
 ```rust
 pub fn read_file() -> Option<Result<ShortcutMap, String>>
@@ -1394,7 +1474,7 @@ Reads the shortcuts file as it is on disk now (for Settings → Reload); `None` 
 The `?` operators bail out with `None` if there is no config path or the read fails.
 
 ### `ensure_file`
-[src/input/shortcuts.rs:2264](../../../src/input/shortcuts.rs#L2264)
+[src/input/shortcuts.rs:2404](../../../src/input/shortcuts.rs#L2404)
 
 ```rust
 pub fn ensure_file(map: &ShortcutMap) -> std::io::Result<PathBuf>
@@ -1404,7 +1484,7 @@ Returns the shortcuts file path, writing the file out first if it doesn't exist 
 has none), so "Open shortcuts file" opens an editor showing every binding.
 
 ### `ensure_at`
-[src/input/shortcuts.rs:2272](../../../src/input/shortcuts.rs#L2272)
+[src/input/shortcuts.rs:2412](../../../src/input/shortcuts.rs#L2412)
 
 ```rust
 fn ensure_at(path: &std::path::Path, map: &ShortcutMap) -> std::io::Result<()>
@@ -1413,7 +1493,7 @@ fn ensure_at(path: &std::path::Path, map: &ShortcutMap) -> std::io::Result<()>
 `ensure_file` for a given path (tests pass their own temporary path).
 
 ### `open_file`
-[src/input/shortcuts.rs:2285](../../../src/input/shortcuts.rs#L2285)
+[src/input/shortcuts.rs:2425](../../../src/input/shortcuts.rs#L2425)
 
 ```rust
 pub fn open_file(path: &std::path::Path) -> std::io::Result<()>
@@ -1423,7 +1503,7 @@ Opens a file with the system's default program (`explorer` on Windows, `open` on
 on Linux). The three `#[cfg(...)]` lines pick one at compile time. It doesn't wait for the program.
 
 ### `save`
-[src/input/shortcuts.rs:2296](../../../src/input/shortcuts.rs#L2296)
+[src/input/shortcuts.rs:2436](../../../src/input/shortcuts.rs#L2436)
 
 ```rust
 pub fn save(map: &ShortcutMap)
@@ -1432,7 +1512,7 @@ pub fn save(map: &ShortcutMap)
 Saves the map to the user's `shortcuts.toml` (if there is a config folder), logging the result.
 
 ### `save_at`
-[src/input/shortcuts.rs:2310](../../../src/input/shortcuts.rs#L2310)
+[src/input/shortcuts.rs:2450](../../../src/input/shortcuts.rs#L2450)
 
 ```rust
 fn save_at(path: &std::path::Path, map: &ShortcutMap) -> std::io::Result<()>
@@ -1442,7 +1522,7 @@ Writes the map to `path`, editing an existing file in place (`save_text`) so com
 that isn't valid TOML is left alone — it is probably a half-finished hand edit.
 
 ### `save_text`
-[src/input/shortcuts.rs:2331](../../../src/input/shortcuts.rs#L2331)
+[src/input/shortcuts.rs:2471](../../../src/input/shortcuts.rs#L2471)
 
 ```rust
 fn save_text(old: &str, map: &ShortcutMap) -> Option<String>
@@ -1456,53 +1536,54 @@ spelling (`ctrl+z`) and lines this version can't read all stay. `None` if the ol
 
 ### `mod tests`
 
-Run with `cargo test input::shortcuts::tests` · 37 tests
+Run with `cargo test input::shortcuts::tests` · 38 tests
 
 | Test | What it checks |
 |---|---|
-| [`tests_never_reach_the_users_shortcuts_file`](../../../src/input/shortcuts.rs#L2384) | The test suite has no shortcuts file: nothing of the user's to read, and nowhere for a rebind in a test to be saved over it. |
-| [`the_shortcuts_file_is_written_only_when_missing`](../../../src/input/shortcuts.rs#L2396) | Opening the file on a fresh install writes it out first, with every binding in it; an existing file — the user's edits — is left as it is. |
-| [`a_broken_shortcuts_file_is_an_error_not_the_defaults`](../../../src/input/shortcuts.rs#L2416) | A file that doesn't read says why, rather than quietly turning into the defaults — which a reload would then save over the user's file. |
-| [`a_save_edits_the_file_in_place`](../../../src/input/shortcuts.rs#L2435) | A hand-edited file keeps everything the user wrote through a save made here: comments, their spelling of a combo, a line naming an action this build doesn't have, and a line that doesn't parse. Only the binding changed here is rewritten. |
-| [`key_names_read_in_any_case`](../../../src/input/shortcuts.rs#L2469) | Key names read in any case. |
-| [`paste_on_ctrl_v_is_kept_in_a_current_file`](../../../src/input/shortcuts.rs#L2480) | Ctrl+V for paste_image in a file saved since selections came in is the user's choice: the old migration only moves it in older files. |
-| [`selection_defaults_clash_with_nothing`](../../../src/input/shortcuts.rs#L2491) | The selection's bindings must not collide with anything else's — a shared press fires both actions, and a shared held combo makes a selection drag also pan or zoom. |
-| [`next_grid_is_alt_g_and_clashes_with_nothing`](../../../src/input/shortcuts.rs#L2512) | Next grid is alt g and clashes with nothing. |
-| [`layer_nav_defaults_clash_with_nothing`](../../../src/input/shortcuts.rs#L2524) | Layer nav defaults clash with nothing. |
-| [`alt_digit_picks_a_layer_and_nothing_else`](../../../src/input/shortcuts.rs#L2559) | The plain digits are x-sheet keys; Alt+digit must pick a layer without also inserting a key. |
-| [`pie_wedges_round_trip_and_a_bad_line_keeps_the_default`](../../../src/input/shortcuts.rs#L2587) | No two defaults may share a combo, so a fresh install opens Settings with nothing flagged. Delete is shared on purpose and only noted. |
-| [`a_wedge_set_twice_in_one_pie_moves_rather_than_repeats`](../../../src/input/shortcuts.rs#L2611) | A wedge set twice in one pie moves rather than repeats. |
-| [`the_held_group_is_exactly_the_hold_actions`](../../../src/input/shortcuts.rs#L2626) | No two defaults may share a combo, so a fresh install opens Settings with nothing flagged. Delete is shared on purpose and only noted. |
-| [`search_matches_name_group_and_combo_ignoring_case_and_spaces`](../../../src/input/shortcuts.rs#L2637) | Search matches name group and combo ignoring case and spaces. |
-| [`defaults_have_no_conflicts`](../../../src/input/shortcuts.rs#L2652) | No two defaults may share a combo, so a fresh install opens Settings with nothing flagged. Delete is shared on purpose and only noted. |
-| [`the_mid_drag_keys_share_the_press_holds_on_purpose`](../../../src/input/shortcuts.rs#L2672) | The mid drag keys share the press holds on purpose. |
-| [`clashes_name_the_other_action_and_note_the_delete_pair`](../../../src/input/shortcuts.rs#L2692) | Clashes name the other action and note the delete pair. |
-| [`keys_read_outside_the_map_are_flagged`](../../../src/input/shortcuts.rs#L2724) | Keys read outside the map are flagged. |
-| [`a_saved_checker_toggle_is_dropped_quietly`](../../../src/input/shortcuts.rs#L2752) | The reported map: the panels on M, the mini timeline on Shift+M and the last layer on Tab. Settings flagged Tab, because it was read as the panel toggle whenever a field had focus, whatever the map said. The checker backdrop is gone: a file that binds its toggle still reads, the binding dropped, with no line left over to warn about. |
-| [`tab_and_backtick_are_free_to_bind`](../../../src/input/shortcuts.rs#L2761) | Tab and backtick are free to bind. |
-| [`poll_focused_sees_only_the_pass_keys_exactly`](../../../src/input/shortcuts.rs#L2811) | Poll focused sees only the pass keys exactly. |
-| [`an_unbound_binding_survives_a_save_over_its_default`](../../../src/input/shortcuts.rs#L2890) | An unbound binding survives a save over its default. |
-| [`old_shortcut_files_still_load`](../../../src/input/shortcuts.rs#L2908) | Files written before holds could be keys: the gestures keep their bare modifiers, and the new holds come up unbound. |
-| [`ctrl_g_groups_unless_an_old_file_has_the_grid_there`](../../../src/input/shortcuts.rs#L2932) | A fresh install groups on Ctrl+G and finds the perspective grid on Shift+Alt+G; a file from before keeps its grid on Ctrl+G and gets grouping unbound, rather than a clash. |
-| [`a_bad_entry_drops_only_itself`](../../../src/input/shortcuts.rs#L2950) | A bad entry drops only itself. |
-| [`a_key_hold_matches_only_while_down_with_exact_modifiers`](../../../src/input/shortcuts.rs#L2963) | A key hold matches only while down with exact modifiers. |
-| [`hold_actions_never_fire_as_presses`](../../../src/input/shortcuts.rs#L2986) | Hold actions never fire as presses. |
-| [`holding_a_hold_key_does_not_repeat_presses_on_it`](../../../src/input/shortcuts.rs#L2998) | Space held to pan, then Ctrl pressed: Space's auto-repeat now arrives as Ctrl+Space, which must not play and pause on every repeat. |
-| [`the_more_specific_hold_wins`](../../../src/input/shortcuts.rs#L3035) | The more specific hold wins. |
-| [`hold_and_press_on_one_combo_clash`](../../../src/input/shortcuts.rs#L3050) | Hold and press on one combo clash. |
-| [`capturing_shift_alone_binds_it_on_release`](../../../src/input/shortcuts.rs#L3066) | Capturing shift alone binds it on release. |
-| [`selection_modes_are_holds_and_never_fire_as_presses`](../../../src/input/shortcuts.rs#L3097) | Selection modes are holds and never fire as presses. |
-| [`fill_selection_does_not_also_clear`](../../../src/input/shortcuts.rs#L3109) | Shift+Backspace fills; it must not also clear the drawing it just filled, which a loose modifier match would do. |
-| [`the_wheel_defaults_and_its_modifiers`](../../../src/input/shortcuts.rs#L3147) | Out of the box: frames, Shift for drawings, Ctrl zooms, Alt pans the tracks. Two modifiers do nothing. |
-| [`wheel_lines_read_from_the_file`](../../../src/input/shortcuts.rs#L3161) | The wheel lines read in any case, `none` empties a slot, and a slot the file doesn't name keeps its default. |
-| [`a_bad_wheel_line_is_kept_as_written`](../../../src/input/shortcuts.rs#L3174) | A wheel line that doesn't read costs that slot only: its default stands in, and the line stays as written through a save until the slot is set here. |
-| [`a_save_writes_the_wheel_in_place`](../../../src/input/shortcuts.rs#L3190) | A save writes the wheel lines into the file in place: comments and the user's own spelling stay, and a changed slot is rewritten. |
+| [`tests_never_reach_the_users_shortcuts_file`](../../../src/input/shortcuts.rs#L2534) | The test suite has no shortcuts file: nothing of the user's to read, and nowhere for a rebind in a test to be saved over it. |
+| [`the_shortcuts_file_is_written_only_when_missing`](../../../src/input/shortcuts.rs#L2546) | Opening the file on a fresh install writes it out first, with every binding in it; an existing file — the user's edits — is left as it is. |
+| [`a_broken_shortcuts_file_is_an_error_not_the_defaults`](../../../src/input/shortcuts.rs#L2566) | A file that doesn't read says why, rather than quietly turning into the defaults — which a reload would then save over the user's file. |
+| [`a_save_edits_the_file_in_place`](../../../src/input/shortcuts.rs#L2585) | A hand-edited file keeps everything the user wrote through a save made here: comments, their spelling of a combo, a line naming an action this build doesn't have, and a line that doesn't parse. Only the binding changed here is rewritten. |
+| [`key_names_read_in_any_case`](../../../src/input/shortcuts.rs#L2619) | Key names read in any case. |
+| [`paste_on_ctrl_v_is_kept_in_a_current_file`](../../../src/input/shortcuts.rs#L2630) | Ctrl+V for paste_image in a file saved since selections came in is the user's choice: the old migration only moves it in older files. |
+| [`selection_defaults_clash_with_nothing`](../../../src/input/shortcuts.rs#L2641) | The selection's bindings must not collide with anything else's — a shared press fires both actions, and a shared held combo makes a selection drag also pan or zoom. |
+| [`next_grid_is_alt_g_and_clashes_with_nothing`](../../../src/input/shortcuts.rs#L2662) | Next grid is alt g and clashes with nothing. |
+| [`layer_nav_defaults_clash_with_nothing`](../../../src/input/shortcuts.rs#L2674) | Layer nav defaults clash with nothing. |
+| [`alt_digit_picks_a_layer_and_nothing_else`](../../../src/input/shortcuts.rs#L2709) | The plain digits are x-sheet keys; Alt+digit must pick a layer without also inserting a key. |
+| [`pie_wedges_round_trip_and_a_bad_line_keeps_the_default`](../../../src/input/shortcuts.rs#L2737) | No two defaults may share a combo, so a fresh install opens Settings with nothing flagged. Delete is shared on purpose and only noted. |
+| [`custom_pies_and_names_save_and_go_again`](../../../src/input/shortcuts.rs#L2761) | Custom pies and names save and go again. |
+| [`a_wedge_set_twice_in_one_pie_moves_rather_than_repeats`](../../../src/input/shortcuts.rs#L2800) | A wedge set twice in one pie moves rather than repeats. |
+| [`the_held_group_is_exactly_the_hold_actions`](../../../src/input/shortcuts.rs#L2815) | No two defaults may share a combo, so a fresh install opens Settings with nothing flagged. Delete is shared on purpose and only noted. |
+| [`search_matches_name_group_and_combo_ignoring_case_and_spaces`](../../../src/input/shortcuts.rs#L2826) | Search matches name group and combo ignoring case and spaces. |
+| [`defaults_have_no_conflicts`](../../../src/input/shortcuts.rs#L2841) | No two defaults may share a combo, so a fresh install opens Settings with nothing flagged. Delete is shared on purpose and only noted. |
+| [`the_mid_drag_keys_share_the_press_holds_on_purpose`](../../../src/input/shortcuts.rs#L2861) | The mid drag keys share the press holds on purpose. |
+| [`clashes_name_the_other_action_and_note_the_delete_pair`](../../../src/input/shortcuts.rs#L2881) | Clashes name the other action and note the delete pair. |
+| [`keys_read_outside_the_map_are_flagged`](../../../src/input/shortcuts.rs#L2913) | Keys read outside the map are flagged. |
+| [`a_saved_checker_toggle_is_dropped_quietly`](../../../src/input/shortcuts.rs#L2941) | The reported map: the panels on M, the mini timeline on Shift+M and the last layer on Tab. Settings flagged Tab, because it was read as the panel toggle whenever a field had focus, whatever the map said. The checker backdrop is gone: a file that binds its toggle still reads, the binding dropped, with no line left over to warn about. |
+| [`tab_and_backtick_are_free_to_bind`](../../../src/input/shortcuts.rs#L2950) | Tab and backtick are free to bind. |
+| [`poll_focused_sees_only_the_pass_keys_exactly`](../../../src/input/shortcuts.rs#L3000) | Poll focused sees only the pass keys exactly. |
+| [`an_unbound_binding_survives_a_save_over_its_default`](../../../src/input/shortcuts.rs#L3079) | An unbound binding survives a save over its default. |
+| [`old_shortcut_files_still_load`](../../../src/input/shortcuts.rs#L3097) | Files written before holds could be keys: the gestures keep their bare modifiers, and the new holds come up unbound. |
+| [`ctrl_g_groups_unless_an_old_file_has_the_grid_there`](../../../src/input/shortcuts.rs#L3121) | A fresh install groups on Ctrl+G and finds the perspective grid on Shift+Alt+G; a file from before keeps its grid on Ctrl+G and gets grouping unbound, rather than a clash. |
+| [`a_bad_entry_drops_only_itself`](../../../src/input/shortcuts.rs#L3139) | A bad entry drops only itself. |
+| [`a_key_hold_matches_only_while_down_with_exact_modifiers`](../../../src/input/shortcuts.rs#L3152) | A key hold matches only while down with exact modifiers. |
+| [`hold_actions_never_fire_as_presses`](../../../src/input/shortcuts.rs#L3175) | Hold actions never fire as presses. |
+| [`holding_a_hold_key_does_not_repeat_presses_on_it`](../../../src/input/shortcuts.rs#L3187) | Space held to pan, then Ctrl pressed: Space's auto-repeat now arrives as Ctrl+Space, which must not play and pause on every repeat. |
+| [`the_more_specific_hold_wins`](../../../src/input/shortcuts.rs#L3224) | The more specific hold wins. |
+| [`hold_and_press_on_one_combo_clash`](../../../src/input/shortcuts.rs#L3239) | Hold and press on one combo clash. |
+| [`capturing_shift_alone_binds_it_on_release`](../../../src/input/shortcuts.rs#L3255) | Capturing shift alone binds it on release. |
+| [`selection_modes_are_holds_and_never_fire_as_presses`](../../../src/input/shortcuts.rs#L3286) | Selection modes are holds and never fire as presses. |
+| [`fill_selection_does_not_also_clear`](../../../src/input/shortcuts.rs#L3298) | Shift+Backspace fills; it must not also clear the drawing it just filled, which a loose modifier match would do. |
+| [`the_wheel_defaults_and_its_modifiers`](../../../src/input/shortcuts.rs#L3336) | Out of the box: frames, Shift for drawings, Ctrl zooms, Alt pans the tracks. Two modifiers do nothing. |
+| [`wheel_lines_read_from_the_file`](../../../src/input/shortcuts.rs#L3350) | The wheel lines read in any case, `none` empties a slot, and a slot the file doesn't name keeps its default. |
+| [`a_bad_wheel_line_is_kept_as_written`](../../../src/input/shortcuts.rs#L3363) | A wheel line that doesn't read costs that slot only: its default stands in, and the line stays as written through a save until the slot is set here. |
+| [`a_save_writes_the_wheel_in_place`](../../../src/input/shortcuts.rs#L3379) | A save writes the wheel lines into the file in place: comments and the user's own spelling stay, and a changed slot is rewritten. |
 
 **Test helpers** (used only by the tests above):
 
-- [`press`](../../../src/input/shortcuts.rs#L2781) — What `poll` returns for one frame with `key` pressed under `mods`.
-- [`with_input`](../../../src/input/shortcuts.rs#L2840) — Run one frame of `events` with `mods` held on `ctx`, and read the input.
-- [`key`](../../../src/input/shortcuts.rs#L2863) — Key.
-- [`mods`](../../../src/input/shortcuts.rs#L3134) — Mods.
+- [`press`](../../../src/input/shortcuts.rs#L2970) — What `poll` returns for one frame with `key` pressed under `mods`.
+- [`with_input`](../../../src/input/shortcuts.rs#L3029) — Run one frame of `events` with `mods` held on `ctx`, and read the input.
+- [`key`](../../../src/input/shortcuts.rs#L3052) — Key.
+- [`mods`](../../../src/input/shortcuts.rs#L3323) — Mods.
 
-**Test-only types and constants:** [`NONE`](../../../src/input/shortcuts.rs#L2873), [`CTRL`](../../../src/input/shortcuts.rs#L2874), [`SHIFT`](../../../src/input/shortcuts.rs#L2881)
+**Test-only types and constants:** [`NONE`](../../../src/input/shortcuts.rs#L3062), [`CTRL`](../../../src/input/shortcuts.rs#L3063), [`SHIFT`](../../../src/input/shortcuts.rs#L3070)
