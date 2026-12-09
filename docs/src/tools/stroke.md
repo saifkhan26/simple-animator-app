@@ -1,6 +1,6 @@
 # `src/tools/stroke.rs` — building a stroke from pen samples
 
-> **Source:** [src/tools/stroke.rs](../../../src/tools/stroke.rs) · **Module:** `crate::tools::stroke` · **Size:** 2263 lines · Line links as of commit `77f8a46`
+> **Source:** [src/tools/stroke.rs](../../../src/tools/stroke.rs) · **Module:** `crate::tools::stroke` · **Size:** 2263 lines · Line links as of commit `7ae5d12`
 
 ## What this file is for
 

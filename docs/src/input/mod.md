@@ -1,6 +1,6 @@
 # `src/input/mod.rs` — the input folder's table of contents
 
-> **Source:** [src/input/mod.rs](../../../src/input/mod.rs) · **Module:** `crate::input` · **Size:** 14 lines · Line links as of commit `77f8a46`
+> **Source:** [src/input/mod.rs](../../../src/input/mod.rs) · **Module:** `crate::input` · **Size:** 15 lines · Line links as of commit `7ae5d12`
 
 ## What this file is for
 
@@ -19,12 +19,12 @@ which is how the pointer and tablet files came to exist.
 |---|---|---|---|---|
 | `button_drag` | [mod.rs:6](../../../src/input/mod.rs#L6) | [button_drag.rs](../../../src/input/button_drag.rs) | What a middle- or right-button (or pen barrel button) drag does on the canvas, plus the maths for "steps" and the swatch pie | [button_drag.md](button_drag.md) |
 | `clipboard_keys` | [mod.rs:7](../../../src/input/mod.rs#L7) | [clipboard_keys.rs](../../../src/input/clipboard_keys.rs) | Puts back the Ctrl+C / Ctrl+X / Ctrl+V key presses that egui turns into clipboard events, so they can be shortcuts | [clipboard_keys.md](clipboard_keys.md) |
-| `msg_hook` | [mod.rs:8](../../../src/input/mod.rs#L8) | [msg_hook.rs](../../../src/input/msg_hook.rs) | The single hook that sees every raw Windows message before egui does | [msg_hook.md](msg_hook.md) |
-| `pen_record` | [mod.rs:9](../../../src/input/mod.rs#L9) | [pen_record.rs](../../../src/input/pen_record.rs) | Records a few seconds of pen / cursor / pointer positions to a file, to debug tablet problems | [pen_record.md](pen_record.md) |
-| `pointer` | [mod.rs:10](../../../src/input/mod.rs#L10) | [pointer.rs](../../../src/input/pointer.rs) | One pointer sample: position, pressure, tilt, time — the same shape for mouse and pen | [pointer.md](pointer.md) |
-| `screen_pixel` | [mod.rs:11](../../../src/input/mod.rs#L11) | [screen_pixel.rs](../../../src/input/screen_pixel.rs) | Grabs a small square of the screen around the cursor, for the screen colour picker | [screen_pixel.md](screen_pixel.md) |
-| `shortcuts` | [mod.rs:12](../../../src/input/mod.rs#L12) | [shortcuts.rs](../../../src/input/shortcuts.rs) | The user's key bindings: every action, its key combo, the mouse-wheel map, and the `shortcuts.toml` file | [shortcuts.md](shortcuts.md) |
-| `tablet` | [mod.rs:13](../../../src/input/mod.rs#L13) | [tablet.rs](../../../src/input/tablet.rs) | Pen tablet input through Wintab: every pen packet with pressure and tilt | [tablet.md](tablet.md) |
+| `msg_hook` | [mod.rs:9](../../../src/input/mod.rs#L9) | [msg_hook.rs](../../../src/input/msg_hook.rs) | The single hook that sees every raw Windows message before egui does | [msg_hook.md](msg_hook.md) |
+| `pen_record` | [mod.rs:10](../../../src/input/mod.rs#L10) | [pen_record.rs](../../../src/input/pen_record.rs) | Records a few seconds of pen / cursor / pointer positions to a file, to debug tablet problems | [pen_record.md](pen_record.md) |
+| `pointer` | [mod.rs:11](../../../src/input/mod.rs#L11) | [pointer.rs](../../../src/input/pointer.rs) | One pointer sample: position, pressure, tilt, time — the same shape for mouse and pen | [pointer.md](pointer.md) |
+| `screen_pixel` | [mod.rs:12](../../../src/input/mod.rs#L12) | [screen_pixel.rs](../../../src/input/screen_pixel.rs) | Grabs a small square of the screen around the cursor, for the screen colour picker | [screen_pixel.md](screen_pixel.md) |
+| `shortcuts` | [mod.rs:13](../../../src/input/mod.rs#L13) | [shortcuts.rs](../../../src/input/shortcuts.rs) | The user's key bindings: every action, its key combo, the mouse-wheel map, and the `shortcuts.toml` file | [shortcuts.md](shortcuts.md) |
+| `tablet` | [mod.rs:14](../../../src/input/mod.rs#L14) | [tablet.rs](../../../src/input/tablet.rs) | Pen tablet input through Wintab: every pen packet with pressure and tilt | [tablet.md](tablet.md) |
 
 ## How it connects
 

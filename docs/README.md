@@ -42,6 +42,7 @@ Each link opens that file's page. The page links to the source itself.
 | [`src/app/liquify.rs`](src/app/liquify.md) | a Liquify session on AppState |
 | [`src/app/orient.rs`](src/app/orient.md) | flipping and turning the artwork |
 | [`src/app/pen_slots.rs`](src/app/pen_slots.md) | the pen slots (the row of pens in the Tools panel) |
+| [`src/app/pie.rs`](src/app/pie.md) | opening a pie menu and picking from it |
 | [`src/app/recolor.rs`](src/app/recolor.md) | the Replace color command |
 | [`src/app/select.rs`](src/app/select.md) | the selection: mask, gestures and floating pixels |
 | [`src/app/spring.rs`](src/app/spring.md) | holding a tool key to use a tool for a moment |
@@ -142,6 +143,7 @@ Each link opens that file's page. The page links to the source itself.
 | [`src/input/mod.rs`](src/input/mod.md) | the input folder's table of contents |
 | [`src/input/msg_hook.rs`](src/input/msg_hook.md) | peeking at raw Windows messages before egui does |
 | [`src/input/pen_record.rs`](src/input/pen_record.md) | record a few seconds of pen vs. cursor positions to a CSV file |
+| [`src/input/pie.rs`](src/input/pie.md) | what the pie menus hold and where |
 | [`src/input/pointer.rs`](src/input/pointer.md) | one pointer sample (position, pressure, tilt, time) |
 | [`src/input/screen_pixel.rs`](src/input/screen_pixel.md) | read the OS cursor position and grab screen pixels |
 | [`src/input/shortcuts.rs`](src/input/shortcuts.md) | key bindings, the mouse-wheel map and `shortcuts.toml` |
@@ -213,4 +215,4 @@ Each link opens that file's page. The page links to the source itself.
 | [`src/platform.rs`](src/platform.md) | rounded corners and a border for the frameless window (Windows) |
 | [`src/undo.rs`](src/undo.md) | undo and redo history |
 
-_132 pages._
+_134 pages._
