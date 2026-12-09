@@ -1,6 +1,6 @@
 # `src/tools/krita/kpp.rs` — reading Krita brush presets (.kpp)
 
-> **Source:** [src/tools/krita/kpp.rs](../../../../src/tools/krita/kpp.rs) · **Module:** `crate::tools::krita::kpp` · **Size:** 813 lines · Line links as of commit `77f8a46`
+> **Source:** [src/tools/krita/kpp.rs](../../../../src/tools/krita/kpp.rs) · **Module:** `crate::tools::krita::kpp` · **Size:** 813 lines · Line links as of commit `7ae5d12`
 
 ## What this file is for
 

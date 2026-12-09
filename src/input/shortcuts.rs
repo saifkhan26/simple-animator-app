@@ -12,6 +12,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::input::button_drag::ButtonDrag;
+use crate::input::pie::{parse_wedges, wedges_text, PieId, Wedges};
 
 #[derive(Clone, Copy, Eq, PartialEq, Hash, Ord, PartialOrd, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -218,6 +219,48 @@ pub enum Action {
     CameraLookThrough,
     CameraKeyPrev,
     CameraKeyNext,
+    // Pie menus: each opens its pie at the pen (see `input::pie`).
+    PieTools,
+    PieTiming,
+    PieLayers,
+    PieSelection,
+    PieTransform,
+    PieView,
+    PieAids,
+    PiePicked,
+    PieToolOptions,
+    PieSizes,
+    // The tools' modes and switches, which the Tool options pie holds. Bound
+    // to nothing by default.
+    ShapeLine,
+    ShapeRect,
+    ShapeEllipse,
+    LassoFreehand,
+    LassoRect,
+    LassoEllipse,
+    LassoWand,
+    FillBucket,
+    FillLasso,
+    FillEncloseToggle,
+    LiquifyPush,
+    LiquifySmooth,
+    AliasedToggle,
+    SmoothingNone,
+    SmoothingBasic,
+    SmoothingWeighted,
+    SmoothingStabilizer,
+    SelectionGrow,
+    SelectionShrink,
+    SelectionFeather,
+    LayerNewCleanup,
+    GuideOnePoint,
+    GuideTwoPoint,
+    GuideSquare,
+    GuideIsometric,
+    GuideRuler,
+    GuideParallel,
+    GuidePoint,
+    GuideEllipse,
 }
 
 impl Action {
@@ -358,6 +401,45 @@ impl Action {
         Action::CameraLookThrough,
         Action::CameraKeyPrev,
         Action::CameraKeyNext,
+        Action::PieTools,
+        Action::PieTiming,
+        Action::PieLayers,
+        Action::PieSelection,
+        Action::PieTransform,
+        Action::PieView,
+        Action::PieAids,
+        Action::PiePicked,
+        Action::PieToolOptions,
+        Action::PieSizes,
+        Action::ShapeLine,
+        Action::ShapeRect,
+        Action::ShapeEllipse,
+        Action::LassoFreehand,
+        Action::LassoRect,
+        Action::LassoEllipse,
+        Action::LassoWand,
+        Action::FillBucket,
+        Action::FillLasso,
+        Action::FillEncloseToggle,
+        Action::LiquifyPush,
+        Action::LiquifySmooth,
+        Action::AliasedToggle,
+        Action::SmoothingNone,
+        Action::SmoothingBasic,
+        Action::SmoothingWeighted,
+        Action::SmoothingStabilizer,
+        Action::SelectionGrow,
+        Action::SelectionShrink,
+        Action::SelectionFeather,
+        Action::LayerNewCleanup,
+        Action::GuideOnePoint,
+        Action::GuideTwoPoint,
+        Action::GuideSquare,
+        Action::GuideIsometric,
+        Action::GuideRuler,
+        Action::GuideParallel,
+        Action::GuidePoint,
+        Action::GuideEllipse,
     ];
 
     pub fn label(self) -> &'static str {
@@ -500,6 +582,192 @@ impl Action {
             Action::CameraLookThrough => "Look through camera",
             Action::CameraKeyPrev => "Previous camera key",
             Action::CameraKeyNext => "Next camera key",
+            Action::PieTools => "Pie: Tools",
+            Action::PieTiming => "Pie: Timing",
+            Action::PieLayers => "Pie: Layers",
+            Action::PieSelection => "Pie: Selection",
+            Action::PieTransform => "Pie: Transform art",
+            Action::PieView => "Pie: View",
+            Action::PieAids => "Pie: Drawing aids",
+            Action::PiePicked => "Pie: Picked drawings",
+            Action::PieToolOptions => "Pie: Tool options",
+            Action::PieSizes => "Pie: Brush sizes",
+            Action::ShapeLine => "Shape: line",
+            Action::ShapeRect => "Shape: rectangle",
+            Action::ShapeEllipse => "Shape: ellipse",
+            Action::LassoFreehand => "Selection shape: lasso",
+            Action::LassoRect => "Selection shape: rectangle",
+            Action::LassoEllipse => "Selection shape: ellipse",
+            Action::LassoWand => "Selection shape: magic select",
+            Action::FillBucket => "Fill: bucket",
+            Action::FillLasso => "Fill: lasso",
+            Action::FillEncloseToggle => "Fill: toggle Enclose & fill",
+            Action::LiquifyPush => "Liquify: push",
+            Action::LiquifySmooth => "Liquify: smooth",
+            Action::AliasedToggle => "Toggle Aliased (the tool in hand)",
+            Action::SmoothingNone => "Smoothing: none",
+            Action::SmoothingBasic => "Smoothing: basic",
+            Action::SmoothingWeighted => "Smoothing: weighted",
+            Action::SmoothingStabilizer => "Smoothing: stabilizer",
+            Action::SelectionGrow => "Grow selection",
+            Action::SelectionShrink => "Shrink selection",
+            Action::SelectionFeather => "Feather selection",
+            Action::LayerNewCleanup => "New cleanup layer above (keys linked)",
+            Action::GuideOnePoint => "Add guide: 1-point perspective",
+            Action::GuideTwoPoint => "Add guide: 2-point perspective",
+            Action::GuideSquare => "Add guide: square grid",
+            Action::GuideIsometric => "Add guide: isometric grid",
+            Action::GuideRuler => "Add guide: ruler",
+            Action::GuideParallel => "Add guide: parallel lines",
+            Action::GuidePoint => "Add guide: vanishing point",
+            Action::GuideEllipse => "Add guide: ellipse",
+        }
+    }
+
+    /// The name a pie's wedge shows: short, to fit. The full
+    /// [`Action::label`] for anything without one of its own.
+    pub fn short_label(self) -> &'static str {
+        match self {
+            Action::ToolPencil => "Pen 1",
+            Action::ToolInk => "Pen 2",
+            Action::ToolPen3 => "Pen 3",
+            Action::ToolPen4 => "Pen 4",
+            Action::ToolPen5 => "Pen 5",
+            Action::ToolPen6 => "Pen 6",
+            Action::PenNext => "Next pen",
+            Action::PenPrev => "Prev. pen",
+            Action::PenSwap => "Last pen",
+            Action::ToolEraser => "Eraser",
+            Action::ToolFill => "Fill",
+            Action::PickScreenColor => "Pick colour",
+            Action::ToolShape => "Shape",
+            Action::ToolTracker => "Tracker",
+            Action::ToolLasso => "Lasso",
+            Action::ToolPerspective => "Guides",
+            Action::ToolLiquify => "Liquify",
+            Action::TogglePerspectiveGrid => "Guides on",
+            Action::TogglePerspectiveSnap => "Snap to guide",
+            Action::PerspectiveNextGrid => "Next guide",
+            Action::PlayPause => "Play",
+            Action::PlayPauseHere => "Play here",
+            Action::FramePrev => "Prev. frame",
+            Action::FrameNext => "Next frame",
+            Action::KeyJumpPrev => "Prev. key",
+            Action::KeyJumpNext => "Next key",
+            Action::FrameAdd => "Add frame",
+            Action::FrameDuplicate => "Duplicate",
+            Action::FrameDelete => "Delete frame",
+            Action::FrameInsertBefore => "Insert before",
+            Action::OnionToggle => "Onion",
+            Action::LayerAdd => "New layer",
+            Action::LayerDelete => "Delete layer",
+            Action::LayerGroup => "Group",
+            Action::LayerUngroup => "Ungroup",
+            Action::LayerToggleVisible => "Visible",
+            Action::LayerLast => "Last layer",
+            Action::LayerSelectAbove => "Layer above",
+            Action::LayerSelectBelow => "Layer below",
+            Action::LayerMoveUp => "Move up",
+            Action::LayerMoveDown => "Move down",
+            Action::PickLayer => "Pick layer",
+            Action::FadeOthersToggle => "Fade others",
+            Action::WheelPinToggle => "Pin wheel",
+            Action::LayerClipToggle => "Clip",
+            Action::LayerAlphaLockToggle => "Alpha lock",
+            Action::LayerRename => "Rename",
+            Action::LayerKeyLinkBelow => "Link keys",
+            Action::KeyBlank => "Blank key",
+            Action::KeyCopy => "Copy key",
+            Action::KeyInbetween => "In-between",
+            Action::Hold => "Hold",
+            Action::SizeDown => "Smaller",
+            Action::SizeUp => "Bigger",
+            Action::SizeSwap => "Size swap",
+            Action::StabilizerToggle => "Stabilizer",
+            Action::SmoothingCycle => "Next smoothing",
+            Action::Undo => "Undo",
+            Action::Redo => "Redo",
+            Action::ClearCell => "Clear",
+            Action::PasteImage => "Paste image",
+            Action::TogglePanels => "Panels",
+            Action::ToggleMiniTimeline => "Mini timeline",
+            Action::ToggleLockAxes => "Lock axes",
+            Action::ZoomReset => "Fit zoom",
+            Action::PanReset => "Centre view",
+            Action::RotateReset => "Straighten",
+            Action::FlipHorizontal => "Flip view",
+            Action::FlipVertical => "Flip view V",
+            Action::SymmetryLeftRight => "Mirror L|R",
+            Action::SymmetryTopBottom => "Mirror T|B",
+            Action::SymmetryRadial => "Radial",
+            Action::SymmetryReset => "Axis reset",
+            Action::Symmetrize => "Symmetrize",
+            Action::ArtFlipH => "Flip H",
+            Action::ArtFlipV => "Flip V",
+            Action::ArtRotateCw => "Rotate CW",
+            Action::ArtRotateCcw => "Rotate CCW",
+            Action::ArtRotate180 => "Rotate 180",
+            Action::CellCut => "Cut drawing",
+            Action::CellCopy => "Copy drawing",
+            Action::CellPaste => "Paste drawing",
+            Action::SelectionCut => "Cut",
+            Action::SelectionCopy => "Copy",
+            Action::SelectionPaste => "Paste",
+            Action::SelectionDelete => "Clear inside",
+            Action::SelectionDeselect => "Deselect",
+            Action::SelectAll => "Select all",
+            Action::SelectInvert => "Invert",
+            Action::SelectionFill => "Fill selection",
+            Action::TrackClear => "Clear",
+            Action::TrackCloseGap => "Close gap",
+            Action::TrackReverse => "Reverse",
+            Action::TrackSwing => "Swing",
+            Action::ReplaceColor => "Replace colour",
+            Action::TrackUnlink => "Make own",
+            Action::SaveProject => "Save",
+            Action::SaveProjectAs => "Save as",
+            Action::OpenProject => "Open",
+            Action::CopyFrame => "Copy frame",
+            Action::LayerTransformToggle => "Transform",
+            Action::TransformKeyAdd => "Key pose",
+            Action::TransformKeyDelete => "Delete pose",
+            Action::CameraEditToggle => "Camera edit",
+            Action::CameraBoxToggle => "Camera box",
+            Action::CameraKeyAdd => "Camera key",
+            Action::CameraKeyDelete => "Del. cam key",
+            Action::CameraLookThrough => "Look through",
+            Action::CameraKeyPrev => "Prev. cam key",
+            Action::CameraKeyNext => "Next cam key",
+            Action::ShapeLine => "Line",
+            Action::ShapeRect => "Rectangle",
+            Action::ShapeEllipse => "Ellipse",
+            Action::LassoFreehand => "Lasso",
+            Action::LassoRect => "Rectangle",
+            Action::LassoEllipse => "Ellipse",
+            Action::LassoWand => "Magic select",
+            Action::FillBucket => "Bucket",
+            Action::FillLasso => "Lasso fill",
+            Action::FillEncloseToggle => "Enclose",
+            Action::LiquifyPush => "Push",
+            Action::LiquifySmooth => "Smooth",
+            Action::AliasedToggle => "Aliased",
+            Action::SmoothingNone => "No smoothing",
+            Action::SmoothingBasic => "Basic",
+            Action::SmoothingWeighted => "Weighted",
+            Action::SmoothingStabilizer => "Stabilizer",
+            Action::SelectionGrow => "Grow",
+            Action::SelectionShrink => "Shrink",
+            Action::SelectionFeather => "Feather",
+            Action::LayerNewCleanup => "Cleanup layer",
+            Action::GuideOnePoint => "1-point",
+            Action::GuideTwoPoint => "2-point",
+            Action::GuideSquare => "Square grid",
+            Action::GuideIsometric => "Isometric",
+            Action::GuideRuler => "Ruler",
+            Action::GuideParallel => "Parallel",
+            Action::GuidePoint => "Vanish point",
+            Action::GuideEllipse => "Ellipse guide",
+            _ => self.label(),
         }
     }
 
@@ -664,6 +932,45 @@ impl Action {
             | A::SaveProjectAs
             | A::OpenProject
             | A::CopyFrame => G::File,
+            A::PieTools
+            | A::PieTiming
+            | A::PieLayers
+            | A::PieSelection
+            | A::PieTransform
+            | A::PieView
+            | A::PieAids
+            | A::PiePicked
+            | A::PieToolOptions
+            | A::PieSizes => G::Pies,
+            A::ShapeLine
+            | A::ShapeRect
+            | A::ShapeEllipse
+            | A::LassoFreehand
+            | A::LassoRect
+            | A::LassoEllipse
+            | A::LassoWand
+            | A::FillBucket
+            | A::FillLasso
+            | A::FillEncloseToggle
+            | A::LiquifyPush
+            | A::LiquifySmooth => G::Tools,
+            A::AliasedToggle
+            | A::SmoothingNone
+            | A::SmoothingBasic
+            | A::SmoothingWeighted
+            | A::SmoothingStabilizer => G::Brush,
+            A::SelectionGrow
+            | A::SelectionShrink
+            | A::SelectionFeather => G::Selection,
+            A::LayerNewCleanup => G::Layers,
+            A::GuideOnePoint
+            | A::GuideTwoPoint
+            | A::GuideSquare
+            | A::GuideIsometric
+            | A::GuideRuler
+            | A::GuideParallel
+            | A::GuidePoint
+            | A::GuideEllipse => G::Aids,
             A::SelModeAdd
             | A::SelModeSubtract
             | A::SelModeIntersect
@@ -702,7 +1009,7 @@ impl Action {
     /// holding it sends: a tool key is held on purpose, and its repeats would
     /// swap the Fill tool's bucket and lasso, or arm and disarm the pick.
     pub fn fires_once(self) -> bool {
-        self.is_tool_key() || self == Action::PickLayer
+        self.is_tool_key() || self == Action::PickLayer || crate::input::pie::PieId::of_action(self).is_some()
     }
 
     /// Held while a canvas drag starts, rather than pressed: the drag
@@ -759,13 +1066,15 @@ pub enum KeyGroup {
     Aids,
     Camera,
     File,
+    /// The keys that open the pie menus.
+    Pies,
     /// Held while a canvas drag starts rather than pressed — the
     /// [`Action::is_hold`] ones, listed last with their own note.
     Held,
 }
 
 impl KeyGroup {
-    pub const ALL: [KeyGroup; 11] = [
+    pub const ALL: [KeyGroup; 12] = [
         KeyGroup::Tools,
         KeyGroup::Brush,
         KeyGroup::Frames,
@@ -776,6 +1085,7 @@ impl KeyGroup {
         KeyGroup::Aids,
         KeyGroup::Camera,
         KeyGroup::File,
+        KeyGroup::Pies,
         KeyGroup::Held,
     ];
 
@@ -791,6 +1101,7 @@ impl KeyGroup {
             KeyGroup::Aids => "Drawing aids",
             KeyGroup::Camera => "Camera",
             KeyGroup::File => "Edit and file",
+            KeyGroup::Pies => "Pie menus",
             KeyGroup::Held => "Held while dragging",
         }
     }
@@ -1328,6 +1639,10 @@ pub struct ShortcutMap {
     /// What the wheel does in each slot, saved as `wheel = "frames"`,
     /// `shift_wheel = "drawings"` and so on. Always holds all four.
     pub wheel: BTreeMap<WheelSlot, WheelAction>,
+    /// The action pies' wedges, saved as `pie_tools_wedges = "tool_pencil,
+    /// tool_ink, …"` with `-` for an empty wedge. Always holds every
+    /// [`PieId::EDITABLE`] pie.
+    pub pies: BTreeMap<PieId, Wedges>,
 }
 
 impl Serialize for ShortcutMap {
@@ -1338,12 +1653,15 @@ impl Serialize for ShortcutMap {
         for &a in &self.unbound {
             out.insert(a, String::new());
         }
-        let mut m = ser.serialize_map(Some(out.len() + self.wheel.len()))?;
+        let mut m = ser.serialize_map(Some(out.len() + self.wheel.len() + self.pies.len()))?;
         for (a, c) in &out {
             m.serialize_entry(a, c)?;
         }
         for (slot, a) in &self.wheel {
             m.serialize_entry(slot.key(), a.name())?;
+        }
+        for (pie, w) in &self.pies {
+            m.serialize_entry(&pie.wedges_key(), &wedges_text(w, key_of))?;
         }
         m.end()
     }
@@ -1367,6 +1685,7 @@ impl<'de> Deserialize<'de> for ShortcutMap {
             unbound: BTreeSet::new(),
             unread: Vec::new(),
             wheel: BTreeMap::new(),
+            pies: BTreeMap::new(),
         };
         for (name, value) in raw {
             let Raw::Text(combo) = value else {
@@ -1374,6 +1693,18 @@ impl<'de> Deserialize<'de> for ShortcutMap {
                 map.unread.push((name, "(not text)".into()));
                 continue;
             };
+            if let Some(pie) = PieId::from_wedges_key(&name) {
+                match parse_wedges(&combo, action_named) {
+                    Some(w) => {
+                        map.pies.insert(pie, w);
+                    }
+                    None => {
+                        log::warn!("shortcuts: bad wedges {combo:?} for {name}, using the default");
+                        map.unread.push((name, combo));
+                    }
+                }
+                continue;
+            }
             if let Some(slot) = WheelSlot::named(&name) {
                 match WheelAction::named(&combo) {
                     Some(a) => {
@@ -1603,6 +1934,7 @@ impl Default for ShortcutMap {
             unbound: BTreeSet::new(),
             unread: Vec::new(),
             wheel: default_wheel(),
+            pies: PieId::EDITABLE.into_iter().map(|p| (p, p.defaults())).collect(),
         }
     }
 }
@@ -1623,6 +1955,37 @@ fn key_of(action: Action) -> String {
 }
 
 impl ShortcutMap {
+    /// Pie `pie`'s wedges: the user's for an action pie, and none for the
+    /// two that fill themselves.
+    pub fn pie(&self, pie: PieId) -> Wedges {
+        self.pies.get(&pie).copied().unwrap_or_else(|| pie.defaults())
+    }
+
+    /// Put `action` on wedge `i` of `pie`, or empty it with `None`. An
+    /// action already on another wedge of the same pie moves here, so no
+    /// pie holds one twice.
+    pub fn set_wedge(&mut self, pie: PieId, i: usize, action: Option<Action>) {
+        if !pie.editable() || i >= crate::input::pie::WEDGES {
+            return;
+        }
+        let w = self.pies.entry(pie).or_insert_with(|| pie.defaults());
+        if let Some(a) = action {
+            for slot in w.iter_mut() {
+                if *slot == Some(a) {
+                    *slot = None;
+                }
+            }
+        }
+        w[i] = action;
+    }
+
+    /// `pie`'s wedges back as they came.
+    pub fn reset_pie(&mut self, pie: PieId) {
+        if pie.editable() {
+            self.pies.insert(pie, pie.defaults());
+        }
+    }
+
     pub fn get(&self, action: Action) -> Option<KeyCombo> {
         self.bindings.get(&action).copied()
     }
@@ -1881,6 +2244,7 @@ pub fn parse(text: &str) -> Result<ShortcutMap, String> {
             }
             full.unread = map.unread;
             full.wheel.extend(map.wheel);
+            full.pies.extend(map.pies);
             Ok(full)
         }
         Err(e) => Err(e.message().to_string()),
@@ -1974,6 +2338,9 @@ fn save_text(old: &str, map: &ShortcutMap) -> Option<String> {
     for (slot, a) in &map.wheel {
         want.insert(slot.key().to_string(), a.name().to_string());
     }
+    for (pie, w) in &map.pies {
+        want.insert(pie.wedges_key(), wedges_text(w, key_of));
+    }
     let keep: BTreeSet<&str> = map.unread.iter().map(|(n, _)| n.as_str()).collect();
     // Actions the map no longer mentions (a reset dropped them). A name that
     // isn't an action is not ours to remove.
@@ -1986,6 +2353,9 @@ fn save_text(old: &str, map: &ShortcutMap) -> Option<String> {
         doc.remove(&k);
     }
     let same = |key: &str, written: &str, want: &str| {
+        if PieId::from_wedges_key(key).is_some() {
+            return parse_wedges(written, action_named).is_some_and(|w| Some(w) == parse_wedges(want, action_named));
+        }
         if WheelSlot::named(key).is_some() {
             return WheelAction::named(written).is_some_and(|w| Some(w) == WheelAction::named(want));
         }
@@ -2213,6 +2583,45 @@ mod tests {
 
     /// No two defaults may share a combo, so a fresh install opens Settings
     /// with nothing flagged. Delete is shared on purpose and only noted.
+    #[test]
+    fn pie_wedges_round_trip_and_a_bad_line_keeps_the_default() {
+        use crate::input::pie::PieId;
+        let mut map = ShortcutMap::default();
+        map.set_wedge(PieId::View, 0, Some(Action::Undo));
+        map.set_wedge(PieId::View, 1, None);
+        let text = toml::to_string(&map).unwrap();
+        assert!(text.contains("pie_view_wedges = \"undo, -,"), "{text}");
+        assert_eq!(parse(&text).unwrap(), map);
+
+        // Saved in place: only the changed line moves, comments stay.
+        let old = "# mine\nundo = \"Ctrl+Z\"\n";
+        let saved = save_text(old, &map).unwrap();
+        assert!(saved.starts_with("# mine\n"), "{saved}");
+        assert_eq!(parse(&saved).unwrap(), map);
+
+        let bad = "pie_view_wedges = \"undo, not_an_action, -, -, -, -, -, -\"\n";
+        let read = parse(bad).unwrap();
+        assert_eq!(read.pie(PieId::View), PieId::View.defaults());
+        assert_eq!(read.unread.len(), 1);
+        // And saving leaves that line as written, for the user to fix.
+        assert!(save_text(bad, &read).unwrap().contains("not_an_action"));
+    }
+
+    #[test]
+    fn a_wedge_set_twice_in_one_pie_moves_rather_than_repeats() {
+        use crate::input::pie::PieId;
+        let mut map = ShortcutMap::default();
+        map.set_wedge(PieId::Tools, 0, Some(Action::ToolEraser));
+        let w = map.pie(PieId::Tools);
+        assert_eq!(w[0], Some(Action::ToolEraser));
+        assert_eq!(w[4], None, "the eraser left S");
+        map.reset_pie(PieId::Tools);
+        assert_eq!(map.pie(PieId::Tools), PieId::Tools.defaults());
+        // The two that fill themselves can't be set.
+        map.set_wedge(PieId::Sizes, 0, Some(Action::Undo));
+        assert_eq!(map.pie(PieId::Sizes), [None; 8]);
+    }
+
     #[test]
     fn the_held_group_is_exactly_the_hold_actions() {
         for &a in Action::ALL {

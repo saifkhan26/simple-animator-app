@@ -1,6 +1,6 @@
 # `src/tools/tap_lasso.rs` — the lasso outline (drag or tap corners)
 
-> **Source:** [src/tools/tap_lasso.rs](../../../src/tools/tap_lasso.rs) · **Module:** `crate::tools::tap_lasso` · **Size:** 183 lines · Line links as of commit `77f8a46`
+> **Source:** [src/tools/tap_lasso.rs](../../../src/tools/tap_lasso.rs) · **Module:** `crate::tools::tap_lasso` · **Size:** 183 lines · Line links as of commit `7ae5d12`
 
 ## What this file is for
 
