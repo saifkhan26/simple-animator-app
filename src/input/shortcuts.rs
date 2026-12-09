@@ -352,7 +352,6 @@ impl Action {
         Action::FrameDuplicate,
         Action::FrameDelete,
         Action::FrameInsertBefore,
-        Action::OnionToggle,
         Action::LayerAdd,
         Action::LayerDelete,
         Action::LayerGroup,
@@ -529,6 +528,8 @@ impl Action {
         Action::GuideResetShape,
         Action::GuideDuplicate,
         Action::GuideRemove,
+        // Listed with the onion's other actions, where it is looked for.
+        Action::OnionToggle,
         Action::OnionByKeysToggle,
         Action::OnionMoreBefore,
         Action::OnionFewerBefore,
@@ -587,7 +588,7 @@ impl Action {
             Action::FrameDuplicate => "Duplicate frame",
             Action::FrameDelete => "Delete frame",
             Action::FrameInsertBefore => "Insert frames before",
-            Action::OnionToggle => "Toggle onion skin",
+            Action::OnionToggle => "Onion: on / off",
             Action::LayerAdd => "Add layer",
             Action::LayerDelete => "Delete layer",
             Action::LayerGroup => "Group selected layers",
@@ -3070,6 +3071,16 @@ mod tests {
             assert!(map.add_pie([None; 8], None).is_some());
         }
         assert_eq!(map.add_pie([None; 8], None), None, "all slots taken");
+    }
+
+    /// Onion on/off is found where the onion's other actions are, in Keys
+    /// and in a wedge's picker, under the same "Onion:" name.
+    #[test]
+    fn onion_on_off_sits_with_the_other_onion_actions() {
+        let i = Action::ALL.iter().position(|&a| a == Action::OnionToggle).unwrap();
+        assert_eq!(Action::ALL[i + 1], Action::OnionByKeysToggle);
+        assert_eq!(Action::OnionToggle.group(), Action::OnionByKeysToggle.group());
+        assert!(Action::OnionToggle.label().starts_with("Onion:"));
     }
 
     #[test]
