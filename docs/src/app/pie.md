@@ -1,6 +1,6 @@
 # `src/app/pie.rs` — opening a pie menu and picking from it
 
-> **Source:** [src/app/pie.rs](../../../src/app/pie.rs) · **Module:** `crate::app::pie` · **Size:** 545 lines · Line links as of commit `da44202`
+> **Source:** [src/app/pie.rs](../../../src/app/pie.rs) · **Module:** `crate::app::pie` · **Size:** 577 lines · Line links as of commit `a47c599`
 
 ## What this file is for
 
@@ -118,17 +118,17 @@ pub fn close_pie(&mut self) -> bool
 
 Close the pie, picking nothing. `true` if one was open.
 
-### `AppState::remove_custom_pie`
+### `AppState::remove_pie`
 [src/app/pie.rs:135](../../../src/app/pie.rs#L135)
 
 ```rust
-pub fn remove_custom_pie(&mut self, pie: PieId)
+pub fn remove_pie(&mut self, pie: PieId)
 ```
 
-Take custom pie `pie` away, with its key, and set back to Nothing a button that opened it.
+Take `pie` away, built-in or the user's, with its key, and set back to Nothing a button that opened it. The last pie left stays.
 
 ### `AppState::pie_items`
-[src/app/pie.rs:158](../../../src/app/pie.rs#L158)
+[src/app/pie.rs:157](../../../src/app/pie.rs#L157)
 
 ```rust
 pub fn pie_items(&self, id: PieId) -> [Option<PieItem>; WEDGES]
@@ -137,7 +137,7 @@ pub fn pie_items(&self, id: PieId) -> [Option<PieItem>; WEDGES]
 What pie `id`'s wedges hold now.
 
 ### `AppState::pie_pick`
-[src/app/pie.rs:183](../../../src/app/pie.rs#L183)
+[src/app/pie.rs:182](../../../src/app/pie.rs#L182)
 
 ```rust
 pub fn pie_pick(&mut self, id: PieId, w: usize)
@@ -146,7 +146,7 @@ pub fn pie_pick(&mut self, id: PieId, w: usize)
 Run wedge `w` of pie `id`. An empty wedge, or one that can't run now, does nothing.
 
 ### `AppState::pie_item_on`
-[src/app/pie.rs:200](../../../src/app/pie.rs#L200)
+[src/app/pie.rs:199](../../../src/app/pie.rs#L199)
 
 ```rust
 pub fn pie_item_on(&self, item: PieItem) -> bool
@@ -155,7 +155,7 @@ pub fn pie_item_on(&self, item: PieItem) -> bool
 Whether `item` is what is set now: the tool in hand, a mode picked, a switch that is on. Lit on its wedge.
 
 ### `AppState::action_on`
-[src/app/pie.rs:209](../../../src/app/pie.rs#L209)
+[src/app/pie.rs:208](../../../src/app/pie.rs#L208)
 
 ```rust
 pub fn action_on(&self, a: Action) -> Option<bool>
@@ -164,7 +164,7 @@ pub fn action_on(&self, a: Action) -> Option<bool>
 Whether `a` is on, for the actions that set something that stays: `None` for the rest, which only do something once.
 
 ### `AppState::action_ready`
-[src/app/pie.rs:270](../../../src/app/pie.rs#L270)
+[src/app/pie.rs:269](../../../src/app/pie.rs#L269)
 
 ```rust
 pub fn action_ready(&self, a: Action) -> bool
@@ -173,7 +173,7 @@ pub fn action_ready(&self, a: Action) -> bool
 Whether `a` can do anything now. A wedge that can't is drawn faint and picks nothing.
 
 ### `AppState::dispatch_mode`
-[src/app/pie.rs:301](../../../src/app/pie.rs#L301)
+[src/app/pie.rs:300](../../../src/app/pie.rs#L300)
 
 ```rust
 pub(super) fn dispatch_mode(&mut self, a: Action)
@@ -182,7 +182,7 @@ pub(super) fn dispatch_mode(&mut self, a: Action)
 The modes and switches the Tool options pie holds, for the actions that name them. A mode of another tool takes that tool first.
 
 ### `AppState::add_guide`
-[src/app/pie.rs:365](../../../src/app/pie.rs#L365)
+[src/app/pie.rs:364](../../../src/app/pie.rs#L364)
 
 ```rust
 fn add_guide(&mut self, g: PerspectiveGrid)
@@ -194,24 +194,26 @@ Add guide `g` as the active one, and show the guides.
 
 ### `mod tests`
 
-Run with `cargo test app::pie::tests` · 12 tests
+Run with `cargo test app::pie::tests` · 14 tests
 
 | Test | What it checks |
 |---|---|
-| [`letting_go_over_a_wedge_runs_it`](../../../src/app/pie.rs#L386) | Letting go over a wedge runs it. |
-| [`a_tap_in_the_middle_stays_open_and_a_slow_one_closes`](../../../src/app/pie.rs#L398) | A tap in the middle stays open and a slow one closes. |
-| [`the_middle_and_an_empty_wedge_pick_nothing`](../../../src/app/pie.rs#L416) | The middle and an empty wedge pick nothing. |
-| [`the_same_key_closes_its_pie_and_another_swaps`](../../../src/app/pie.rs#L427) | The same key closes its pie and another swaps. |
-| [`tool_options_follow_the_tool_and_light_the_mode_set`](../../../src/app/pie.rs#L439) | Tool options follow the tool and light the mode set. |
-| [`a_mode_key_takes_its_tool`](../../../src/app/pie.rs#L456) | A mode key takes its tool. |
-| [`smoothing_modes_set_the_pen_and_stand_for_nothing_off_it`](../../../src/app/pie.rs#L467) | Smoothing modes set the pen and stand for nothing off it. |
-| [`selection_and_track_wedges_wait_for_something_to_work_on`](../../../src/app/pie.rs#L482) | Selection and track wedges wait for something to work on. |
-| [`a_guide_wedge_adds_that_guide_and_shows_the_guides`](../../../src/app/pie.rs#L491) | A guide wedge adds that guide and shows the guides. |
-| [`the_sizes_pie_sets_the_brush_radius`](../../../src/app/pie.rs#L502) | The sizes pie sets the brush radius. |
-| [`a_custom_pie_opens_only_once_added_and_leaves_no_trace_removed`](../../../src/app/pie.rs#L514) | A custom pie opens only once added and leaves no trace removed. |
-| [`picking_fill_from_a_pie_keeps_the_fill_mode`](../../../src/app/pie.rs#L537) | Picking fill from a pie keeps the fill mode. |
+| [`letting_go_over_a_wedge_runs_it`](../../../src/app/pie.rs#L385) | Letting go over a wedge runs it. |
+| [`a_tap_in_the_middle_stays_open_and_a_slow_one_closes`](../../../src/app/pie.rs#L397) | A tap in the middle stays open and a slow one closes. |
+| [`the_middle_and_an_empty_wedge_pick_nothing`](../../../src/app/pie.rs#L415) | The middle and an empty wedge pick nothing. |
+| [`the_same_key_closes_its_pie_and_another_swaps`](../../../src/app/pie.rs#L426) | The same key closes its pie and another swaps. |
+| [`tool_options_follow_the_tool_and_light_the_mode_set`](../../../src/app/pie.rs#L438) | Tool options follow the tool and light the mode set. |
+| [`a_mode_key_takes_its_tool`](../../../src/app/pie.rs#L455) | A mode key takes its tool. |
+| [`smoothing_modes_set_the_pen_and_stand_for_nothing_off_it`](../../../src/app/pie.rs#L466) | Smoothing modes set the pen and stand for nothing off it. |
+| [`selection_and_track_wedges_wait_for_something_to_work_on`](../../../src/app/pie.rs#L481) | Selection and track wedges wait for something to work on. |
+| [`a_guide_wedge_adds_that_guide_and_shows_the_guides`](../../../src/app/pie.rs#L490) | A guide wedge adds that guide and shows the guides. |
+| [`the_sizes_pie_sets_the_brush_radius`](../../../src/app/pie.rs#L501) | The sizes pie sets the brush radius. |
+| [`a_custom_pie_opens_only_once_added_and_leaves_no_trace_removed`](../../../src/app/pie.rs#L513) | A custom pie opens only once added and leaves no trace removed. |
+| [`a_removed_built_in_pie_neither_opens_nor_answers_its_button`](../../../src/app/pie.rs#L536) | A removed built in pie neither opens nor answers its button. |
+| [`the_last_pie_left_stays`](../../../src/app/pie.rs#L554) | The last pie left stays. |
+| [`picking_fill_from_a_pie_keeps_the_fill_mode`](../../../src/app/pie.rs#L569) | Picking fill from a pie keeps the fill mode. |
 
 **Test helpers** (used only by the tests above):
 
-- [`at`](../../../src/app/pie.rs#L376) — At.
-- [`open`](../../../src/app/pie.rs#L381) — Open.
+- [`at`](../../../src/app/pie.rs#L375) — At.
+- [`open`](../../../src/app/pie.rs#L380) — Open.

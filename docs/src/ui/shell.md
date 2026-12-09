@@ -1,6 +1,6 @@
 # `src/ui/shell.rs` — TITLE
 
-> **Source:** [src/ui/shell.rs](../../../src/ui/shell.rs) · **Module:** `crate::ui::shell` · **Size:** 19916 lines · Line links as of commit `da44202`
+> **Source:** [src/ui/shell.rs](../../../src/ui/shell.rs) · **Module:** `crate::ui::shell` · **Size:** 20017 lines · Line links as of commit `a47c599`
 
 ## What this file is for
 
@@ -526,7 +526,7 @@ because `grp_key` borrows a string owned by the caller.
 |---|---|---|
 | `header` | `bool` | The row is a group header, not a layer |
 | `grp_key` | `&'a str` | The shortcut text for "Group selected layers", shown in the label |
-| `krita_label` | `&'static str` | Label for the Krita item (from [`krita_menu_label`](../../../src/ui/shell.rs#L11893)) |
+| `krita_label` | `&'static str` | Label for the Krita item (from [`krita_menu_label`](../../../src/ui/shell.rs#L11928)) |
 | `krita_ok` | `bool` | False for reference layers and layers whose name ends in `-x`, which never go to Krita |
 
 ### `const LAYER_BLEND_MIN_W`
@@ -621,7 +621,7 @@ const SHORTCUT_COL_MIN: f32 = 16.0;
 The least a column of Settings ▸ Keys takes: the unbind button and the clash mark need no more than their own width.
 
 ### `const PIE_COMPASS`
-[src/ui/shell.rs:5774](../../../src/ui/shell.rs#L5774)
+[src/ui/shell.rs:5775](../../../src/ui/shell.rs#L5775)
 
 ```rust
 const PIE_COMPASS: [[Option<usize>; 3]; 3] =
@@ -631,7 +631,7 @@ const PIE_COMPASS: [[Option<usize>; 3]; 3] =
 How a pie's wedges sit in Settings ▸ Pies: as on the pie, N at the top, with the pie's name in the middle.
 
 ### `const PIE_PICKER_W`
-[src/ui/shell.rs:5777](../../../src/ui/shell.rs#L5777)
+[src/ui/shell.rs:5778](../../../src/ui/shell.rs#L5778)
 
 ```rust
 const PIE_PICKER_W: f32 = 112.0;
@@ -640,7 +640,7 @@ const PIE_PICKER_W: f32 = 112.0;
 The width of a wedge's picker in Settings ▸ Pies.
 
 ### `const PIE_NAME_W`
-[src/ui/shell.rs:5836](../../../src/ui/shell.rs#L5836)
+[src/ui/shell.rs:5860](../../../src/ui/shell.rs#L5860)
 
 ```rust
 const PIE_NAME_W: f32 = 150.0;
@@ -649,7 +649,7 @@ const PIE_NAME_W: f32 = 150.0;
 The width of a pie's name field in Settings ▸ Pies.
 
 ### `const ORIENT_ART`
-[src/ui/shell.rs:7697](../../../src/ui/shell.rs#L7697)
+[src/ui/shell.rs:7732](../../../src/ui/shell.rs#L7732)
 
 ```rust
 const ORIENT_ART: [(crate::doc::orient::Orient, Action, &str, &str); 5] = {
@@ -674,10 +674,10 @@ line is its value, so the `use` stays local to this constant. `Orient` comes fro
 
 **Used by:** [`layer_selection_actions`](#layer_selection_actions),
 [`selection_options`](#selection_options) and
-[`title_menu`](../../../src/ui/shell.rs#L10690).
+[`title_menu`](../../../src/ui/shell.rs#L10725).
 
 ### `enum PenOp`
-[src/ui/shell.rs:7750](../../../src/ui/shell.rs#L7750)
+[src/ui/shell.rs:7785](../../../src/ui/shell.rs#L7785)
 
 What a pen slot's right-click menu asks of the row, done once the row is drawn.
 
@@ -687,7 +687,7 @@ What a pen slot's right-click menu asks of the row, done once the row is drawn.
 | `Remove(usize)` | Remove this slot (`AppState::remove_pen`). |
 
 ### `const PEN_MENU_W`
-[src/ui/shell.rs:7808](../../../src/ui/shell.rs#L7808)
+[src/ui/shell.rs:7843](../../../src/ui/shell.rs#L7843)
 
 ```rust
 const PEN_MENU_W: f32 = 290.0;
@@ -696,7 +696,7 @@ const PEN_MENU_W: f32 = 290.0;
 Wide enough for the icons two rows of eight, and four brushes a row.
 
 ### `const STABILIZED_DOT_R`
-[src/ui/shell.rs:7871](../../../src/ui/shell.rs#L7871)
+[src/ui/shell.rs:7906](../../../src/ui/shell.rs#L7906)
 
 ```rust
 const STABILIZED_DOT_R: f32 = 2.5;
@@ -706,7 +706,7 @@ const STABILIZED_DOT_R: f32 = 2.5;
 [`tool_toggle`](#tool_toggle) and a test.
 
 ### `const SYM_HANDLE_PX`
-[src/ui/shell.rs:8595](../../../src/ui/shell.rs#L8595)
+[src/ui/shell.rs:8630](../../../src/ui/shell.rs#L8630)
 
 ```rust
 const SYM_HANDLE_PX: f32 = 10.0;
@@ -715,7 +715,7 @@ const SYM_HANDLE_PX: f32 = 10.0;
 Screen distance from a handle's centre within which a press takes it.
 
 ### `const SYM_RING_PX`
-[src/ui/shell.rs:8597](../../../src/ui/shell.rs#L8597)
+[src/ui/shell.rs:8632](../../../src/ui/shell.rs#L8632)
 
 ```rust
 const SYM_RING_PX: f32 = 56.0;
@@ -724,7 +724,7 @@ const SYM_RING_PX: f32 = 56.0;
 How far along the axis the turning ring sits from the centre dot.
 
 ### `struct Xform`
-[src/ui/shell.rs:9564](../../../src/ui/shell.rs#L9564)
+[src/ui/shell.rs:9599](../../../src/ui/shell.rs#L9599)
 
 The canvas **view transform**: how the document (the drawing, measured in its own pixels) is
 placed on screen. It combines the "fit to window" base scale with the user's zoom, pan, rotation
@@ -748,7 +748,7 @@ and `Copy`, so it is passed around by value like a number
 | `ch` | `f32` | Document (canvas) height in pixels. |
 
 ### `struct Art`
-[src/ui/shell.rs:9713](../../../src/ui/shell.rs#L9713)
+[src/ui/shell.rs:9748](../../../src/ui/shell.rs#L9748)
 
 Where the canvas's artwork goes: each quad straight onto the window, as ever — or, while a layer on show has a blend mode, into one art stack laid on the window once the art is done, so blends mix with the art alone and never with the paper (see `canvas_gpu::Stack`).
 
@@ -759,7 +759,7 @@ Where the canvas's artwork goes: each quad straight onto the window, as ever —
 | `stack` | `Option<std::cell::RefCell<Vec<StackItem>>>` | The items gathered for the art stack, bottom first; `None` when every layer on show is Normal and quads go straight to the window. |
 
 ### `const PIE_WEDGE_TEXT_W`
-[src/ui/shell.rs:10140](../../../src/ui/shell.rs#L10140)
+[src/ui/shell.rs:10175](../../../src/ui/shell.rs#L10175)
 
 ```rust
 const PIE_WEDGE_TEXT_W: f32 = 76.0;
@@ -768,7 +768,7 @@ const PIE_WEDGE_TEXT_W: f32 = 76.0;
 The widest a wedge's name is before it wraps to a second line.
 
 ### `const PEN_MOUSE_AGREEMENT`
-[src/ui/shell.rs:10543](../../../src/ui/shell.rs#L10543)
+[src/ui/shell.rs:10578](../../../src/ui/shell.rs#L10578)
 
 ```rust
 const PEN_MOUSE_AGREEMENT: f32 = 20.0;
@@ -783,7 +783,7 @@ points. Checking against the newest packet made every fast stroke fail and fall 
 check still catches it.
 
 ### `const MAX_PACKET_JUMP`
-[src/ui/shell.rs:10550](../../../src/ui/shell.rs#L10550)
+[src/ui/shell.rs:10585](../../../src/ui/shell.rs#L10585)
 
 ```rust
 const MAX_PACKET_JUMP: f32 = 400.0;
@@ -794,7 +794,7 @@ batch. One frame at 60 Hz with 400 points of travel would be 24,000 points per s
 hand can do — so a packet that far away is not a real position and is dropped.
 
 ### `enum PenFrame`
-[src/ui/shell.rs:10554](../../../src/ui/shell.rs#L10554)
+[src/ui/shell.rs:10589](../../../src/ui/shell.rs#L10589)
 
 This frame's tablet input, as far as a stroke is concerned. `#[derive(Debug)]` lets it be printed
 for debugging.
@@ -806,7 +806,7 @@ for debugging.
 | `Untrusted` | No pen to draw from: none at all, or its mapping disagrees with the OS cursor. |
 
 ### `const PRESET_LIST_MAX_H`
-[src/ui/shell.rs:11106](../../../src/ui/shell.rs#L11106)
+[src/ui/shell.rs:11141](../../../src/ui/shell.rs#L11141)
 
 ```rust
 const PRESET_LIST_MAX_H: f32 = 170.0;
@@ -816,7 +816,7 @@ const PRESET_LIST_MAX_H: f32 = 170.0;
 scrolls — about six rows, so a long list never pushes the Create button off the screen.
 
 ### `const SIZE_PRESETS`
-[src/ui/shell.rs:11110](../../../src/ui/shell.rs#L11110)
+[src/ui/shell.rs:11145](../../../src/ui/shell.rs#L11145)
 
 ```rust
 const SIZE_PRESETS: [(&str, u32, u32); 6] = [
@@ -835,7 +835,7 @@ Used by [`camera_size_ui`](../../../src/ui/shell.rs#L3691) and
 [`new_project_dialog`](#new_project_dialog).
 
 ### `const MAX_SIDE`
-[src/ui/shell.rs:11121](../../../src/ui/shell.rs#L11121)
+[src/ui/shell.rs:11156](../../../src/ui/shell.rs#L11156)
 
 ```rust
 const MAX_SIDE: u32 = 16384;
@@ -847,7 +847,7 @@ limit, which is the largest texture a GPU accepts. Used by
 [`new_project_dialog`](#new_project_dialog) and tests.
 
 ### `const PASS_NAME_CHARS`
-[src/ui/shell.rs:11699](../../../src/ui/shell.rs#L11699)
+[src/ui/shell.rs:11734](../../../src/ui/shell.rs#L11734)
 
 ```rust
 const PASS_NAME_CHARS: usize = 32;
@@ -2900,7 +2900,7 @@ fn settings_input(state: &mut AppState, ui: &mut egui::Ui)
 Settings ▸ Input: everything turned or dragged rather than pressed — the mouse and pen buttons, tool adjust and the wheel.
 
 ### `settings_pies`
-[src/ui/shell.rs:5782](../../../src/ui/shell.rs#L5782)
+[src/ui/shell.rs:5783](../../../src/ui/shell.rs#L5783)
 
 ```rust
 fn settings_pies(state: &mut AppState, ui: &mut egui::Ui)
@@ -2909,16 +2909,16 @@ fn settings_pies(state: &mut AppState, ui: &mut egui::Ui)
 Settings ▸ Pies: each action pie's key and its eight wedges, laid out as the pie is, and what the two that fill themselves hold.
 
 ### `pie_header`
-[src/ui/shell.rs:5841](../../../src/ui/shell.rs#L5841)
+[src/ui/shell.rs:5865](../../../src/ui/shell.rs#L5865)
 
 ```rust
 fn pie_header(state: &mut AppState, ui: &mut egui::Ui, pie: crate::input::pie::PieId)
 ```
 
-A pie's row in Settings ▸ Pies: its name to edit and its key; then for an action pie Duplicate, and Reset for a built-in one or Remove for one of the user's.
+A pie's row in Settings ▸ Pies: its name to edit and its key; then for an action pie Duplicate, Reset for a built-in one, and Remove for any but the last pie left.
 
 ### `pie_name_field`
-[src/ui/shell.rs:5884](../../../src/ui/shell.rs#L5884)
+[src/ui/shell.rs:5917](../../../src/ui/shell.rs#L5917)
 
 ```rust
 fn pie_name_field(state: &mut AppState, ui: &mut egui::Ui, pie: crate::input::pie::PieId)
@@ -2927,7 +2927,7 @@ fn pie_name_field(state: &mut AppState, ui: &mut egui::Ui, pie: crate::input::pi
 A pie's name, edited in place. What is typed is kept aside until the field lets go, so clearing it to type a new one doesn't bring the old name back mid-word; an empty name then means the pie's own.
 
 ### `pie_key_button`
-[src/ui/shell.rs:5915](../../../src/ui/shell.rs#L5915)
+[src/ui/shell.rs:5948](../../../src/ui/shell.rs#L5948)
 
 ```rust
 fn pie_key_button(state: &mut AppState, ui: &mut egui::Ui, action: Action)
@@ -2936,7 +2936,7 @@ fn pie_key_button(state: &mut AppState, ui: &mut egui::Ui, action: Action)
 A pie's key, as a button that takes a new one: click, then press it, as in the Keys tab.
 
 ### `wedge_picker`
-[src/ui/shell.rs:5932](../../../src/ui/shell.rs#L5932)
+[src/ui/shell.rs:5965](../../../src/ui/shell.rs#L5965)
 
 ```rust
 fn wedge_picker(state: &mut AppState, ui: &mut egui::Ui, pie: crate::input::pie::PieId, i: usize)
@@ -2945,7 +2945,7 @@ fn wedge_picker(state: &mut AppState, ui: &mut egui::Ui, pie: crate::input::pie:
 The picker for wedge `i` of `pie`: a menu of every action that may sit on a wedge, under the Keys tab's groups, and Empty.
 
 ### `settings_keys`
-[src/ui/shell.rs:5975](../../../src/ui/shell.rs#L5975)
+[src/ui/shell.rs:6008](../../../src/ui/shell.rs#L6008)
 
 ```rust
 fn settings_keys(
@@ -2960,7 +2960,7 @@ fn settings_keys(
 Settings ▸ Keys: the bindings, under their groups, narrowed by the search box and the clash filter.
 
 ### `appearance_section`
-[src/ui/shell.rs:6191](../../../src/ui/shell.rs#L6191)
+[src/ui/shell.rs:6226](../../../src/ui/shell.rs#L6226)
 
 ```rust
 fn appearance_section(state: &mut AppState, ui: &mut egui::Ui)
@@ -2986,7 +2986,7 @@ apply immediately.
 **Used by:** [`settings_window`](#settings_window).
 
 ### `scheme_card`
-[src/ui/shell.rs:6274](../../../src/ui/shell.rs#L6274)
+[src/ui/shell.rs:6309](../../../src/ui/shell.rs#L6309)
 
 ```rust
 fn scheme_card(ui: &mut egui::Ui, s: Scheme, p: &crate::ui::theme::Palette, selected: bool) -> egui::Response
@@ -3009,7 +3009,7 @@ when selected, a hover colour when hovered, otherwise thin.
 **Used by:** [`appearance_section`](#appearance_section).
 
 ### `tool_adjust_rows`
-[src/ui/shell.rs:6310](../../../src/ui/shell.rs#L6310)
+[src/ui/shell.rs:6345](../../../src/ui/shell.rs#L6345)
 
 ```rust
 fn tool_adjust_rows(state: &mut AppState, ui: &mut egui::Ui)
@@ -3018,7 +3018,7 @@ fn tool_adjust_rows(state: &mut AppState, ui: &mut egui::Ui)
 The tool adjust map in Settings: per tool, what each way of the drag moves. A pick the other way already has swaps the two over.
 
 ### `wheel_rows`
-[src/ui/shell.rs:6366](../../../src/ui/shell.rs#L6366)
+[src/ui/shell.rs:6401](../../../src/ui/shell.rs#L6401)
 
 ```rust
 fn wheel_rows(state: &mut AppState, ui: &mut egui::Ui)
@@ -3036,7 +3036,7 @@ a rebind.
 **Used by:** [`settings_window`](#settings_window).
 
 ### `shortcut_row`
-[src/ui/shell.rs:6408](../../../src/ui/shell.rs#L6408)
+[src/ui/shell.rs:6443](../../../src/ui/shell.rs#L6443)
 
 ```rust
 fn shortcut_row(
@@ -3067,7 +3067,7 @@ cell is [`clash_cell`](#clash_cell).
 **Used by:** [`settings_window`](#settings_window).
 
 ### `clash_cell`
-[src/ui/shell.rs:6464](../../../src/ui/shell.rs#L6464)
+[src/ui/shell.rs:6499](../../../src/ui/shell.rs#L6499)
 
 ```rust
 fn clash_cell(ui: &mut egui::Ui, action: Action, flags: Option<&Vec<Clash>>)
@@ -3089,7 +3089,7 @@ the condition is also true.
 **Used by:** [`shortcut_row`](#shortcut_row).
 
 ### `color_picker_u8`
-[src/ui/shell.rs:6489](../../../src/ui/shell.rs#L6489)
+[src/ui/shell.rs:6524](../../../src/ui/shell.rs#L6524)
 
 ```rust
 fn color_picker_u8(ui: &mut egui::Ui, label: &str, c: &mut [u8; 3])
@@ -3103,7 +3103,7 @@ edited in place.
 [`onion_pins_content`](../../../src/ui/shell.rs#L3598).
 
 ### `floating_frame`
-[src/ui/shell.rs:6496](../../../src/ui/shell.rs#L6496)
+[src/ui/shell.rs:6531](../../../src/ui/shell.rs#L6531)
 
 ```rust
 pub(crate) fn floating_frame() -> Frame
@@ -3119,15 +3119,15 @@ More: [Modules and visibility](../../rust-primer.md#modules-and-visibility).
 [`brush_settings_window`](#brush_settings_window),
 [`settings_window`](#settings_window),
 [`grid_settings_window`](#grid_settings_window),
-[`menu_window`](../../../src/ui/shell.rs#L10649),
-[`new_project_dialog`](../../../src/ui/shell.rs#L11076),
-[`export_dialog`](../../../src/ui/shell.rs#L11357),
-[`import_range_dialog`](../../../src/ui/shell.rs#L11598),
-[`save_error_dialog`](../../../src/ui/shell.rs#L12574), and
+[`menu_window`](../../../src/ui/shell.rs#L10684),
+[`new_project_dialog`](../../../src/ui/shell.rs#L11111),
+[`export_dialog`](../../../src/ui/shell.rs#L11392),
+[`import_range_dialog`](../../../src/ui/shell.rs#L11633),
+[`save_error_dialog`](../../../src/ui/shell.rs#L12609), and
 [ui/krita_import.rs](krita_import.md).
 
 ### `perspective_options`
-[src/ui/shell.rs:6508](../../../src/ui/shell.rs#L6508)
+[src/ui/shell.rs:6543](../../../src/ui/shell.rs#L6543)
 
 ```rust
 fn perspective_options(state: &mut AppState, ui: &mut egui::Ui)
@@ -3166,7 +3166,7 @@ so this list stays short.
 `ActiveTool::Perspective`.
 
 ### `grid_settings_window`
-[src/ui/shell.rs:6916](../../../src/ui/shell.rs#L6916)
+[src/ui/shell.rs:6951](../../../src/ui/shell.rs#L6951)
 
 ```rust
 fn grid_settings_window(state: &mut AppState, ctx: &egui::Context)
@@ -3188,7 +3188,7 @@ not closed).
 snapping is set while drawing) and [ui/sweep_tests.rs](sweep_tests.md).
 
 ### `grid_settings`
-[src/ui/shell.rs:6959](../../../src/ui/shell.rs#L6959)
+[src/ui/shell.rs:6994](../../../src/ui/shell.rs#L6994)
 
 ```rust
 fn grid_settings(state: &mut AppState, ui: &mut egui::Ui)
@@ -3248,7 +3248,7 @@ apply right now is hidden rather than greyed.
 directly by [ui/sweep_tests.rs](sweep_tests.md).
 
 #### `grid_settings::row`
-[src/ui/shell.rs:6971](../../../src/ui/shell.rs#L6971)
+[src/ui/shell.rs:7006](../../../src/ui/shell.rs#L7006)
 
 ```rust
 fn row<R>(ui: &mut egui::Ui, label: &str, tip: &str, sub: bool, control: impl FnOnce(&mut egui::Ui) -> R) -> R
@@ -3257,7 +3257,7 @@ fn row<R>(ui: &mut egui::Ui, label: &str, tip: &str, sub: bool, control: impl Fn
 One row: `label` in the label column — set in a little when `sub`, for a row that belongs to the one above, and explained by `tip` if it has one — then what `control` adds.
 
 #### `grid_settings::counts`
-[src/ui/shell.rs:6989](../../../src/ui/shell.rs#L6989)
+[src/ui/shell.rs:7024](../../../src/ui/shell.rs#L7024)
 
 ```rust
 fn counts(v: &mut u32, range: std::ops::RangeInclusive<u32>) -> egui::DragValue<'_>
@@ -3266,7 +3266,7 @@ fn counts(v: &mut u32, range: std::ops::RangeInclusive<u32>) -> egui::DragValue<
 A count's field.
 
 #### `grid_settings::px`
-[src/ui/shell.rs:6993](../../../src/ui/shell.rs#L6993)
+[src/ui/shell.rs:7028](../../../src/ui/shell.rs#L7028)
 
 ```rust
 fn px(v: &mut f32) -> egui::DragValue<'_>
@@ -3275,7 +3275,7 @@ fn px(v: &mut f32) -> egui::DragValue<'_>
 A field in document pixels.
 
 #### `grid_settings::heading`
-[src/ui/shell.rs:6997](../../../src/ui/shell.rs#L6997)
+[src/ui/shell.rs:7032](../../../src/ui/shell.rs#L7032)
 
 ```rust
 fn heading(ui: &mut egui::Ui, icon: &str, title: &str)
@@ -3284,7 +3284,7 @@ fn heading(ui: &mut egui::Ui, icon: &str, title: &str)
 A section's heading, a little apart from what is above it.
 
 #### `grid_settings::folded`
-[src/ui/shell.rs:7003](../../../src/ui/shell.rs#L7003)
+[src/ui/shell.rs:7038](../../../src/ui/shell.rs#L7038)
 
 ```rust
 fn folded(ui: &mut egui::Ui, id: &str, icon: &str, title: &str, body: impl FnOnce(&mut egui::Ui))
@@ -3293,7 +3293,7 @@ fn folded(ui: &mut egui::Ui, id: &str, icon: &str, title: &str, body: impl FnOnc
 A folding section, headed like the open ones. `title` may change with what it holds; `id` keeps it the same section.
 
 ### `liquify_options`
-[src/ui/shell.rs:7439](../../../src/ui/shell.rs#L7439)
+[src/ui/shell.rs:7474](../../../src/ui/shell.rs#L7474)
 
 ```rust
 fn liquify_options(state: &mut AppState, ui: &mut egui::Ui)
@@ -3322,7 +3322,7 @@ for the warp in progress.
 `ActiveTool::Liquify`.
 
 ### `selection_options`
-[src/ui/shell.rs:7505](../../../src/ui/shell.rs#L7505)
+[src/ui/shell.rs:7540](../../../src/ui/shell.rs#L7540)
 
 ```rust
 fn selection_options(state: &mut AppState, ui: &mut egui::Ui)
@@ -3359,7 +3359,7 @@ on a selection.
 `ActiveTool::Lasso`.
 
 ### `wand_options`
-[src/ui/shell.rs:7653](../../../src/ui/shell.rs#L7653)
+[src/ui/shell.rs:7688](../../../src/ui/shell.rs#L7688)
 
 ```rust
 fn wand_options(state: &mut AppState, ui: &mut egui::Ui)
@@ -3386,7 +3386,7 @@ See [tools/wand.rs](../tools/wand.md) for the algorithm.
 **Used by:** [`selection_options`](#selection_options).
 
 ### `orient_scope`
-[src/ui/shell.rs:7714](../../../src/ui/shell.rs#L7714)
+[src/ui/shell.rs:7749](../../../src/ui/shell.rs#L7749)
 
 ```rust
 fn orient_scope(state: &AppState) -> &'static str
@@ -3399,10 +3399,10 @@ frames" is on; else "this drawing, about the canvas centre". `&'static str` mean
 literal baked into the program, valid forever.
 
 **Used by:** [`selection_options`](#selection_options) and
-[`title_menu`](../../../src/ui/shell.rs#L10690).
+[`title_menu`](../../../src/ui/shell.rs#L10725).
 
 ### `tool_toggle`
-[src/ui/shell.rs:7725](../../../src/ui/shell.rs#L7725)
+[src/ui/shell.rs:7760](../../../src/ui/shell.rs#L7760)
 
 ```rust
 fn tool_toggle(
@@ -3428,7 +3428,7 @@ nothing.
 **Used by:** [`tools_content`](../../../src/ui/shell.rs#L1607).
 
 ### `pen_menu_id`
-[src/ui/shell.rs:7757](../../../src/ui/shell.rs#L7757)
+[src/ui/shell.rs:7792](../../../src/ui/shell.rs#L7792)
 
 ```rust
 fn pen_menu_id(i: usize) -> egui::Id
@@ -3437,7 +3437,7 @@ fn pen_menu_id(i: usize) -> egui::Id
 The popup id of pen slot `i`'s menu. Not tied to a `Ui`, so the "+" can open the menu of the slot it adds before that slot's button is drawn.
 
 ### `open_pen_menu`
-[src/ui/shell.rs:7762](../../../src/ui/shell.rs#L7762)
+[src/ui/shell.rs:7797](../../../src/ui/shell.rs#L7797)
 
 ```rust
 fn open_pen_menu(state: &mut AppState, ctx: &egui::Context, i: usize)
@@ -3446,7 +3446,7 @@ fn open_pen_menu(state: &mut AppState, ctx: &egui::Context, i: usize)
 Open slot `i`'s menu, under its button, and close any other.
 
 ### `pen_row`
-[src/ui/shell.rs:7770](../../../src/ui/shell.rs#L7770)
+[src/ui/shell.rs:7805](../../../src/ui/shell.rs#L7805)
 
 ```rust
 fn pen_row(state: &mut AppState, ui: &mut egui::Ui)
@@ -3468,7 +3468,7 @@ the end (`AppState::add_pen`) and opens its menu.
 **Used by:** [`tools_content`](#tools_content).
 
 ### `pen_slot_menu`
-[src/ui/shell.rs:7813](../../../src/ui/shell.rs#L7813)
+[src/ui/shell.rs:7848](../../../src/ui/shell.rs#L7848)
 
 ```rust
 fn pen_slot_menu(state: &mut AppState, ui: &mut egui::Ui, i: usize, op: &mut Option<PenOp>)
@@ -3486,7 +3486,7 @@ remove" in the warning colour (`state.pen_remove_armed`) — and the second reco
 **Used by:** [`pen_row`](#pen_row).
 
 ### `shape_kind_toggle`
-[src/ui/shell.rs:7873](../../../src/ui/shell.rs#L7873)
+[src/ui/shell.rs:7908](../../../src/ui/shell.rs#L7908)
 
 ```rust
 fn shape_kind_toggle(
@@ -3504,7 +3504,7 @@ An icon toggle for one Shape-tool kind (e.g. line, rectangle, ellipse): lit when
 **Used by:** [`tools_content`](../../../src/ui/shell.rs#L1607).
 
 ### `paint_canvas`
-[src/ui/shell.rs:7887](../../../src/ui/shell.rs#L7887)
+[src/ui/shell.rs:7922](../../../src/ui/shell.rs#L7922)
 
 ```rust
 fn paint_canvas(state: &AppState, ui: &mut egui::Ui, rect: Rect) -> egui::layers::ShapeIdx
@@ -3531,7 +3531,7 @@ It returns the index of the slot reserved for the live stroke tail, which `live_
 frame's pen samples are in.
 
 ### `live_tail`
-[src/ui/shell.rs:8552](../../../src/ui/shell.rs#L8552)
+[src/ui/shell.rs:8587](../../../src/ui/shell.rs#L8587)
 
 ```rust
 fn live_tail(state: &AppState, rect: Rect) -> Option<egui::Shape>
@@ -3543,7 +3543,7 @@ pen tip without lag. Not used for Krita brushes (their dabs don't look like a so
 shows no tail).
 
 ### `symmetry_handles`
-[src/ui/shell.rs:8603](../../../src/ui/shell.rs#L8603)
+[src/ui/shell.rs:8638](../../../src/ui/shell.rs#L8638)
 
 ```rust
 fn symmetry_handles(state: &AppState, xf: &Xform, rect: Rect) -> Option<(egui::Pos2, egui::Pos2)>
@@ -3552,7 +3552,7 @@ fn symmetry_handles(state: &AppState, xf: &Xform, rect: Rect) -> Option<(egui::P
 Where the axis's handles are on screen: the centre dot, then the ring that turns it. `None` while the axis isn't shown. With the centre off screen, the dot comes to the nearest point of the axis in view, so the axis can always be taken: dragging it anywhere slides the axis the same.
 
 ### `symmetry_grab_at`
-[src/ui/shell.rs:8629](../../../src/ui/shell.rs#L8629)
+[src/ui/shell.rs:8664](../../../src/ui/shell.rs#L8664)
 
 ```rust
 fn symmetry_grab_at(state: &AppState, rect: Rect, p: egui::Pos2) -> Option<SymGrab>
@@ -3561,7 +3561,7 @@ fn symmetry_grab_at(state: &AppState, rect: Rect, p: egui::Pos2) -> Option<SymGr
 The axis handle under screen point `p`, if any.
 
 ### `paint_symmetry_axis`
-[src/ui/shell.rs:8644](../../../src/ui/shell.rs#L8644)
+[src/ui/shell.rs:8679](../../../src/ui/shell.rs#L8679)
 
 ```rust
 fn paint_symmetry_axis(state: &AppState, painter: &egui::Painter, xf: &Xform, rect: Rect)
@@ -3570,7 +3570,7 @@ fn paint_symmetry_axis(state: &AppState, painter: &egui::Painter, xf: &Xform, re
 The symmetry axis over the canvas: each mirror line (or, for radial alone, each slice's edge) as a dashed line, two-tone so it reads over ink and paper alike, and the handles that move and turn it. With only the Symmetrize window open, both axes it can mirror across.
 
 ### `camera_overlay_lines`
-[src/ui/shell.rs:8692](../../../src/ui/shell.rs#L8692)
+[src/ui/shell.rs:8727](../../../src/ui/shell.rs#L8727)
 
 ```rust
 fn camera_overlay_lines(q: [egui::Pos2; 4]) -> Vec<[egui::Pos2; 2]>
@@ -3596,11 +3596,11 @@ guides rotate and scale along with the camera.
    3% of the shorter side, clamped to 3–14 screen points, so both arms are the same length on
    screen however wide the frame is.
 
-**Used by:** [`paint_canvas`](../../../src/ui/shell.rs#L7802) (when the camera overlay toggle,
+**Used by:** [`paint_canvas`](../../../src/ui/shell.rs#L7837) (when the camera overlay toggle,
 `state.camera_overlay`, is on) and a test.
 
 ### `draw_perspective_grids`
-[src/ui/shell.rs:8732](../../../src/ui/shell.rs#L8732)
+[src/ui/shell.rs:8767](../../../src/ui/shell.rs#L8767)
 
 ```rust
 fn draw_perspective_grids(state: &AppState, painter: &egui::Painter, xf: &Xform, clip: Rect)
@@ -3646,11 +3646,11 @@ showing where its keyframes on either side put it.
    base corners, which belong to its floor), round vanishing-point handles, and a tick plus two
    knobs on the horizon for tilting it.
 
-**Used by:** [`paint_canvas`](../../../src/ui/shell.rs#L7802) and a test. Most of the geometry
+**Used by:** [`paint_canvas`](../../../src/ui/shell.rs#L7837) and a test. Most of the geometry
 comes from [tools/perspective.rs](../tools/perspective.md).
 
 ### `draw_guide`
-[src/ui/shell.rs:9050](../../../src/ui/shell.rs#L9050)
+[src/ui/shell.rs:9085](../../../src/ui/shell.rs#L9085)
 
 ```rust
 fn draw_guide(
@@ -3671,7 +3671,7 @@ A guide that isn't a plane — a ruler, parallel lines, a vanishing point, an el
 A pan draws its arches through its side points across the canvas at the box's spacing (firm inside the box, faint past it), its depth curves through the centre point faintly inside the box, its horizon right across, and straight lines at each side point and the centre — a 360° pan dashes its box's ends, where the background loops. A fisheye draws its rim, arcs each way inside it, the vertical through its centre and depth rays fading in toward the centre. In the Grid tool the side points are square handles, the centre round, and a pan's curve shape a diamond.
 
 ### `draw_cursor_guides`
-[src/ui/shell.rs:9361](../../../src/ui/shell.rs#L9361)
+[src/ui/shell.rs:9396](../../../src/ui/shell.rs#L9396)
 
 ```rust
 fn draw_cursor_guides(
@@ -3702,7 +3702,7 @@ and draws each with `draw_snap_curve`: faint and thin, or bright and thicker.
 **Used by:** [`draw_tool_cursor`](#draw_tool_cursor).
 
 ### `cursor_guide_curves`
-[src/ui/shell.rs:9385](../../../src/ui/shell.rs#L9385)
+[src/ui/shell.rs:9420](../../../src/ui/shell.rs#L9420)
 
 ```rust
 fn cursor_guide_curves(
@@ -3715,7 +3715,7 @@ fn cursor_guide_curves(
 The curves the cursor guides show, each with whether it is the bright one. Before a stroke: every way it could go from the cursor, and — bright — a ruler or an ellipse close enough for a press to take. While a stroke is drawn (`drawing`): every way it could have gone, pinned where it started so none of them vanish or wander, all alike — the way it took is not singled out.
 
 ### `draw_snap_curve`
-[src/ui/shell.rs:9412](../../../src/ui/shell.rs#L9412)
+[src/ui/shell.rs:9447](../../../src/ui/shell.rs#L9447)
 
 ```rust
 fn draw_snap_curve(
@@ -3732,7 +3732,7 @@ fn draw_snap_curve(
 One of the curves a stroke can keep to, dashed in its guide's colour: a line across the canvas (stopping at its vanishing point), a ruler's segment, an ellipse's ring, or a pan's or a fisheye's curve (its `bend_points` over the part of the document on screen, from [`doc_bounds`](#doc_bounds)).
 
 ### `doc_bounds`
-[src/ui/shell.rs:9472](../../../src/ui/shell.rs#L9472)
+[src/ui/shell.rs:9507](../../../src/ui/shell.rs#L9507)
 
 ```rust
 fn doc_bounds(xf: &Xform, clip: Rect) -> ([f32; 2], [f32; 2])
@@ -3741,7 +3741,7 @@ fn doc_bounds(xf: &Xform, clip: Rect) -> ([f32; 2], [f32; 2])
 The document-space box round what screen rect `clip` shows, however the view is turned.
 
 ### `fill_outside_quad`
-[src/ui/shell.rs:9497](../../../src/ui/shell.rs#L9497)
+[src/ui/shell.rs:9532](../../../src/ui/shell.rs#L9532)
 
 ```rust
 fn fill_outside_quad(painter: &egui::Painter, clip: Rect, inner: [egui::Pos2; 4], color: Color32)
@@ -3778,12 +3778,12 @@ for (let i = 0; i < 4; i++) {
 }
 ```
 
-**Used by:** [`paint_canvas`](../../../src/ui/shell.rs#L7802).
+**Used by:** [`paint_canvas`](../../../src/ui/shell.rs#L7837).
 
 ## `impl Xform`
 
 ### `Xform::new`
-[src/ui/shell.rs:9583](../../../src/ui/shell.rs#L9583)
+[src/ui/shell.rs:9618](../../../src/ui/shell.rs#L9618)
 
 ```rust
 fn new(state: &AppState, rect: Rect) -> Self
@@ -3810,13 +3810,13 @@ fn new(state: &AppState, rect: Rect) -> Self
 
 **Used by:** [`draw`](../../../src/ui/shell.rs#L84) (to publish `view_scale`, and for pan/rotate
 gestures), [`zoom_view_at`](../../../src/ui/shell.rs#L956),
-[`paint_canvas`](../../../src/ui/shell.rs#L7802),
+[`paint_canvas`](../../../src/ui/shell.rs#L7837),
 [`draw_krita_outline`](#draw_krita_outline),
 [`draw_tool_cursor`](#draw_tool_cursor),
 [`canvas_to_doc_mapping`](#canvas_to_doc_mapping), and many tests.
 
 ### `Xform::from_parts`
-[src/ui/shell.rs:9630](../../../src/ui/shell.rs#L9630)
+[src/ui/shell.rs:9665](../../../src/ui/shell.rs#L9665)
 
 ```rust
 fn from_parts(
@@ -3840,7 +3840,7 @@ list ([Attributes and cfg](../../rust-primer.md#attributes-and-cfg)).
 **Used by:** [`Xform::new`](#xformnew) and tests.
 
 ### `Xform::doc_to_screen`
-[src/ui/shell.rs:9656](../../../src/ui/shell.rs#L9656)
+[src/ui/shell.rs:9691](../../../src/ui/shell.rs#L9691)
 
 ```rust
 fn doc_to_screen(&self, x: f32, y: f32) -> egui::Pos2
@@ -3864,7 +3864,7 @@ function docToScreen(xf, x, y) {
 **Used by:** nearly every overlay in this file (grids, lasso, layer corners, cursor).
 
 ### `Xform::screen_delta_to_doc`
-[src/ui/shell.rs:9666](../../../src/ui/shell.rs#L9666)
+[src/ui/shell.rs:9701](../../../src/ui/shell.rs#L9701)
 
 ```rust
 fn screen_delta_to_doc(&self, d: Vec2) -> (f32, f32)
@@ -3877,7 +3877,7 @@ has no position).
 **Used by:** [`draw`](../../../src/ui/shell.rs#L84) when panning a layer or the camera, and a test.
 
 ### `Xform::screen_to_doc`
-[src/ui/shell.rs:9673](../../../src/ui/shell.rs#L9673)
+[src/ui/shell.rs:9708](../../../src/ui/shell.rs#L9708)
 
 ```rust
 fn screen_to_doc(&self, p: egui::Pos2) -> (f32, f32)
@@ -3891,7 +3891,7 @@ rotating), [`draw_cursor_guides`](#draw_cursor_guides),
 [`canvas_to_doc_mapping`](#canvas_to_doc_mapping), and others.
 
 ### `Xform::corners`
-[src/ui/shell.rs:9683](../../../src/ui/shell.rs#L9683)
+[src/ui/shell.rs:9718](../../../src/ui/shell.rs#L9718)
 
 ```rust
 fn corners(&self) -> [egui::Pos2; 4]
@@ -3900,12 +3900,12 @@ fn corners(&self) -> [egui::Pos2; 4]
 **What it does.** The four corners of the whole document on screen, in TL, TR, BR, BL order
 (possibly rotated or mirrored).
 
-**Used by:** [`paint_canvas`](../../../src/ui/shell.rs#L7802).
+**Used by:** [`paint_canvas`](../../../src/ui/shell.rs#L7837).
 
 ## Free functions
 
 ### `canvas_quad`
-[src/ui/shell.rs:9699](../../../src/ui/shell.rs#L9699)
+[src/ui/shell.rs:9734](../../../src/ui/shell.rs#L9734)
 
 ```rust
 fn canvas_quad(painter: &egui::Painter, state: &AppState, tex: egui::TextureId, corners: [egui::Pos2; 4], tint: Color32)
@@ -3924,12 +3924,12 @@ GPU path declines, it falls back to [`image_quad`](#image_quad).
 - `corners` — where its four corners go on screen (TL, TR, BR, BL).
 - `tint` — a colour multiplied into every texel (used for opacity and onion tints).
 
-**Used by:** [`paint_canvas`](../../../src/ui/shell.rs#L7802).
+**Used by:** [`paint_canvas`](../../../src/ui/shell.rs#L7837).
 
 ## `impl<'a> Art<'a>`
 
 ### `Art::new`
-[src/ui/shell.rs:9720](../../../src/ui/shell.rs#L9720)
+[src/ui/shell.rs:9755](../../../src/ui/shell.rs#L9755)
 
 ```rust
 fn new(painter: &'a egui::Painter, state: &'a AppState) -> Self
@@ -3938,7 +3938,7 @@ fn new(painter: &'a egui::Painter, state: &'a AppState) -> Self
 Quads straight to the window, or into a stack when [`AppState::art_blends`](../app/groups.md) says a layer on show has a blend mode.
 
 ### `Art::quad`
-[src/ui/shell.rs:9726](../../../src/ui/shell.rs#L9726)
+[src/ui/shell.rs:9761](../../../src/ui/shell.rs#L9761)
 
 ```rust
 fn quad(&self, tex: egui::TextureId, corners: [egui::Pos2; 4], tint: Color32, blend: BlendMode)
@@ -3947,7 +3947,7 @@ fn quad(&self, tex: egui::TextureId, corners: [egui::Pos2; 4], tint: Color32, bl
 One drawing's texture, in `blend`.
 
 ### `Art::finish`
-[src/ui/shell.rs:9735](../../../src/ui/shell.rs#L9735)
+[src/ui/shell.rs:9770](../../../src/ui/shell.rs#L9770)
 
 ```rust
 fn finish(self)
@@ -3958,7 +3958,7 @@ Lay the stack down, if there is one: as plain quads, every blend shown as Normal
 ## Free functions
 
 ### `image_quad`
-[src/ui/shell.rs:9755](../../../src/ui/shell.rs#L9755)
+[src/ui/shell.rs:9790](../../../src/ui/shell.rs#L9790)
 
 ```rust
 fn image_quad(painter: &egui::Painter, tex: egui::TextureId, corners: [egui::Pos2; 4], tint: Color32)
@@ -3969,10 +3969,10 @@ egui's own renderer. It makes a mesh of four vertices — each corner paired wit
 texture corner `(0,0)`, `(1,0)`, `(1,1)`, `(0,1)` — and two triangles `0,1,2` and `0,2,3`.
 
 **Used by:** [`canvas_quad`](#canvas_quad) (fallback) and
-[`paint_canvas`](../../../src/ui/shell.rs#L7802).
+[`paint_canvas`](../../../src/ui/shell.rs#L7837).
 
 ### `marching_ants`
-[src/ui/shell.rs:9778](../../../src/ui/shell.rs#L9778)
+[src/ui/shell.rs:9813](../../../src/ui/shell.rs#L9813)
 
 ```rust
 fn marching_ants(painter: &egui::Painter, pts: &[egui::Pos2], phase: f32)
@@ -3987,10 +3987,10 @@ frame makes the dashes appear to crawl. Does nothing with fewer than 2 points.
 - `pts` — the loop's points on screen (the first point is repeated at the end to close it).
 - `phase` — how far along the dash pattern starts.
 
-**Used by:** [`paint_canvas`](../../../src/ui/shell.rs#L7802).
+**Used by:** [`paint_canvas`](../../../src/ui/shell.rs#L7837).
 
 ### `gesture_path`
-[src/ui/shell.rs:9803](../../../src/ui/shell.rs#L9803)
+[src/ui/shell.rs:9838](../../../src/ui/shell.rs#L9838)
 
 ```rust
 fn gesture_path(painter: &egui::Painter, pts: &[egui::Pos2], closing: bool)
@@ -4000,11 +4000,11 @@ fn gesture_path(painter: &egui::Painter, pts: &[egui::Pos2], closing: bool)
 wider dark line (readable over ink and empty canvas). If `closing` is true it also draws a faint
 line from the last point back to the first, showing that the loop will close itself.
 
-**Used by:** [`paint_canvas`](../../../src/ui/shell.rs#L7802) and
+**Used by:** [`paint_canvas`](../../../src/ui/shell.rs#L7837) and
 [`draw_tap_lasso`](#draw_tap_lasso).
 
 ### `held_lasso`
-[src/ui/shell.rs:9820](../../../src/ui/shell.rs#L9820)
+[src/ui/shell.rs:9855](../../../src/ui/shell.rs#L9855)
 
 ```rust
 pub(crate) fn held_lasso(state: &AppState, i: &egui::InputState) -> LassoHeld
@@ -4017,10 +4017,10 @@ shortcuts settings. `pub(crate)` means other files in this crate may call it
 ([Modules and visibility](../../rust-primer.md#modules-and-visibility)).
 
 **Used by:** [`draw`](../../../src/ui/shell.rs#L84) (when a lasso fill drag starts) and
-[`paint_canvas`](../../../src/ui/shell.rs#L7802).
+[`paint_canvas`](../../../src/ui/shell.rs#L7837).
 
 ### `draw_tap_lasso`
-[src/ui/shell.rs:9834](../../../src/ui/shell.rs#L9834)
+[src/ui/shell.rs:9869](../../../src/ui/shell.rs#L9869)
 
 ```rust
 fn draw_tap_lasso(
@@ -4045,10 +4045,10 @@ the first corner when the pointer is close enough that a tap there would close t
 - `hover` — the pointer position on screen, if over the canvas.
 - `next` — where the next polygon edge should go (the pointer, or a snapped corner).
 
-**Used by:** [`paint_canvas`](../../../src/ui/shell.rs#L7802).
+**Used by:** [`paint_canvas`](../../../src/ui/shell.rs#L7837).
 
 ### `held_sel_op`
-[src/ui/shell.rs:9863](../../../src/ui/shell.rs#L9863)
+[src/ui/shell.rs:9898](../../../src/ui/shell.rs#L9898)
 
 ```rust
 pub(crate) fn held_sel_op(state: &AppState, i: &egui::InputState) -> Option<SelOp>
@@ -4063,7 +4063,7 @@ the first whose shortcut is held.
 [`draw_tool_cursor`](#draw_tool_cursor).
 
 ### `finish_canvas_drag`
-[src/ui/shell.rs:9876](../../../src/ui/shell.rs#L9876)
+[src/ui/shell.rs:9911](../../../src/ui/shell.rs#L9911)
 
 ```rust
 fn finish_canvas_drag(state: &mut AppState)
@@ -4081,7 +4081,7 @@ flags. `&mut AppState` means it is allowed to change the state
 **Used by:** [`draw`](../../../src/ui/shell.rs#L84) (on drag stop, and when a held combo is let go).
 
 ### `layer_screen_corners`
-[src/ui/shell.rs:9903](../../../src/ui/shell.rs#L9903)
+[src/ui/shell.rs:9938](../../../src/ui/shell.rs#L9938)
 
 ```rust
 fn layer_screen_corners(
@@ -4099,11 +4099,11 @@ on a `pw`×`ph` canvas by the layer transform `t` (move/rotate/scale, see
 [doc/transform.rs](../doc/transform.md)), then through the view `xf`. A thin wrapper over
 [`cell_rect_screen_corners`](#cell_rect_screen_corners) with the full cell rectangle.
 
-**Used by:** [`paint_canvas`](../../../src/ui/shell.rs#L7802) (layers, the camera frame and its
+**Used by:** [`paint_canvas`](../../../src/ui/shell.rs#L7837) (layers, the camera frame and its
 ghost, the camera box).
 
 ### `cell_rect_screen_corners`
-[src/ui/shell.rs:9918](../../../src/ui/shell.rs#L9918)
+[src/ui/shell.rs:9953](../../../src/ui/shell.rs#L9953)
 
 ```rust
 fn cell_rect_screen_corners(
@@ -4122,11 +4122,11 @@ part of a cell: the rectangle `r = [x0, y0, x1, y1]` in cell pixels. This is whe
 cropped to just the drawn area of a cell goes. Each corner is mapped cell → document with
 `t.cell_to_doc(...)`, then document → screen with `xf.doc_to_screen(...)`.
 
-**Used by:** [`paint_canvas`](../../../src/ui/shell.rs#L7802) and
+**Used by:** [`paint_canvas`](../../../src/ui/shell.rs#L7837) and
 [`layer_screen_corners`](#layer_screen_corners).
 
 ### `draw_readout`
-[src/ui/shell.rs:9939](../../../src/ui/shell.rs#L9939)
+[src/ui/shell.rs:9974](../../../src/ui/shell.rs#L9974)
 
 ```rust
 fn draw_readout(painter: &egui::Painter, pos: egui::Pos2, text: String)
@@ -4141,7 +4141,7 @@ such as a brush size while adjusting it.
 [`draw_tool_cursor`](#draw_tool_cursor).
 
 ### `draw_swatch_pie`
-[src/ui/shell.rs:9951](../../../src/ui/shell.rs#L9951)
+[src/ui/shell.rs:9986](../../../src/ui/shell.rs#L9986)
 
 ```rust
 fn draw_swatch_pie(
@@ -4179,7 +4179,7 @@ any panel the pen wanders over.
 **Used by:** [`draw`](../../../src/ui/shell.rs#L84).
 
 ### `pie_menu`
-[src/ui/shell.rs:10007](../../../src/ui/shell.rs#L10007)
+[src/ui/shell.rs:10042](../../../src/ui/shell.rs#L10042)
 
 ```rust
 fn pie_menu(state: &mut AppState, ctx: &egui::Context)
@@ -4188,7 +4188,7 @@ fn pie_menu(state: &mut AppState, ctx: &egui::Context)
 The pie menu, if one is open: opens one whose key just went down, follows the pen, settles a let-go key, takes the click a tapped-open pie waits for, and draws the ring over everything.
 
 ### `draw_pie`
-[src/ui/shell.rs:10051](../../../src/ui/shell.rs#L10051)
+[src/ui/shell.rs:10086](../../../src/ui/shell.rs#L10086)
 
 ```rust
 fn draw_pie(state: &AppState, ctx: &egui::Context, p: &crate::app::PieOpen)
@@ -4197,7 +4197,7 @@ fn draw_pie(state: &AppState, ctx: &egui::Context, p: &crate::app::PieOpen)
 The pie's ring: eight wedges at the compass points, the one under the pen raised, what is set now lit, what can't run faint, and under each name the key it also has.
 
 ### `pie_wedge`
-[src/ui/shell.rs:10144](../../../src/ui/shell.rs#L10144)
+[src/ui/shell.rs:10179](../../../src/ui/shell.rs#L10179)
 
 ```rust
 fn pie_wedge(
@@ -4219,7 +4219,7 @@ previous. Then the outline is drawn round the outer arc and back along the inner
 **Used by:** [`draw_swatch_pie`](#draw_swatch_pie).
 
 ### `draw_krita_outline`
-[src/ui/shell.rs:10177](../../../src/ui/shell.rs#L10177)
+[src/ui/shell.rs:10212](../../../src/ui/shell.rs#L10212)
 
 ```rust
 fn draw_krita_outline(state: &AppState, painter: &egui::Painter, canvas_rect: Rect, pos: egui::Pos2)
@@ -4252,7 +4252,7 @@ stroke it uses the pen's real pressure.
 **Used by:** [`draw_tool_cursor`](#draw_tool_cursor).
 
 ### `delay_circle`
-[src/ui/shell.rs:10224](../../../src/ui/shell.rs#L10224)
+[src/ui/shell.rs:10259](../../../src/ui/shell.rs#L10259)
 
 ```rust
 fn delay_circle(painter: &egui::Painter, centre: egui::Pos2, radius: f32)
@@ -4264,10 +4264,10 @@ like it is pulled on a string; with "delay" on, the line only starts moving once
 further than this radius. Krita draws the same circle.
 
 **Used by:** [`draw_tool_cursor`](#draw_tool_cursor) and
-[`paint_canvas`](../../../src/ui/shell.rs#L7802).
+[`paint_canvas`](../../../src/ui/shell.rs#L7837).
 
 ### `draw_tool_cursor`
-[src/ui/shell.rs:10233](../../../src/ui/shell.rs#L10233)
+[src/ui/shell.rs:10268](../../../src/ui/shell.rs#L10268)
 
 ```rust
 fn draw_tool_cursor(state: &AppState, ui: &egui::Ui, canvas_rect: Rect, pos: egui::Pos2)
@@ -4304,7 +4304,7 @@ ring(pos, r, white, 1.0);        // inner light ring
 **Used by:** [`draw`](../../../src/ui/shell.rs#L84).
 
 ### `clipboard_color`
-[src/ui/shell.rs:10501](../../../src/ui/shell.rs#L10501)
+[src/ui/shell.rs:10536](../../../src/ui/shell.rs#L10536)
 
 ```rust
 pub(crate) fn clipboard_color() -> Option<[u8; 3]>
@@ -4319,7 +4319,7 @@ is not a colour. The `?` after each step means "if this failed, return `None` no
 **Used by:** [ui/color_wheel.rs](color_wheel.md) (the "paste a colour" button).
 
 ### `canvas_to_doc_mapping`
-[src/ui/shell.rs:10506](../../../src/ui/shell.rs#L10506)
+[src/ui/shell.rs:10541](../../../src/ui/shell.rs#L10541)
 
 ```rust
 fn canvas_to_doc_mapping(state: &AppState, rect: Rect) -> impl Fn(egui::Pos2) -> (f32, f32) + Copy
@@ -4344,7 +4344,7 @@ More: [Closures](../../rust-primer.md#closures)
 **Used by:** [`draw`](../../../src/ui/shell.rs#L84).
 
 ### `snapped`
-[src/ui/shell.rs:10513](../../../src/ui/shell.rs#L10513)
+[src/ui/shell.rs:10548](../../../src/ui/shell.rs#L10548)
 
 ```rust
 fn snapped(state: &mut AppState, doc: (f32, f32)) -> (f32, f32)
@@ -4357,7 +4357,7 @@ adjusted point as a tuple.
 **Used by:** [`draw`](../../../src/ui/shell.rs#L84) (every point of a stroke after the first).
 
 ### `doc_to_active_cell`
-[src/ui/shell.rs:10522](../../../src/ui/shell.rs#L10522)
+[src/ui/shell.rs:10557](../../../src/ui/shell.rs#L10557)
 
 ```rust
 fn doc_to_active_cell(state: &AppState, doc: (f32, f32)) -> (f32, f32)
@@ -4373,7 +4373,7 @@ own method of the same name in [app/select.rs](../app/select.md); this is the sh
 **Used by:** [`draw`](../../../src/ui/shell.rs#L84) (on press and on every drag point) and a test.
 
 ### `pen_to_points`
-[src/ui/shell.rs:10571](../../../src/ui/shell.rs#L10571)
+[src/ui/shell.rs:10606](../../../src/ui/shell.rs#L10606)
 
 ```rust
 fn pen_to_points(p: &PenPacket, (ox, oy): (f32, f32), ppp: f32) -> egui::Pos2
@@ -4390,7 +4390,7 @@ argument directly.
 [`pen_stroke_points`](#pen_stroke_points).
 
 ### `pen_agrees_with_cursor`
-[src/ui/shell.rs:10577](../../../src/ui/shell.rs#L10577)
+[src/ui/shell.rs:10612](../../../src/ui/shell.rs#L10612)
 
 ```rust
 fn pen_agrees_with_cursor(
@@ -4418,7 +4418,7 @@ stroke, using the `state.pen_outlier_logged` flag.
 [`pen_stroke_points`](#pen_stroke_points).
 
 ### `pen_stroke_start`
-[src/ui/shell.rs:10606](../../../src/ui/shell.rs#L10606)
+[src/ui/shell.rs:10641](../../../src/ui/shell.rs#L10641)
 
 ```rust
 fn pen_stroke_start(
@@ -4440,7 +4440,7 @@ the cursor. `bool::then_some(x)` turns `true` into `Some(x)` and `false` into `N
 **Used by:** [`draw`](../../../src/ui/shell.rs#L84) (sets `state.stroke_from_pen` from the result).
 
 ### `path_passes_near`
-[src/ui/shell.rs:10621](../../../src/ui/shell.rs#L10621)
+[src/ui/shell.rs:10656](../../../src/ui/shell.rs#L10656)
 
 ```rust
 fn path_passes_near(path: &[egui::Pos2], at: egui::Pos2, reach: f32) -> bool
@@ -4471,7 +4471,7 @@ one element, or anything else ([Enums and match](../../rust-primer.md#enums-and-
 **Used by:** [`pen_agrees_with_cursor`](#pen_agrees_with_cursor) and tests.
 
 ### `pen_stroke_points`
-[src/ui/shell.rs:10635](../../../src/ui/shell.rs#L10635)
+[src/ui/shell.rs:10670](../../../src/ui/shell.rs#L10670)
 
 ```rust
 fn pen_stroke_points(state: &mut AppState, ppp: f32, pointer: Option<egui::Pos2>) -> PenFrame
@@ -4499,7 +4499,7 @@ path disagrees with the cursor; `Empty` if no new packets; otherwise `Points`.
 **Used by:** [`draw`](../../../src/ui/shell.rs#L84) while dragging a pen stroke.
 
 ### `stroke_frame_samples`
-[src/ui/shell.rs:10692](../../../src/ui/shell.rs#L10692)
+[src/ui/shell.rs:10727](../../../src/ui/shell.rs#L10727)
 
 ```rust
 fn stroke_frame_samples(
@@ -4528,7 +4528,7 @@ packet (or nothing when there is no cursor).
 **Used by:** [`draw`](../../../src/ui/shell.rs#L84) and tests.
 
 ### `stroke_sample`
-[src/ui/shell.rs:10711](../../../src/ui/shell.rs#L10711)
+[src/ui/shell.rs:10746](../../../src/ui/shell.rs#L10746)
 
 ```rust
 fn stroke_sample(
@@ -4549,7 +4549,7 @@ readout.
 **Used by:** [`draw`](../../../src/ui/shell.rs#L84) (on press and on every drag point).
 
 ### `menu_window`
-[src/ui/shell.rs:10733](../../../src/ui/shell.rs#L10733)
+[src/ui/shell.rs:10768](../../../src/ui/shell.rs#L10768)
 
 ```rust
 fn menu_window(state: &mut AppState, ctx: &egui::Context)
@@ -4565,7 +4565,7 @@ double-clicking it toggles maximised. The strip itself is anchored, so dragging 
 [ui/sweep_tests.rs](sweep_tests.md).
 
 ### `title_menu`
-[src/ui/shell.rs:10774](../../../src/ui/shell.rs#L10774)
+[src/ui/shell.rs:10809](../../../src/ui/shell.rs#L10809)
 
 ```rust
 fn title_menu(state: &mut AppState, ctx: &egui::Context, ui: &mut egui::Ui)
@@ -4576,8 +4576,8 @@ method or an I/O helper, then closes the menu.
 
 - **Edit:** Undo / Redo (greyed out when there is nothing to undo/redo, with the bound shortcut in
   the label); a **Flip / rotate** submenu listing the artwork orientation actions from
-  [`ORIENT_ART`](../../../src/ui/shell.rs#L7613) (the hover text says what they act on, from
-  [`orient_scope`](../../../src/ui/shell.rs#L7630)); and **Settings…**, shown in the warning colour
+  [`ORIENT_ART`](../../../src/ui/shell.rs#L7648) (the hover text says what they act on, from
+  [`orient_scope`](../../../src/ui/shell.rs#L7665)); and **Settings…**, shown in the warning colour
   when keyboard shortcuts clash. If shortcuts clash, a small warning dot is also painted on the
   Edit menu's corner, because a clash is easy to make and hard to notice.
 - **File:** New project…; Open project… (via `project_file::load_dialog`, errors are logged);
@@ -4600,7 +4600,7 @@ contents only while it is open.
 **Used by:** [`menu_window`](#menu_window).
 
 ### `orientation_toggle`
-[src/ui/shell.rs:11129](../../../src/ui/shell.rs#L11129)
+[src/ui/shell.rs:11164](../../../src/ui/shell.rs#L11164)
 
 ```rust
 fn orientation_toggle(ui: &mut egui::Ui, w: &mut u32, h: &mut u32) -> bool
@@ -4621,7 +4621,7 @@ disagree with a size typed by hand.
 [`new_project_dialog`](#new_project_dialog).
 
 ### `fit_side`
-[src/ui/shell.rs:11151](../../../src/ui/shell.rs#L11151)
+[src/ui/shell.rs:11186](../../../src/ui/shell.rs#L11186)
 
 ```rust
 fn fit_side(w: u32, h: u32, max: u32) -> (u32, u32)
@@ -4637,7 +4637,7 @@ fn fit_side(w: u32, h: u32, max: u32) -> (u32, u32)
 and tests.
 
 ### `new_project_dialog`
-[src/ui/shell.rs:11160](../../../src/ui/shell.rs#L11160)
+[src/ui/shell.rs:11195](../../../src/ui/shell.rs#L11195)
 
 ```rust
 fn new_project_dialog(state: &mut AppState, ctx: &egui::Context)
@@ -4675,7 +4675,7 @@ Contents, top to bottom:
 **Used by:** [`draw`](../../../src/ui/shell.rs#L84), tests, and [ui/sweep_tests.rs](sweep_tests.md).
 
 ### `open_export`
-[src/ui/shell.rs:11410](../../../src/ui/shell.rs#L11410)
+[src/ui/shell.rs:11445](../../../src/ui/shell.rs#L11445)
 
 ```rust
 fn open_export(state: &mut AppState, kind: ExportKind)
@@ -4690,7 +4690,7 @@ MP4 or sprite sheet). It keeps the remembered frame range but pulls it back insi
 **Used by:** [`title_menu`](#title_menu) (the five Export items) and a test.
 
 ### `frame_range_ui`
-[src/ui/shell.rs:11424](../../../src/ui/shell.rs#L11424)
+[src/ui/shell.rs:11459](../../../src/ui/shell.rs#L11459)
 
 ```rust
 fn frame_range_ui(ui: &mut egui::Ui, start: &mut usize, end: &mut usize, last: usize)
@@ -4705,7 +4705,7 @@ export dialog and the import range dialog so the two can't drift apart.
 [`import_range_dialog`](#import_range_dialog).
 
 ### `export_dialog`
-[src/ui/shell.rs:11441](../../../src/ui/shell.rs#L11441)
+[src/ui/shell.rs:11476](../../../src/ui/shell.rs#L11476)
 
 ```rust
 fn export_dialog(state: &mut AppState, ctx: &egui::Context)
@@ -4738,7 +4738,7 @@ window just hides it.
 **Used by:** [`draw`](../../../src/ui/shell.rs#L84), a test, and [ui/sweep_tests.rs](sweep_tests.md).
 
 ### `export_passes_ui`
-[src/ui/shell.rs:11704](../../../src/ui/shell.rs#L11704)
+[src/ui/shell.rs:11739](../../../src/ui/shell.rs#L11739)
 
 ```rust
 fn export_passes_ui(ui: &mut egui::Ui, state: &mut AppState, kind: ExportKind)
@@ -4747,7 +4747,7 @@ fn export_passes_ui(ui: &mut egui::Ui, state: &mut AppState, kind: ExportKind)
 The export dialog's passes: a tick per group and loose layer (see `crate::io::passes`), whether to write the flat export too, where the passes go, and what won't come out as it looks.
 
 ### `pass_label`
-[src/ui/shell.rs:11716](../../../src/ui/shell.rs#L11716)
+[src/ui/shell.rs:11751](../../../src/ui/shell.rs#L11751)
 
 ```rust
 fn pass_label(name: &str) -> String
@@ -4756,7 +4756,7 @@ fn pass_label(name: &str) -> String
 A layer name cut to `PASS_NAME_CHARS`, marked where it was cut.
 
 ### `export_pass_rows`
-[src/ui/shell.rs:11725](../../../src/ui/shell.rs#L11725)
+[src/ui/shell.rs:11760](../../../src/ui/shell.rs#L11760)
 
 ```rust
 fn export_pass_rows(ui: &mut egui::Ui, state: &mut AppState, kind: ExportKind, rows: &[usize])
@@ -4765,7 +4765,7 @@ fn export_pass_rows(ui: &mut egui::Ui, state: &mut AppState, kind: ExportKind, r
 `export_passes_ui`'s body, under the option it belongs to.
 
 ### `import_range_dialog`
-[src/ui/shell.rs:11791](../../../src/ui/shell.rs#L11791)
+[src/ui/shell.rs:11826](../../../src/ui/shell.rs#L11826)
 
 ```rust
 fn import_range_dialog(state: &mut AppState, ctx: &egui::Context)
@@ -4789,7 +4789,7 @@ laid onto a new layer starting at frame 0.
 **Used by:** [`draw`](../../../src/ui/shell.rs#L84) and [ui/sweep_tests.rs](sweep_tests.md).
 
 ### `preview_box`
-[src/ui/shell.rs:11873](../../../src/ui/shell.rs#L11873)
+[src/ui/shell.rs:11908](../../../src/ui/shell.rs#L11908)
 
 ```rust
 fn preview_box(ui: &mut egui::Ui, label: &str, idx: usize, tex: &Option<egui::TextureHandle>)
@@ -4802,7 +4802,7 @@ texture it draws the image scaled down to at most 170 points wide (never scaled 
 **Used by:** [`import_range_dialog`](#import_range_dialog).
 
 ### `save_toast`
-[src/ui/shell.rs:11897](../../../src/ui/shell.rs#L11897)
+[src/ui/shell.rs:11932](../../../src/ui/shell.rs#L11932)
 
 ```rust
 fn save_toast(state: &mut AppState, ctx: &egui::Context)
@@ -4825,7 +4825,7 @@ doc comment above this function, "Modal busy overlay…", actually describes
 **Used by:** [`draw`](../../../src/ui/shell.rs#L84).
 
 ### `ellipsize_middle`
-[src/ui/shell.rs:11956](../../../src/ui/shell.rs#L11956)
+[src/ui/shell.rs:11991](../../../src/ui/shell.rs#L11991)
 
 ```rust
 fn ellipsize_middle(name: &str, max: usize) -> String
@@ -4848,7 +4848,7 @@ ellipsize_middle("my_really_long_scene_name_v12.anim", 20)
 **Used by:** [`title_menu`](#title_menu) (the Save item) and tests.
 
 ### `blender_status_line`
-[src/ui/shell.rs:11976](../../../src/ui/shell.rs#L11976)
+[src/ui/shell.rs:12011](../../../src/ui/shell.rs#L12011)
 
 ```rust
 fn blender_status_line(state: &AppState) -> (String, bool)
@@ -4857,7 +4857,7 @@ fn blender_status_line(state: &AppState) -> (String, bool)
 How the Blender link stands, in a line, and whether it is a problem.
 
 ### `blender_menu`
-[src/ui/shell.rs:11990](../../../src/ui/shell.rs#L11990)
+[src/ui/shell.rs:12025](../../../src/ui/shell.rs#L12025)
 
 ```rust
 fn blender_menu(state: &mut AppState, ui: &mut egui::Ui)
@@ -4866,7 +4866,7 @@ fn blender_menu(state: &mut AppState, ui: &mut egui::Ui)
 File ▸ Blender: how the link stands, then its actions — each one job.
 
 ### `blender_settings`
-[src/ui/shell.rs:12053](../../../src/ui/shell.rs#L12053)
+[src/ui/shell.rs:12088](../../../src/ui/shell.rs#L12088)
 
 ```rust
 fn blender_settings(state: &mut AppState, ui: &mut egui::Ui)
@@ -4875,7 +4875,7 @@ fn blender_settings(state: &mut AppState, ui: &mut egui::Ui)
 Settings ▸ Blender: listen or not, and on which port.
 
 ### `blender_grab_dialog`
-[src/ui/shell.rs:12086](../../../src/ui/shell.rs#L12086)
+[src/ui/shell.rs:12121](../../../src/ui/shell.rs#L12121)
 
 ```rust
 fn blender_grab_dialog(state: &mut AppState, ctx: &egui::Context)
@@ -4884,7 +4884,7 @@ fn blender_grab_dialog(state: &mut AppState, ctx: &egui::Context)
 File ▸ Blender ▸ Camera frames to background…
 
 ### `blender_progress`
-[src/ui/shell.rs:12211](../../../src/ui/shell.rs#L12211)
+[src/ui/shell.rs:12246](../../../src/ui/shell.rs#L12246)
 
 ```rust
 fn blender_progress(state: &mut AppState, ctx: &egui::Context)
@@ -4893,7 +4893,7 @@ fn blender_progress(state: &mut AppState, ctx: &egui::Context)
 A Blender request in flight: what it is doing, how far, and Stop (Esc).
 
 ### `krita_menu_label`
-[src/ui/shell.rs:12244](../../../src/ui/shell.rs#L12244)
+[src/ui/shell.rs:12279](../../../src/ui/shell.rs#L12279)
 
 ```rust
 fn krita_menu_label(state: &AppState, layer: bool) -> &'static str
@@ -4909,7 +4909,7 @@ one layer); once linked, the same click sends again, so it says "Send to Krita a
 [`layers_content`](../../../src/ui/shell.rs#L4366).
 
 ### `krita_toast`
-[src/ui/shell.rs:12255](../../../src/ui/shell.rs#L12255)
+[src/ui/shell.rs:12290](../../../src/ui/shell.rs#L12290)
 
 ```rust
 fn krita_toast(state: &mut AppState, ctx: &egui::Context)
@@ -4926,7 +4926,7 @@ points.
 **Used by:** [`draw`](../../../src/ui/shell.rs#L84).
 
 ### `recolor_scope`
-[src/ui/shell.rs:12294](../../../src/ui/shell.rs#L12294)
+[src/ui/shell.rs:12329](../../../src/ui/shell.rs#L12329)
 
 ```rust
 fn recolor_scope(state: &AppState) -> String
@@ -4935,7 +4935,7 @@ fn recolor_scope(state: &AppState) -> String
 "Save changes before …?" — held up by a close, an Open, a New or a recovery that would drop unsaved work (see `app::autosave`). What a colour replace would go over, in words: how many drawings, on which layers.
 
 ### `symmetry_menu`
-[src/ui/shell.rs:12316](../../../src/ui/shell.rs#L12316)
+[src/ui/shell.rs:12351](../../../src/ui/shell.rs#L12351)
 
 ```rust
 fn symmetry_menu(state: &mut AppState, ui: &mut egui::Ui)
@@ -4944,7 +4944,7 @@ fn symmetry_menu(state: &mut AppState, ui: &mut egui::Ui)
 Replace color: one colour swapped for another across drawings — this frame, the drawings picked in the timeline, a range of frames, or all of them, on the selected layers. See `app/recolor.rs`. Edit ▸ Symmetry: the switches, the radial count, and the axis.
 
 ### `symmetrize_window`
-[src/ui/shell.rs:12360](../../../src/ui/shell.rs#L12360)
+[src/ui/shell.rs:12395](../../../src/ui/shell.rs#L12395)
 
 ```rust
 fn symmetrize_window(state: &mut AppState, ctx: &egui::Context)
@@ -4953,7 +4953,7 @@ fn symmetrize_window(state: &mut AppState, ctx: &egui::Context)
 The Symmetrize window: mirror one side of the axis onto the other in the current drawing. While it is open the axis shows, so it can be placed.
 
 ### `recolor_window`
-[src/ui/shell.rs:12407](../../../src/ui/shell.rs#L12407)
+[src/ui/shell.rs:12442](../../../src/ui/shell.rs#L12442)
 
 ```rust
 fn recolor_window(state: &mut AppState, ctx: &egui::Context)
@@ -4962,7 +4962,7 @@ fn recolor_window(state: &mut AppState, ctx: &egui::Context)
 Replace color: one colour swapped for another across drawings — this frame, the drawings picked in the timeline, a range of frames, or all of them, on the selected layers. See `app/recolor.rs`.
 
 ### `unsaved_dialog`
-[src/ui/shell.rs:12508](../../../src/ui/shell.rs#L12508)
+[src/ui/shell.rs:12543](../../../src/ui/shell.rs#L12543)
 
 ```rust
 fn unsaved_dialog(state: &mut AppState, ctx: &egui::Context)
@@ -4971,7 +4971,7 @@ fn unsaved_dialog(state: &mut AppState, ctx: &egui::Context)
 "Save changes before …?" — held up by a close, an Open, a New or a recovery that would drop unsaved work (see `app::autosave`).
 
 ### `ago`
-[src/ui/shell.rs:12551](../../../src/ui/shell.rs#L12551)
+[src/ui/shell.rs:12586](../../../src/ui/shell.rs#L12586)
 
 ```rust
 fn ago(t: std::time::SystemTime) -> String
@@ -4980,7 +4980,7 @@ fn ago(t: std::time::SystemTime) -> String
 How long ago `t` was, in words.
 
 ### `recovery_dialog`
-[src/ui/shell.rs:12566](../../../src/ui/shell.rs#L12566)
+[src/ui/shell.rs:12601](../../../src/ui/shell.rs#L12601)
 
 ```rust
 fn recovery_dialog(state: &mut AppState, ctx: &egui::Context)
@@ -4989,7 +4989,7 @@ fn recovery_dialog(state: &mut AppState, ctx: &egui::Context)
 Offered at launch: work an earlier run autosaved and never saved, because it crashed or was shut down without asking.
 
 ### `save_error_dialog`
-[src/ui/shell.rs:12661](../../../src/ui/shell.rs#L12661)
+[src/ui/shell.rs:12696](../../../src/ui/shell.rs#L12696)
 
 ```rust
 fn save_error_dialog(state: &mut AppState, ctx: &egui::Context)
@@ -5003,7 +5003,7 @@ work can be saved somewhere else.
 **Used by:** [`draw`](../../../src/ui/shell.rs#L84) and [ui/sweep_tests.rs](sweep_tests.md).
 
 ### `busy_overlay`
-[src/ui/shell.rs:12696](../../../src/ui/shell.rs#L12696)
+[src/ui/shell.rs:12731](../../../src/ui/shell.rs#L12731)
 
 ```rust
 fn busy_overlay(ctx: &egui::Context, label: &str)
@@ -5022,21 +5022,21 @@ Run with `cargo test ui::shell::tests` · 9 tests
 
 | Test | What it checks |
 |---|---|
-| [`xform_round_trips_under_every_flip`](../../../src/ui/shell.rs#L12722) | For all four mirror combinations of a rotated, zoomed, panned view, turning a document point into a screen point and back gives the same point, so the hand-written inverse `screen_to_doc` never disagrees with `doc_to_screen`. |
-| [`screen_delta_matches_position_mapping_under_flip`](../../../src/ui/shell.rs#L12747) | A mouse drag distance converted with `screen_delta_to_doc` equals the difference of two converted positions under every flip, so dragging a layer in a mirrored view doesn't move it backwards. |
-| [`right_hand_column_tracks_the_right_edge`](../../../src/ui/shell.rs#L12779) | A panel 24 px from the right edge of a 1280 window is still 24 px from the right edge when the window grows to 2560 (the gap is kept, not the x). |
-| [`left_hand_column_stays_put`](../../../src/ui/shell.rs#L12786) | A panel near the left edge keeps its exact x when the window grows. |
-| [`centred_panel_recentres_instead_of_drifting`](../../../src/ui/shell.rs#L12792) | A panel with equal gaps on both sides (the Timeline) is re-centred in the bigger window instead of being pinned to one side. |
-| [`bottom_anchored_panel_tracks_the_bottom`](../../../src/ui/shell.rs#L12799) | Vertically, a panel 20 px above the bottom stays 20 px above the bottom of a taller window. |
-| [`shrinking_keeps_the_panel_on_screen`](../../../src/ui/shell.rs#L12807) | When the window shrinks, a right-anchored panel moves in to keep its gap rather than hanging off the edge. |
-| [`panel_wider_than_the_window_clamps_to_the_left`](../../../src/ui/shell.rs#L12814) | If the window becomes narrower than the panel, the panel is placed at x = 0 instead of getting a negative position. |
-| [`no_resize_is_a_no_op`](../../../src/ui/shell.rs#L12820) | When the window size didn't change, no panel moves. |
+| [`xform_round_trips_under_every_flip`](../../../src/ui/shell.rs#L12757) | For all four mirror combinations of a rotated, zoomed, panned view, turning a document point into a screen point and back gives the same point, so the hand-written inverse `screen_to_doc` never disagrees with `doc_to_screen`. |
+| [`screen_delta_matches_position_mapping_under_flip`](../../../src/ui/shell.rs#L12782) | A mouse drag distance converted with `screen_delta_to_doc` equals the difference of two converted positions under every flip, so dragging a layer in a mirrored view doesn't move it backwards. |
+| [`right_hand_column_tracks_the_right_edge`](../../../src/ui/shell.rs#L12814) | A panel 24 px from the right edge of a 1280 window is still 24 px from the right edge when the window grows to 2560 (the gap is kept, not the x). |
+| [`left_hand_column_stays_put`](../../../src/ui/shell.rs#L12821) | A panel near the left edge keeps its exact x when the window grows. |
+| [`centred_panel_recentres_instead_of_drifting`](../../../src/ui/shell.rs#L12827) | A panel with equal gaps on both sides (the Timeline) is re-centred in the bigger window instead of being pinned to one side. |
+| [`bottom_anchored_panel_tracks_the_bottom`](../../../src/ui/shell.rs#L12834) | Vertically, a panel 20 px above the bottom stays 20 px above the bottom of a taller window. |
+| [`shrinking_keeps_the_panel_on_screen`](../../../src/ui/shell.rs#L12842) | When the window shrinks, a right-anchored panel moves in to keep its gap rather than hanging off the edge. |
+| [`panel_wider_than_the_window_clamps_to_the_left`](../../../src/ui/shell.rs#L12849) | If the window becomes narrower than the panel, the panel is placed at x = 0 instead of getting a negative position. |
+| [`no_resize_is_a_no_op`](../../../src/ui/shell.rs#L12855) | When the window size didn't change, no panel moves. |
 
 **Test helpers** (used only by the tests above):
 
-- [`restick`](../../../src/ui/shell.rs#L12774) — shorthand that calls `restick_axis` for a panel at `lo` with length `len`, going from the `old` window span to the `new` one.
+- [`restick`](../../../src/ui/shell.rs#L12809) — shorthand that calls `restick_axis` for a panel at `lo` with length `len`, going from the `old` window span to the `new` one.
 
-**Test-only types and constants:** [`SMALL`](../../../src/ui/shell.rs#L12771), [`WIDE`](../../../src/ui/shell.rs#L12772)
+**Test-only types and constants:** [`SMALL`](../../../src/ui/shell.rs#L12806), [`WIDE`](../../../src/ui/shell.rs#L12807)
 
 ### `mod perspective_tests`
 
@@ -5044,32 +5044,32 @@ Run with `cargo test ui::shell::perspective_tests` · 15 tests
 
 | Test | What it checks |
 |---|---|
-| [`every_cursor_guide_stays_up_while_a_stroke_is_drawn`](../../../src/ui/shell.rs#L12831) | Every cursor guide stays up while a stroke is drawn. |
-| [`a_screen_lock_is_level_on_screen`](../../../src/ui/shell.rs#L12893) | With "lock to screen axes" on, the Shift-lock's horizontal direction is level on screen under every view rotation and mirror, and also when looking through a rolled camera; with it off the lock uses the canvas's own axes (angle 0). |
-| [`dragging_a_corner_on_the_canvas_reshapes_the_grid`](../../../src/ui/shell.rs#L12920) | Pressing on a grid corner and dragging it 40 px moves just that corner to where the pointer let go, leaves the other corners alone, and paints nothing (no new cell, no stroke). |
-| [`grids_paint_with_every_option_and_tool`](../../../src/ui/shell.rs#L12955) | A smoke test: two grids with extra vanishing points (one off the horizon, one in the middle of a grid) draw without panicking, whichever grid is active and whether the Grid tool or the Pencil is selected. |
-| [`a_curved_guides_settings_show_only_what_it_has`](../../../src/ui/shell.rs#L13019) | A curved guides settings show only what it has. |
-| [`a_ruler_ticks_its_divisions_and_runs_them_on_when_infinite`](../../../src/ui/shell.rs#L13055) | A ruler ticks its divisions and runs them on when infinite. |
-| [`the_add_menu_lists_the_curved_guides_under_their_own_heading`](../../../src/ui/shell.rs#L13093) | The add menu lists the curved guides under their own heading. |
-| [`a_long_guide_name_is_cut_short_before_its_rows_buttons`](../../../src/ui/shell.rs#L13133) | A long guide name is cut short before its rows buttons. |
-| [`a_grids_gear_opens_its_settings_which_follow_the_active_grid`](../../../src/ui/shell.rs#L13192) | The Tools panel lists the grids with one gear icon per row but not their settings; clicking the second gear opens the grid-settings window for that grid and makes it active; switching the active grid changes what the window shows; deleting all grids closes it. |
-| [`every_grid_kind_line_option_and_guide_paints`](../../../src/ui/shell.rs#L13266) | A smoke test over every grid kind (perspective, flat, isometric following the camera, a full-canvas room), walls, infinite/diagonal/centre lines, keyed grids with ghosts either side of the frame and snapping: all paint under both tools, and the two walls are still there. |
-| [`every_guide_kind_paints_and_drags_on_the_canvas`](../../../src/ui/shell.rs#L13331) | Every guide kind paints and drags on the canvas. |
-| [`every_curved_guide_paints_and_moves_by_its_centre_point`](../../../src/ui/shell.rs#L13372) | Every curved guide paints and moves by its centre point. |
-| [`a_grid_that_fills_the_canvas_is_only_its_lines_out_of_the_grid_tool`](../../../src/ui/shell.rs#L13439) | A "fill canvas" one-point grid shows its grabbable four-corner outline only in the Grid tool; under the Pencil it paints just lines: level floor and ceiling lines, plus an even fan of rays every 7.5° that stop short of the vanishing point. |
-| [`an_extra_vanishing_point_drags_along_the_horizon_on_the_canvas`](../../../src/ui/shell.rs#L13490) | Dragging an extra vanishing point sideways (and a bit off) slides it along the horizon to the pointer's x while it stays exactly on the horizon, and the grid itself doesn't move. |
-| [`a_rect_dragged_on_the_canvas_lies_on_the_grid`](../../../src/ui/shell.rs#L13529) | With snapping on, a Rectangle shape dragged over a one-point floor grid previews on the grid's plane mid-drag and paints a trapezoid that follows the leaning column (ink near the far edge, bare at the flat rectangle's corner). |
+| [`every_cursor_guide_stays_up_while_a_stroke_is_drawn`](../../../src/ui/shell.rs#L12866) | Every cursor guide stays up while a stroke is drawn. |
+| [`a_screen_lock_is_level_on_screen`](../../../src/ui/shell.rs#L12928) | With "lock to screen axes" on, the Shift-lock's horizontal direction is level on screen under every view rotation and mirror, and also when looking through a rolled camera; with it off the lock uses the canvas's own axes (angle 0). |
+| [`dragging_a_corner_on_the_canvas_reshapes_the_grid`](../../../src/ui/shell.rs#L12955) | Pressing on a grid corner and dragging it 40 px moves just that corner to where the pointer let go, leaves the other corners alone, and paints nothing (no new cell, no stroke). |
+| [`grids_paint_with_every_option_and_tool`](../../../src/ui/shell.rs#L12990) | A smoke test: two grids with extra vanishing points (one off the horizon, one in the middle of a grid) draw without panicking, whichever grid is active and whether the Grid tool or the Pencil is selected. |
+| [`a_curved_guides_settings_show_only_what_it_has`](../../../src/ui/shell.rs#L13054) | A curved guides settings show only what it has. |
+| [`a_ruler_ticks_its_divisions_and_runs_them_on_when_infinite`](../../../src/ui/shell.rs#L13090) | A ruler ticks its divisions and runs them on when infinite. |
+| [`the_add_menu_lists_the_curved_guides_under_their_own_heading`](../../../src/ui/shell.rs#L13128) | The add menu lists the curved guides under their own heading. |
+| [`a_long_guide_name_is_cut_short_before_its_rows_buttons`](../../../src/ui/shell.rs#L13168) | A long guide name is cut short before its rows buttons. |
+| [`a_grids_gear_opens_its_settings_which_follow_the_active_grid`](../../../src/ui/shell.rs#L13227) | The Tools panel lists the grids with one gear icon per row but not their settings; clicking the second gear opens the grid-settings window for that grid and makes it active; switching the active grid changes what the window shows; deleting all grids closes it. |
+| [`every_grid_kind_line_option_and_guide_paints`](../../../src/ui/shell.rs#L13301) | A smoke test over every grid kind (perspective, flat, isometric following the camera, a full-canvas room), walls, infinite/diagonal/centre lines, keyed grids with ghosts either side of the frame and snapping: all paint under both tools, and the two walls are still there. |
+| [`every_guide_kind_paints_and_drags_on_the_canvas`](../../../src/ui/shell.rs#L13366) | Every guide kind paints and drags on the canvas. |
+| [`every_curved_guide_paints_and_moves_by_its_centre_point`](../../../src/ui/shell.rs#L13407) | Every curved guide paints and moves by its centre point. |
+| [`a_grid_that_fills_the_canvas_is_only_its_lines_out_of_the_grid_tool`](../../../src/ui/shell.rs#L13474) | A "fill canvas" one-point grid shows its grabbable four-corner outline only in the Grid tool; under the Pencil it paints just lines: level floor and ceiling lines, plus an even fan of rays every 7.5° that stop short of the vanishing point. |
+| [`an_extra_vanishing_point_drags_along_the_horizon_on_the_canvas`](../../../src/ui/shell.rs#L13525) | Dragging an extra vanishing point sideways (and a bit off) slides it along the horizon to the pointer's x while it stays exactly on the horizon, and the grid itself doesn't move. |
+| [`a_rect_dragged_on_the_canvas_lies_on_the_grid`](../../../src/ui/shell.rs#L13564) | With snapping on, a Rectangle shape dragged over a one-point floor grid previews on the grid's plane mid-drag and paints a trapezoid that follows the leaning column (ink near the far edge, bare at the flat rectangle's corner). |
 
 **Test helpers** (used only by the tests above):
 
-- [`frame`](../../../src/ui/shell.rs#L12868) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
-- [`state`](../../../src/ui/shell.rs#L12877) — a test state with panels hidden, 12 frames, playhead on frame 0.
-- [`texts`](../../../src/ui/shell.rs#L12994) — every painted text with its rectangle.
-- [`find`](../../../src/ui/shell.rs#L12998) — Find.
-- [`last_glyphs`](../../../src/ui/shell.rs#L13174) — Last glyphs.
-- [`grid_shapes`](../../../src/ui/shell.rs#L13425) — runs a frame that paints only the perspective grids (via `draw_perspective_grids` on a background painter) and returns the shapes.
+- [`frame`](../../../src/ui/shell.rs#L12903) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
+- [`state`](../../../src/ui/shell.rs#L12912) — a test state with panels hidden, 12 frames, playhead on frame 0.
+- [`texts`](../../../src/ui/shell.rs#L13029) — every painted text with its rectangle.
+- [`find`](../../../src/ui/shell.rs#L13033) — Find.
+- [`last_glyphs`](../../../src/ui/shell.rs#L13209) — Last glyphs.
+- [`grid_shapes`](../../../src/ui/shell.rs#L13460) — runs a frame that paints only the perspective grids (via `draw_perspective_grids` on a background painter) and returns the shapes.
 
-**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L12866)
+**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L12901)
 
 ### `mod onion_tests`
 
@@ -5077,28 +5077,28 @@ Run with `cargo test ui::shell::onion_tests` · 7 tests
 
 | Test | What it checks |
 |---|---|
-| [`a_pin_gets_a_ghost_in_its_own_colour_and_everything_paints`](../../../src/ui/shell.rs#L13578) | A visible onion pin gets a ghost in the pin's own colour (not the "previous frames" tint), an ordinary lit offset gets the normal tint, and an offset that is hidden with its pin switched off gets no ghost; the onion panel also draws. |
-| [`the_current_drawing_paints_over_every_ghost`](../../../src/ui/shell.rs#L13623) | Past, future and pinned ghosts are all painted before the current drawing, so no ghost covers the lines being drawn; a pin uses its own opacity (0.4 → alpha 102), not the bars'. |
-| [`the_strip_fits_the_default_panel`](../../../src/ui/shell.rs#L13770) | The onion strip fits in the default 232 px panel width and is exactly numbers + gap + bars tall. |
-| [`numbers_light_offsets_and_zero_switches_the_skin`](../../../src/ui/shell.rs#L13777) | Clicking the 0 number turns the onion skin on and off; clicking another number toggles only that offset (−5 lights, +1 goes dark) and leaves the others alone. |
-| [`alt_click_shows_one_offset_and_again_brings_the_rest_back`](../../../src/ui/shell.rs#L13793) | Alt-clicking a number shows that offset alone ("solo"), and Alt-clicking it again restores exactly the offsets that were shown before. |
-| [`a_press_sets_a_bar_and_a_sweep_sets_every_bar_it_crosses`](../../../src/ui/shell.rs#L13803) | Clicking a bar sets that offset's opacity to the click height; one fast drag from +1 (high) to +8 (low) sets every bar in between along a straight falling line with none skipped, and doesn't touch the past side. |
-| [`a_layer_with_its_onion_on_ghosts_under_its_own_drawing`](../../../src/ui/shell.rs#L13823) | A non-active layer whose own onion switch is on gets ghosts painted just under its own drawing (and below the active layer's ghosts), while a layer with its onion off gets none. |
+| [`a_pin_gets_a_ghost_in_its_own_colour_and_everything_paints`](../../../src/ui/shell.rs#L13613) | A visible onion pin gets a ghost in the pin's own colour (not the "previous frames" tint), an ordinary lit offset gets the normal tint, and an offset that is hidden with its pin switched off gets no ghost; the onion panel also draws. |
+| [`the_current_drawing_paints_over_every_ghost`](../../../src/ui/shell.rs#L13658) | Past, future and pinned ghosts are all painted before the current drawing, so no ghost covers the lines being drawn; a pin uses its own opacity (0.4 → alpha 102), not the bars'. |
+| [`the_strip_fits_the_default_panel`](../../../src/ui/shell.rs#L13805) | The onion strip fits in the default 232 px panel width and is exactly numbers + gap + bars tall. |
+| [`numbers_light_offsets_and_zero_switches_the_skin`](../../../src/ui/shell.rs#L13812) | Clicking the 0 number turns the onion skin on and off; clicking another number toggles only that offset (−5 lights, +1 goes dark) and leaves the others alone. |
+| [`alt_click_shows_one_offset_and_again_brings_the_rest_back`](../../../src/ui/shell.rs#L13828) | Alt-clicking a number shows that offset alone ("solo"), and Alt-clicking it again restores exactly the offsets that were shown before. |
+| [`a_press_sets_a_bar_and_a_sweep_sets_every_bar_it_crosses`](../../../src/ui/shell.rs#L13838) | Clicking a bar sets that offset's opacity to the click height; one fast drag from +1 (high) to +8 (low) sets every bar in between along a straight falling line with none skipped, and doesn't touch the past side. |
+| [`a_layer_with_its_onion_on_ghosts_under_its_own_drawing`](../../../src/ui/shell.rs#L13858) | A non-active layer whose own onion switch is on gets ghosts painted just under its own drawing (and below the active layer's ghosts), while a layer with its onion off gets none. |
 
 **Test helpers** (used only by the tests above):
 
-- [`strip_frame`](../../../src/ui/shell.rs#L13680) — runs one frame with only the onion strip inside a 232 px wide area, with Alt held or not, and returns the strip's rectangle.
-- [`new`](../../../src/ui/shell.rs#L13712) — makes the context and a default onion config and lays the strip out once.
-- [`col_x`](../../../src/ui/shell.rs#L13719) — the x at the centre of column `i` (17 columns: −8 … +8).
-- [`num`](../../../src/ui/shell.rs#L13725) — the screen point of the number in column `i`.
-- [`bar`](../../../src/ui/shell.rs#L13730) — the screen point at height `v` (0–1) of column `i`'s bar.
-- [`frame`](../../../src/ui/shell.rs#L13734) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
-- [`button`](../../../src/ui/shell.rs#L13738) — builds a primary-button press or release event with given modifiers.
-- [`stroke`](../../../src/ui/shell.rs#L13749) — presses at the first point, moves through the rest (one frame each), releases at the last, then runs a settle frame.
-- [`click`](../../../src/ui/shell.rs#L13759) — a press and its release, one frame each.
-- [`col`](../../../src/ui/shell.rs#L13765) — turns an offset (−8 … +8) into its column index (0 … 16).
+- [`strip_frame`](../../../src/ui/shell.rs#L13715) — runs one frame with only the onion strip inside a 232 px wide area, with Alt held or not, and returns the strip's rectangle.
+- [`new`](../../../src/ui/shell.rs#L13747) — makes the context and a default onion config and lays the strip out once.
+- [`col_x`](../../../src/ui/shell.rs#L13754) — the x at the centre of column `i` (17 columns: −8 … +8).
+- [`num`](../../../src/ui/shell.rs#L13760) — the screen point of the number in column `i`.
+- [`bar`](../../../src/ui/shell.rs#L13765) — the screen point at height `v` (0–1) of column `i`'s bar.
+- [`frame`](../../../src/ui/shell.rs#L13769) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
+- [`button`](../../../src/ui/shell.rs#L13773) — builds a primary-button press or release event with given modifiers.
+- [`stroke`](../../../src/ui/shell.rs#L13784) — presses at the first point, moves through the rest (one frame each), releases at the last, then runs a settle frame.
+- [`click`](../../../src/ui/shell.rs#L13794) — a press and its release, one frame each.
+- [`col`](../../../src/ui/shell.rs#L13800) — turns an offset (−8 … +8) into its column index (0 … 16).
 
-**Test-only types and constants:** [`Strip`](../../../src/ui/shell.rs#L13705)
+**Test-only types and constants:** [`Strip`](../../../src/ui/shell.rs#L13740)
 
 ### `mod fade_tests`
 
@@ -5106,7 +5106,7 @@ Run with `cargo test ui::shell::fade_tests` · 1 tests
 
 | Test | What it checks |
 |---|---|
-| [`other_layers_paint_at_their_fade_and_the_active_one_at_full`](../../../src/ui/shell.rs#L13900) | With fading on (above 0.25, below 0.5), the active layer paints at full alpha 255, the layer above at 25 % and the layer below at 50 %. |
+| [`other_layers_paint_at_their_fade_and_the_active_one_at_full`](../../../src/ui/shell.rs#L13935) | With fading on (above 0.25, below 0.5), the active layer paints at full alpha 255, the layer above at 25 % and the layer below at 50 %. |
 
 ### `mod panel_drag_tests`
 
@@ -5114,20 +5114,20 @@ Run with `cargo test ui::shell::panel_drag_tests` · 6 tests
 
 | Test | What it checks |
 |---|---|
-| [`the_onion_bars_grow_with_the_panel_and_pins_squeeze_them`](../../../src/ui/shell.rs#L13997) | Dragging the Onion panel's bottom edge down 80 px makes it 80 px taller and the bars take all of that height (the Reset button below them moves by the same amount); the panel doesn't creep at rest, and adding two pins keeps the panel's height while the bars shrink to make room. |
-| [`dragging_the_body_leaves_the_panel_where_it_is`](../../../src/ui/shell.rs#L14077) | A drag that starts on the panel's bottom margin or on empty space just above the onion numbers does not move the panel. |
-| [`dragging_the_title_bar_moves_the_panel`](../../../src/ui/shell.rs#L14092) | A 40 px diagonal drag on the title bar moves the panel by exactly (40, 40). |
-| [`controls_under_the_catcher_still_work`](../../../src/ui/shell.rs#L14098) | A click on the onion strip inside the panel body still changes the onion settings, so the drag catcher doesn't block the panel's own controls. |
-| [`the_edges_still_resize`](../../../src/ui/shell.rs#L14118) | Dragging the left edge outwards widens the panel to the left while its right edge stays put. |
-| [`dragging_the_menu_strip_leaves_it_where_it_is`](../../../src/ui/shell.rs#L14127) | The top menu strip starts one padding in from the top-left corner and stays there when dragged from its margin or from the gap between its menus. |
+| [`the_onion_bars_grow_with_the_panel_and_pins_squeeze_them`](../../../src/ui/shell.rs#L14032) | Dragging the Onion panel's bottom edge down 80 px makes it 80 px taller and the bars take all of that height (the Reset button below them moves by the same amount); the panel doesn't creep at rest, and adding two pins keeps the panel's height while the bars shrink to make room. |
+| [`dragging_the_body_leaves_the_panel_where_it_is`](../../../src/ui/shell.rs#L14112) | A drag that starts on the panel's bottom margin or on empty space just above the onion numbers does not move the panel. |
+| [`dragging_the_title_bar_moves_the_panel`](../../../src/ui/shell.rs#L14127) | A 40 px diagonal drag on the title bar moves the panel by exactly (40, 40). |
+| [`controls_under_the_catcher_still_work`](../../../src/ui/shell.rs#L14133) | A click on the onion strip inside the panel body still changes the onion settings, so the drag catcher doesn't block the panel's own controls. |
+| [`the_edges_still_resize`](../../../src/ui/shell.rs#L14153) | Dragging the left edge outwards widens the panel to the left while its right edge stays put. |
+| [`dragging_the_menu_strip_leaves_it_where_it_is`](../../../src/ui/shell.rs#L14162) | The top menu strip starts one padding in from the top-left corner and stays there when dragged from its margin or from the gap between its menus. |
 
 **Test helpers** (used only by the tests above):
 
-- [`frame`](../../../src/ui/shell.rs#L13962) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
-- [`frame_shapes`](../../../src/ui/shell.rs#L13966) — runs one frame on a 1600 × 900 screen that draws only the Onion panel (via `panel_window` at (300, 200), 252 px wide) and returns the painted shapes.
-- [`reset_y`](../../../src/ui/shell.rs#L13984) — the y of the Onion panel's "Reset" text, which sits right under the bars and so shows how tall the bars are.
-- [`panel_rect`](../../../src/ui/shell.rs#L14044) — reads the Onion panel's current rectangle from egui's memory.
-- [`drag`](../../../src/ui/shell.rs#L14051) — press at `from`, move by `by` over 10 frames, release, settle a frame.
+- [`frame`](../../../src/ui/shell.rs#L13997) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
+- [`frame_shapes`](../../../src/ui/shell.rs#L14001) — runs one frame on a 1600 × 900 screen that draws only the Onion panel (via `panel_window` at (300, 200), 252 px wide) and returns the painted shapes.
+- [`reset_y`](../../../src/ui/shell.rs#L14019) — the y of the Onion panel's "Reset" text, which sits right under the bars and so shows how tall the bars are.
+- [`panel_rect`](../../../src/ui/shell.rs#L14079) — reads the Onion panel's current rectangle from egui's memory.
+- [`drag`](../../../src/ui/shell.rs#L14086) — press at `from`, move by `by` over 10 frames, release, settle a frame.
 
 ### `mod panel_padding_tests`
 
@@ -5135,30 +5135,30 @@ Run with `cargo test ui::shell::panel_padding_tests` · 10 tests
 
 | Test | What it checks |
 |---|---|
-| [`a_panel_near_another_settles_a_padding_from_it`](../../../src/ui/shell.rs#L14192) | A panel let go near another panel (below it or beside it, even overlapping a little) snaps to one padding away from it, but one dropped right on top of it or well clear is left alone; the window edge beats a neighbour, and a panel caught between two neighbours hangs from the one above. |
-| [`a_panel_near_an_edge_settles_at_the_padding`](../../../src/ui/shell.rs#L14218) | A panel within reach of the right, bottom or top edge snaps to exactly the padding from it (clear of the top bar), while one out in the open, already in place, or too far away gets no new position. |
-| [`under_the_top_bar_the_bar_is_the_edge`](../../../src/ui/shell.rs#L14228) | Near the top-left, the bottom of the top bar acts as the edge: a panel just under it, or overlapping it, snaps to one padding below the bar. |
-| [`a_new_padding_moves_the_panels_it_held`](../../../src/ui/shell.rs#L14236) | When the padding changes from 8 to 40, panels that were held at the old padding (left, right, and under the moved bar) move to the new one however far, and a free panel stays where it is. |
-| [`the_first_layout_keeps_the_padding`](../../../src/ui/shell.rs#L14275) | On first open, the top bar sits 8 px from the corner, the Tools panel 8 px under the bar, and the Layers column 8 px from the top-right corner. |
-| [`a_panel_let_go_near_an_edge_settles_at_the_padding_and_no_nearer`](../../../src/ui/shell.rs#L14309) | While held near the right edge the Layers panel follows the pointer, but once let go it snaps to 8 px from the edge; dragged past the edge it still ends 8 px in; dropped in the open it stays exactly where it was let go. |
-| [`changing_the_padding_moves_the_bar_and_the_panels_it_held`](../../../src/ui/shell.rs#L14328) | Setting the padding to 30 moves the top bar, the Tools panel, the right column and the Brush panel stacked under Tools to their 30 px positions within a few frames. |
-| [`the_first_layout_stacks_the_panels_a_padding_apart`](../../../src/ui/shell.rs#L14349) | On first open, panels stacked in a column (Tools/Brush, Layers/Onion/Camera/X-sheet) are exactly one padding apart and no two panels overlap. |
-| [`a_panel_let_go_under_another_settles_a_padding_below_it`](../../../src/ui/shell.rs#L14372) | Dragging the Brush panel to 20 px under Tools and letting go snaps it to 8 px under Tools. |
-| [`a_panel_resized_past_its_limits_stays_put`](../../../src/ui/shell.rs#L14407) | In the laid-out window, with the padding: an edge dragged past a panel's narrowest, its widest or the padding stops there, and the panel's other edges stay put, while held and once let go. |
+| [`a_panel_near_another_settles_a_padding_from_it`](../../../src/ui/shell.rs#L14227) | A panel let go near another panel (below it or beside it, even overlapping a little) snaps to one padding away from it, but one dropped right on top of it or well clear is left alone; the window edge beats a neighbour, and a panel caught between two neighbours hangs from the one above. |
+| [`a_panel_near_an_edge_settles_at_the_padding`](../../../src/ui/shell.rs#L14253) | A panel within reach of the right, bottom or top edge snaps to exactly the padding from it (clear of the top bar), while one out in the open, already in place, or too far away gets no new position. |
+| [`under_the_top_bar_the_bar_is_the_edge`](../../../src/ui/shell.rs#L14263) | Near the top-left, the bottom of the top bar acts as the edge: a panel just under it, or overlapping it, snaps to one padding below the bar. |
+| [`a_new_padding_moves_the_panels_it_held`](../../../src/ui/shell.rs#L14271) | When the padding changes from 8 to 40, panels that were held at the old padding (left, right, and under the moved bar) move to the new one however far, and a free panel stays where it is. |
+| [`the_first_layout_keeps_the_padding`](../../../src/ui/shell.rs#L14310) | On first open, the top bar sits 8 px from the corner, the Tools panel 8 px under the bar, and the Layers column 8 px from the top-right corner. |
+| [`a_panel_let_go_near_an_edge_settles_at_the_padding_and_no_nearer`](../../../src/ui/shell.rs#L14344) | While held near the right edge the Layers panel follows the pointer, but once let go it snaps to 8 px from the edge; dragged past the edge it still ends 8 px in; dropped in the open it stays exactly where it was let go. |
+| [`changing_the_padding_moves_the_bar_and_the_panels_it_held`](../../../src/ui/shell.rs#L14363) | Setting the padding to 30 moves the top bar, the Tools panel, the right column and the Brush panel stacked under Tools to their 30 px positions within a few frames. |
+| [`the_first_layout_stacks_the_panels_a_padding_apart`](../../../src/ui/shell.rs#L14384) | On first open, panels stacked in a column (Tools/Brush, Layers/Onion/Camera/X-sheet) are exactly one padding apart and no two panels overlap. |
+| [`a_panel_let_go_under_another_settles_a_padding_below_it`](../../../src/ui/shell.rs#L14407) | Dragging the Brush panel to 20 px under Tools and letting go snaps it to 8 px under Tools. |
+| [`a_panel_resized_past_its_limits_stays_put`](../../../src/ui/shell.rs#L14442) | In the laid-out window, with the padding: an edge dragged past a panel's narrowest, its widest or the padding stops there, and the panel's other edges stay put, while held and once let go. |
 
 **Test helpers** (used only by the tests above):
 
-- [`edges`](../../../src/ui/shell.rs#L14177) — builds a `PanelEdges` (the test screen, padding 8, the test top bar, and an optional old padding `was`).
-- [`panel`](../../../src/ui/shell.rs#L14181) — reads the Timeline panel's rectangle from egui's memory.
-- [`padded_pos_alone`](../../../src/ui/shell.rs#L14185) — calls `padded_pos` with no other panels around.
-- [`run`](../../../src/ui/shell.rs#L14244) — runs one frame on the 1400 × 900 screen that calls the given `show` function, and returns the shapes.
-- [`rect`](../../../src/ui/shell.rs#L14253) — reads an area's rectangle (by egui `Id`) from egui's memory.
-- [`setup`](../../../src/ui/shell.rs#L14257) — a test state with a 1920 × 1080 project loaded and a themed context.
-- [`layers`](../../../src/ui/shell.rs#L14268) — the egui `Id` of the Layers panel's area.
-- [`drag_to`](../../../src/ui/shell.rs#L14287) — drags a panel by its title bar so its top-left heads for `to`, and returns its rect while still held and after letting go.
-- [`drag_edge`](../../../src/ui/shell.rs#L14382) — Press at `from`, on a panel's resize handle, and drag `by`; the panel's rect after each frame of the drag, and once let go.
+- [`edges`](../../../src/ui/shell.rs#L14212) — builds a `PanelEdges` (the test screen, padding 8, the test top bar, and an optional old padding `was`).
+- [`panel`](../../../src/ui/shell.rs#L14216) — reads the Timeline panel's rectangle from egui's memory.
+- [`padded_pos_alone`](../../../src/ui/shell.rs#L14220) — calls `padded_pos` with no other panels around.
+- [`run`](../../../src/ui/shell.rs#L14279) — runs one frame on the 1400 × 900 screen that calls the given `show` function, and returns the shapes.
+- [`rect`](../../../src/ui/shell.rs#L14288) — reads an area's rectangle (by egui `Id`) from egui's memory.
+- [`setup`](../../../src/ui/shell.rs#L14292) — a test state with a 1920 × 1080 project loaded and a themed context.
+- [`layers`](../../../src/ui/shell.rs#L14303) — the egui `Id` of the Layers panel's area.
+- [`drag_to`](../../../src/ui/shell.rs#L14322) — drags a panel by its title bar so its top-left heads for `to`, and returns its rect while still held and after letting go.
+- [`drag_edge`](../../../src/ui/shell.rs#L14417) — Press at `from`, on a panel's resize handle, and drag `by`; the panel's rect after each frame of the drag, and once let go.
 
-**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L14174), [`BAR`](../../../src/ui/shell.rs#L14175)
+**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L14209), [`BAR`](../../../src/ui/shell.rs#L14210)
 
 ### `mod size_strip_tests`
 
@@ -5166,23 +5166,23 @@ Run with `cargo test ui::shell::size_strip_tests` · 6 tests
 
 | Test | What it checks |
 |---|---|
-| [`the_strip_offers_sizes_drawn_at_pins_and_removes_them`](../../../src/ui/shell.rs#L14498) | Sizes drawn at show under the slider: a click draws at one, a right-click pins it, and a pinned size shows once, with its pin. |
-| [`the_screen_size_lock_sits_at_the_end_of_the_size_row`](../../../src/ui/shell.rs#L14543) | The lock to screen size is an icon at the end of the Size row, not a line of its own, and clicking it turns the lock on and off. |
-| [`the_size_slider_marks_pinned_and_recent_sizes_where_the_handle_sits`](../../../src/ui/shell.rs#L14605) | The slider draws one accent tick for each pinned size and one faint tick for each recent (unpinned) size, each exactly where the handle sits at that size; the ticks don't move when the size changes, and they're painted after (on top of) the slider handle. |
-| [`long_values_leave_the_tools_panel_its_width`](../../../src/ui/shell.rs#L14647) | Long decimal values such as radius 16.89237 or opacity 0.92254 don't make the Tools panel grow, even over 20 frames (guards against a slider feeding its own overflow back and widening the panel every frame). |
-| [`the_tools_panel_goes_no_wider_than_its_cap`](../../../src/ui/shell.rs#L14670) | Dragging the Tools panel's right edge 1200 px out widens it, but never past `TOOLS_MAX_W` plus its margins. |
-| [`the_strip_keeps_to_one_row`](../../../src/ui/shell.rs#L14702) | With five pinned and five recent sizes, all pinned sizes show and every size that shows is on the same single row (recent ones only as many as fit). |
+| [`the_strip_offers_sizes_drawn_at_pins_and_removes_them`](../../../src/ui/shell.rs#L14533) | Sizes drawn at show under the slider: a click draws at one, a right-click pins it, and a pinned size shows once, with its pin. |
+| [`the_screen_size_lock_sits_at_the_end_of_the_size_row`](../../../src/ui/shell.rs#L14578) | The lock to screen size is an icon at the end of the Size row, not a line of its own, and clicking it turns the lock on and off. |
+| [`the_size_slider_marks_pinned_and_recent_sizes_where_the_handle_sits`](../../../src/ui/shell.rs#L14640) | The slider draws one accent tick for each pinned size and one faint tick for each recent (unpinned) size, each exactly where the handle sits at that size; the ticks don't move when the size changes, and they're painted after (on top of) the slider handle. |
+| [`long_values_leave_the_tools_panel_its_width`](../../../src/ui/shell.rs#L14682) | Long decimal values such as radius 16.89237 or opacity 0.92254 don't make the Tools panel grow, even over 20 frames (guards against a slider feeding its own overflow back and widening the panel every frame). |
+| [`the_tools_panel_goes_no_wider_than_its_cap`](../../../src/ui/shell.rs#L14705) | Dragging the Tools panel's right edge 1200 px out widens it, but never past `TOOLS_MAX_W` plus its margins. |
+| [`the_strip_keeps_to_one_row`](../../../src/ui/shell.rs#L14737) | With five pinned and five recent sizes, all pinned sizes show and every size that shows is on the same single row (recent ones only as many as fit). |
 
 **Test helpers** (used only by the tests above):
 
-- [`frame`](../../../src/ui/shell.rs#L14455) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
-- [`text_pos`](../../../src/ui/shell.rs#L14468) — the centre of the painted text exactly equal to `text`, if any.
-- [`find`](../../../src/ui/shell.rs#L14469) — Find.
-- [`click`](../../../src/ui/shell.rs#L14483) — a press and its release, one frame each.
-- [`all`](../../../src/ui/shell.rs#L14560) — flattens every painted shape (unpacking nested `Shape::Vec` groups) into one list.
-- [`walk`](../../../src/ui/shell.rs#L14561) — Walk.
-- [`marks`](../../../src/ui/shell.rs#L14575) — finds the short vertical line segments drawn in a given colour (the slider's size ticks) and returns each one's x and middle y.
-- [`handle_x`](../../../src/ui/shell.rs#L14592) — the x of the Size slider's round handle on the row at height `y`.
+- [`frame`](../../../src/ui/shell.rs#L14490) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
+- [`text_pos`](../../../src/ui/shell.rs#L14503) — the centre of the painted text exactly equal to `text`, if any.
+- [`find`](../../../src/ui/shell.rs#L14504) — Find.
+- [`click`](../../../src/ui/shell.rs#L14518) — a press and its release, one frame each.
+- [`all`](../../../src/ui/shell.rs#L14595) — flattens every painted shape (unpacking nested `Shape::Vec` groups) into one list.
+- [`walk`](../../../src/ui/shell.rs#L14596) — Walk.
+- [`marks`](../../../src/ui/shell.rs#L14610) — finds the short vertical line segments drawn in a given colour (the slider's size ticks) and returns each one's x and middle y.
+- [`handle_x`](../../../src/ui/shell.rs#L14627) — the x of the Size slider's round handle on the row at height `y`.
 
 ### `mod stroke_source_tests`
 
@@ -5190,17 +5190,17 @@ Run with `cargo test ui::shell::stroke_source_tests` · 6 tests
 
 | Test | What it checks |
 |---|---|
-| [`a_pen_frame_without_packets_adds_nothing`](../../../src/ui/shell.rs#L14749) | The "wobble" regression: on a frame where the pen sent no packets, a pen stroke adds no point at all (it doesn't fall back to the pixel-rounded cursor) and stays a pen stroke. |
-| [`a_pen_frame_takes_every_packet_and_only_packets`](../../../src/ui/shell.rs#L14757) | A pen frame with two packets adds exactly those two points, at their sub-pixel positions with pressure data, and ignores the cursor. |
-| [`an_untrusted_pen_hands_over_to_the_cursor_for_good`](../../../src/ui/shell.rs#L14772) | When the pen's screen mapping stops agreeing with the cursor, the stroke switches to the cursor once and stays on it, even if good packets arrive later in the same stroke. |
-| [`a_cursor_stroke_ignores_packets`](../../../src/ui/shell.rs#L14787) | A stroke that is already drawing from the cursor uses the cursor position and ignores any pen packets. |
-| [`a_cursor_trailing_a_fast_pen_still_agrees`](../../../src/ui/shell.rs#L14811) | The fast-flick regression: a cursor lagging 12 ms behind the newest packet (far beyond the tolerance in distance) still lies on the pen's path, even rounded to whole pixels, so the pen keeps the stroke. |
-| [`a_path_away_from_the_cursor_disagrees`](../../../src/ui/shell.rs#L14827) | A pen path that is Y-flipped (a buggy driver), or offset sideways by 1.5× the tolerance, or empty, is judged not to agree with the cursor; a single packet 3 px away does agree. |
+| [`a_pen_frame_without_packets_adds_nothing`](../../../src/ui/shell.rs#L14784) | The "wobble" regression: on a frame where the pen sent no packets, a pen stroke adds no point at all (it doesn't fall back to the pixel-rounded cursor) and stays a pen stroke. |
+| [`a_pen_frame_takes_every_packet_and_only_packets`](../../../src/ui/shell.rs#L14792) | A pen frame with two packets adds exactly those two points, at their sub-pixel positions with pressure data, and ignores the cursor. |
+| [`an_untrusted_pen_hands_over_to_the_cursor_for_good`](../../../src/ui/shell.rs#L14807) | When the pen's screen mapping stops agreeing with the cursor, the stroke switches to the cursor once and stays on it, even if good packets arrive later in the same stroke. |
+| [`a_cursor_stroke_ignores_packets`](../../../src/ui/shell.rs#L14822) | A stroke that is already drawing from the cursor uses the cursor position and ignores any pen packets. |
+| [`a_cursor_trailing_a_fast_pen_still_agrees`](../../../src/ui/shell.rs#L14846) | The fast-flick regression: a cursor lagging 12 ms behind the newest packet (far beyond the tolerance in distance) still lies on the pen's path, even rounded to whole pixels, so the pen keeps the stroke. |
+| [`a_path_away_from_the_cursor_disagrees`](../../../src/ui/shell.rs#L14862) | A pen path that is Y-flipped (a buggy driver), or offset sideways by 1.5× the tolerance, or empty, is judged not to agree with the cursor; a single packet 3 px away does agree. |
 
 **Test helpers** (used only by the tests above):
 
-- [`packet`](../../../src/ui/shell.rs#L14733) — a `PenPacket` at (x, y) with half pressure and no tilt or rotation.
-- [`flick`](../../../src/ui/shell.rs#L14798) — 32 points 50 px apart along a gentle curve, standing in for a fast pen flick.
+- [`packet`](../../../src/ui/shell.rs#L14768) — a `PenPacket` at (x, y) with half pressure and no tilt or rotation.
+- [`flick`](../../../src/ui/shell.rs#L14833) — 32 points 50 px apart along a gentle curve, standing in for a fast pen flick.
 
 ### `mod stroke_latency_tests`
 
@@ -5208,17 +5208,17 @@ Run with `cargo test ui::shell::stroke_latency_tests` · 2 tests
 
 | Test | What it checks |
 |---|---|
-| [`a_stroke_s_ink_goes_up_on_the_frame_it_is_drawn`](../../../src/ui/shell.rs#L14902) | Every brush engine: each move frame sends its own ink, and leaves nothing for the next frame to send. The regression this pins: the texture sync ran before the frame's samples were painted, so every stroke showed a frame behind the pen. |
-| [`the_live_tail_draws_in_its_slot`](../../../src/ui/shell.rs#L14934) | The live tail goes where `paint_canvas` kept its place — under the overlays painted after it, not on top of everything. |
+| [`a_stroke_s_ink_goes_up_on_the_frame_it_is_drawn`](../../../src/ui/shell.rs#L14937) | Every brush engine: each move frame sends its own ink, and leaves nothing for the next frame to send. The regression this pins: the texture sync ran before the frame's samples were painted, so every stroke showed a frame behind the pen. |
+| [`the_live_tail_draws_in_its_slot`](../../../src/ui/shell.rs#L14969) | The live tail goes where `paint_canvas` kept its place — under the overlays painted after it, not on top of everything. |
 
 **Test helpers** (used only by the tests above):
 
-- [`frame`](../../../src/ui/shell.rs#L14849) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
-- [`run`](../../../src/ui/shell.rs#L14855) — runs one frame on the 1400 × 900 screen that calls the given `show` function, and returns the shapes.
-- [`button`](../../../src/ui/shell.rs#L14869) — builds a primary-button press or release event with given modifiers.
-- [`stroke`](../../../src/ui/shell.rs#L14880) — presses at the first point, moves through the rest (one frame each), releases at the last, then runs a settle frame.
+- [`frame`](../../../src/ui/shell.rs#L14884) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
+- [`run`](../../../src/ui/shell.rs#L14890) — runs one frame on the 1400 × 900 screen that calls the given `show` function, and returns the shapes.
+- [`button`](../../../src/ui/shell.rs#L14904) — builds a primary-button press or release event with given modifiers.
+- [`stroke`](../../../src/ui/shell.rs#L14915) — presses at the first point, moves through the rest (one frame each), releases at the last, then runs a settle frame.
 
-**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L14847)
+**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L14882)
 
 ### `mod new_project_tests`
 
@@ -5226,16 +5226,16 @@ Run with `cargo test ui::shell::new_project_tests` · 4 tests
 
 | Test | What it checks |
 |---|---|
-| [`dialog_draws_saved_presets_and_a_rename_in_progress`](../../../src/ui/shell.rs#L14988) | With three saved presets and one being renamed, the dialog stays open, keeps all three presets, gives the rename box keyboard focus, and starts on the starred (default) preset's size, 1080 × 1920. |
-| [`clipboard_button_takes_the_image_size_as_it_is`](../../../src/ui/shell.rs#L15044) | The button shows the clipboard image's size ("Clipboard 1000×2000"), and clicking it sets that exact width and height, without flipping a portrait image to match the current landscape setting. |
-| [`clipboard_button_does_nothing_without_an_image`](../../../src/ui/shell.rs#L15060) | With no image on the clipboard, clicking the button leaves the size unchanged. |
-| [`an_oversized_clipboard_image_fits_the_side_limit`](../../../src/ui/shell.rs#L15073) | `fit_side` leaves a normal size alone and scales an oversized one down, keeping its shape, so its longest side is `MAX_SIDE` (16384) and no side drops below 1. |
+| [`dialog_draws_saved_presets_and_a_rename_in_progress`](../../../src/ui/shell.rs#L15023) | With three saved presets and one being renamed, the dialog stays open, keeps all three presets, gives the rename box keyboard focus, and starts on the starred (default) preset's size, 1080 × 1920. |
+| [`clipboard_button_takes_the_image_size_as_it_is`](../../../src/ui/shell.rs#L15079) | The button shows the clipboard image's size ("Clipboard 1000×2000"), and clicking it sets that exact width and height, without flipping a portrait image to match the current landscape setting. |
+| [`clipboard_button_does_nothing_without_an_image`](../../../src/ui/shell.rs#L15095) | With no image on the clipboard, clicking the button leaves the size unchanged. |
+| [`an_oversized_clipboard_image_fits_the_side_limit`](../../../src/ui/shell.rs#L15108) | `fit_side` leaves a normal size alone and scales an oversized one down, keeping its shape, so its longest side is `MAX_SIDE` (16384) and no side drops below 1. |
 
 **Test helpers** (used only by the tests above):
 
-- [`preset`](../../../src/ui/shell.rs#L14977) — builds a `ProjectPreset` with a name, size, 24 fps and whether it is the starred default.
-- [`draw`](../../../src/ui/shell.rs#L15016) — runs one frame of just the dialog on a 1600 × 1000 screen and returns the centre of the first text containing `find`, if drawn.
-- [`click`](../../../src/ui/shell.rs#L15031) — a press and its release, one frame each.
+- [`preset`](../../../src/ui/shell.rs#L15012) — builds a `ProjectPreset` with a name, size, 24 fps and whether it is the starred default.
+- [`draw`](../../../src/ui/shell.rs#L15051) — runs one frame of just the dialog on a 1600 × 1000 screen and returns the centre of the first text containing `find`, if drawn.
+- [`click`](../../../src/ui/shell.rs#L15066) — a press and its release, one frame each.
 
 ### `mod timeline_panel_tests`
 
@@ -5243,18 +5243,18 @@ Run with `cargo test ui::shell::timeline_panel_tests` · 3 tests
 
 | Test | What it checks |
 |---|---|
-| [`dragging_a_side_edge_keeps_the_height`](../../../src/ui/shell.rs#L15136) | With the theme causing a title-bar shortfall, dragging the right edge 60 px or the left edge 40 px moves that edge to follow the pointer and leaves the panel's height unchanged. |
-| [`dragging_the_top_or_bottom_edge_moves_just_that_edge`](../../../src/ui/shell.rs#L15154) | Dragging the top edge up 30 px moves only the top (the bottom stays), and dragging the bottom edge up 50 px moves only the bottom (the top stays). |
-| [`the_insert_before_button_adds_frames_at_the_start`](../../../src/ui/shell.rs#L15173) | With frame step 2 and two layers, clicking the toolbar's "insert before" button adds two blank frames in front of the first drawing on every layer and moves the playhead with the old first frame (to frame 2). |
+| [`dragging_a_side_edge_keeps_the_height`](../../../src/ui/shell.rs#L15171) | With the theme causing a title-bar shortfall, dragging the right edge 60 px or the left edge 40 px moves that edge to follow the pointer and leaves the panel's height unchanged. |
+| [`dragging_the_top_or_bottom_edge_moves_just_that_edge`](../../../src/ui/shell.rs#L15189) | Dragging the top edge up 30 px moves only the top (the bottom stays), and dragging the bottom edge up 50 px moves only the bottom (the top stays). |
+| [`the_insert_before_button_adds_frames_at_the_start`](../../../src/ui/shell.rs#L15208) | With frame step 2 and two layers, clicking the toolbar's "insert before" button adds two blank frames in front of the first drawing on every layer and moves the playhead with the old first frame (to frame 2). |
 
 **Test helpers** (used only by the tests above):
 
-- [`frame`](../../../src/ui/shell.rs#L15090) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
-- [`panel`](../../../src/ui/shell.rs#L15099) — reads the Timeline panel's rectangle from egui's memory.
-- [`drag`](../../../src/ui/shell.rs#L15106) — press at `from`, move by `by` over 10 frames, release, settle a frame.
-- [`setup`](../../../src/ui/shell.rs#L15123) — a test state with a 1920 × 1080 project loaded and a themed context.
+- [`frame`](../../../src/ui/shell.rs#L15125) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
+- [`panel`](../../../src/ui/shell.rs#L15134) — reads the Timeline panel's rectangle from egui's memory.
+- [`drag`](../../../src/ui/shell.rs#L15141) — press at `from`, move by `by` over 10 frames, release, settle a frame.
+- [`setup`](../../../src/ui/shell.rs#L15158) — a test state with a 1920 × 1080 project loaded and a themed context.
 
-**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L15088)
+**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L15123)
 
 ### `mod layers_panel_tests`
 
@@ -5262,42 +5262,42 @@ Run with `cargo test ui::shell::layers_panel_tests` · 16 tests
 
 | Test | What it checks |
 |---|---|
-| [`clipped_and_alpha_locked_layers_are_marked_in_the_panel`](../../../src/ui/shell.rs#L15291) | The clip and alpha-lock icons appear once each (the toolbar buttons); turning clip on for one layer and alpha lock on another adds one mark for each on those rows. |
-| [`ctrl_click_picks_and_a_group_folds`](../../../src/ui/shell.rs#L15348) | Ctrl-clicking Alpha makes it active while Charlie stays picked; grouping the two makes "Group 1" with an open-folder icon; folding the group hides its layers' rows but not Bravo. |
-| [`the_list_scrolls_to_a_layer_selected_by_key`](../../../src/ui/shell.rs#L15394) | With 23 layers the list starts scrolled to the top row; selecting the bottom layer by keyboard action scrolls the list (animated, so it runs 60 frames) until Alpha is visible. |
-| [`the_mini_bar_names_the_active_layer`](../../../src/ui/shell.rs#L15421) | With panels hidden, the mini timeline bar shows the active layer's name next to a stack icon, and cuts a long name short with "…". |
-| [`dragging_a_layer_name_onto_another_row_reorders_in_one_undo`](../../../src/ui/shell.rs#L15450) | Dragging Alpha's name onto Charlie's row moves Alpha to the top, selects it, and a single undo puts the original order back. |
-| [`a_click_on_a_name_still_selects_and_a_double_click_renames`](../../../src/ui/shell.rs#L15472) | A plain click on a name selects that layer without reordering anything, and a double-click opens the rename box on that row. |
-| [`f2_renames_the_active_layer_typing_over_its_name`](../../../src/ui/shell.rs#L15494) | F2 through the real key handling: the hidden panel comes back, the whole name is picked, and what is typed replaces it. |
-| [`the_toolbar_clips_every_picked_layer`](../../../src/ui/shell.rs#L15572) | With all layers picked and only some clipped, the toolbar's clip button turns clip on for all of them, and a second click turns it off for all. |
-| [`a_faded_layer_shows_its_opacity_on_its_row`](../../../src/ui/shell.rs#L15585) | No percentage shows at full opacity; setting a layer to 40 % opacity shows "40%" on its row. |
-| [`a_row_s_opacity_drags_that_layer_alone`](../../../src/ui/shell.rs#L15598) | Dragging the "40%" on Alpha's row to the right raises only Alpha (other picked layers stay at 40 %) up to 100 %, adds no undo step mid-drag but exactly one when let go, the % disappears once at full and released, and undo restores 40 %. |
-| [`the_dots_open_the_layer_menu`](../../../src/ui/shell.rs#L15636) | Clicking the ⋮ button on a row opens that layer's menu, and its "Rename" opens the rename box for that layer. |
-| [`ctrl_wheel_over_a_row_sets_its_opacity_in_one_undo_step`](../../../src/ui/shell.rs#L15663) | Ctrl and the wheel over a row: that layer's opacity, 5% a notch, as one undo step for the whole turn of the wheel. No other layer moves. |
-| [`the_plain_wheel_over_a_row_leaves_its_opacity`](../../../src/ui/shell.rs#L15684) | The plain wheel over the rows still only scrolls the list. |
-| [`wheel_steps_land_on_whole_fives_and_stay_in_range`](../../../src/ui/shell.rs#L15692) | Wheel steps land on whole fives and stay in range. |
-| [`the_row_s_cleanup_button_adds_a_linked_layer`](../../../src/ui/shell.rs#L15706) | Every row has a "keys with" dropdown; clicking Alpha's cleanup button adds an "Alpha clean" layer whose keys follow Alpha (`keys_from` is Alpha's uid). |
-| [`the_folded_sections_still_draw`](../../../src/ui/shell.rs#L15723) | A smoke test: the layer Transform and Canvas sections draw on their own without panicking. |
+| [`clipped_and_alpha_locked_layers_are_marked_in_the_panel`](../../../src/ui/shell.rs#L15326) | The clip and alpha-lock icons appear once each (the toolbar buttons); turning clip on for one layer and alpha lock on another adds one mark for each on those rows. |
+| [`ctrl_click_picks_and_a_group_folds`](../../../src/ui/shell.rs#L15383) | Ctrl-clicking Alpha makes it active while Charlie stays picked; grouping the two makes "Group 1" with an open-folder icon; folding the group hides its layers' rows but not Bravo. |
+| [`the_list_scrolls_to_a_layer_selected_by_key`](../../../src/ui/shell.rs#L15429) | With 23 layers the list starts scrolled to the top row; selecting the bottom layer by keyboard action scrolls the list (animated, so it runs 60 frames) until Alpha is visible. |
+| [`the_mini_bar_names_the_active_layer`](../../../src/ui/shell.rs#L15456) | With panels hidden, the mini timeline bar shows the active layer's name next to a stack icon, and cuts a long name short with "…". |
+| [`dragging_a_layer_name_onto_another_row_reorders_in_one_undo`](../../../src/ui/shell.rs#L15485) | Dragging Alpha's name onto Charlie's row moves Alpha to the top, selects it, and a single undo puts the original order back. |
+| [`a_click_on_a_name_still_selects_and_a_double_click_renames`](../../../src/ui/shell.rs#L15507) | A plain click on a name selects that layer without reordering anything, and a double-click opens the rename box on that row. |
+| [`f2_renames_the_active_layer_typing_over_its_name`](../../../src/ui/shell.rs#L15529) | F2 through the real key handling: the hidden panel comes back, the whole name is picked, and what is typed replaces it. |
+| [`the_toolbar_clips_every_picked_layer`](../../../src/ui/shell.rs#L15607) | With all layers picked and only some clipped, the toolbar's clip button turns clip on for all of them, and a second click turns it off for all. |
+| [`a_faded_layer_shows_its_opacity_on_its_row`](../../../src/ui/shell.rs#L15620) | No percentage shows at full opacity; setting a layer to 40 % opacity shows "40%" on its row. |
+| [`a_row_s_opacity_drags_that_layer_alone`](../../../src/ui/shell.rs#L15633) | Dragging the "40%" on Alpha's row to the right raises only Alpha (other picked layers stay at 40 %) up to 100 %, adds no undo step mid-drag but exactly one when let go, the % disappears once at full and released, and undo restores 40 %. |
+| [`the_dots_open_the_layer_menu`](../../../src/ui/shell.rs#L15671) | Clicking the ⋮ button on a row opens that layer's menu, and its "Rename" opens the rename box for that layer. |
+| [`ctrl_wheel_over_a_row_sets_its_opacity_in_one_undo_step`](../../../src/ui/shell.rs#L15698) | Ctrl and the wheel over a row: that layer's opacity, 5% a notch, as one undo step for the whole turn of the wheel. No other layer moves. |
+| [`the_plain_wheel_over_a_row_leaves_its_opacity`](../../../src/ui/shell.rs#L15719) | The plain wheel over the rows still only scrolls the list. |
+| [`wheel_steps_land_on_whole_fives_and_stay_in_range`](../../../src/ui/shell.rs#L15727) | Wheel steps land on whole fives and stay in range. |
+| [`the_row_s_cleanup_button_adds_a_linked_layer`](../../../src/ui/shell.rs#L15741) | Every row has a "keys with" dropdown; clicking Alpha's cleanup button adds an "Alpha clean" layer whose keys follow Alpha (`keys_from` is Alpha's uid). |
+| [`the_folded_sections_still_draw`](../../../src/ui/shell.rs#L15758) | A smoke test: the layer Transform and Canvas sections draw on their own without panicking. |
 
 **Test helpers** (used only by the tests above):
 
-- [`frame`](../../../src/ui/shell.rs#L15231) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
-- [`setup`](../../../src/ui/shell.rs#L15246) — a test state with a 1920 × 1080 project loaded and a themed context.
-- [`panel_count`](../../../src/ui/shell.rs#L15265) — counts the texts painted inside the Layers panel that contain a given icon glyph or string.
-- [`find`](../../../src/ui/shell.rs#L15270) — Find.
-- [`panel_shows`](../../../src/ui/shell.rs#L15286) — whether `panel_count` is above zero.
-- [`names`](../../../src/ui/shell.rs#L15306) — the layer names in stack order (bottom first).
-- [`name_rect`](../../../src/ui/shell.rs#L15313) — where a layer's name label (also its drag handle) was painted inside the Layers panel; panics if it wasn't.
-- [`find`](../../../src/ui/shell.rs#L15314) — Find.
-- [`button`](../../../src/ui/shell.rs#L15336) — builds a primary-button press or release event with given modifiers.
-- [`find`](../../../src/ui/shell.rs#L15426) — Find.
-- [`text_rects`](../../../src/ui/shell.rs#L15531) — runs a frame and returns every painted text with its rectangle.
-- [`find`](../../../src/ui/shell.rs#L15532) — Find.
-- [`click`](../../../src/ui/shell.rs#L15553) — a press and its release, one frame each.
-- [`on_row`](../../../src/ui/shell.rs#L15560) — the position of a glyph painted on the same line as a given layer's name; panics if there's none.
-- [`ctrl_wheel_at`](../../../src/ui/shell.rs#L15646) — A Ctrl+wheel over `at`, `notches` up (negative: down); `ctrl` false sends the plain wheel.
+- [`frame`](../../../src/ui/shell.rs#L15266) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
+- [`setup`](../../../src/ui/shell.rs#L15281) — a test state with a 1920 × 1080 project loaded and a themed context.
+- [`panel_count`](../../../src/ui/shell.rs#L15300) — counts the texts painted inside the Layers panel that contain a given icon glyph or string.
+- [`find`](../../../src/ui/shell.rs#L15305) — Find.
+- [`panel_shows`](../../../src/ui/shell.rs#L15321) — whether `panel_count` is above zero.
+- [`names`](../../../src/ui/shell.rs#L15341) — the layer names in stack order (bottom first).
+- [`name_rect`](../../../src/ui/shell.rs#L15348) — where a layer's name label (also its drag handle) was painted inside the Layers panel; panics if it wasn't.
+- [`find`](../../../src/ui/shell.rs#L15349) — Find.
+- [`button`](../../../src/ui/shell.rs#L15371) — builds a primary-button press or release event with given modifiers.
+- [`find`](../../../src/ui/shell.rs#L15461) — Find.
+- [`text_rects`](../../../src/ui/shell.rs#L15566) — runs a frame and returns every painted text with its rectangle.
+- [`find`](../../../src/ui/shell.rs#L15567) — Find.
+- [`click`](../../../src/ui/shell.rs#L15588) — a press and its release, one frame each.
+- [`on_row`](../../../src/ui/shell.rs#L15595) — the position of a glyph painted on the same line as a given layer's name; panics if there's none.
+- [`ctrl_wheel_at`](../../../src/ui/shell.rs#L15681) — A Ctrl+wheel over `at`, `notches` up (negative: down); `ctrl` false sends the plain wheel.
 
-**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L15227), [`NAMES`](../../../src/ui/shell.rs#L15228)
+**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L15262), [`NAMES`](../../../src/ui/shell.rs#L15263)
 
 ### `mod lasso_options_tests`
 
@@ -5305,12 +5305,12 @@ Run with `cargo test ui::shell::lasso_options_tests` · 1 tests
 
 | Test | What it checks |
 |---|---|
-| [`all_frames_is_offered_and_counts_the_drawings`](../../../src/ui/shell.rs#L15767) | With the Lasso active, the panel offers an "All frames" checkbox and shows no count while it's off; once on, it says "Applies to 3 drawings on this layer". |
+| [`all_frames_is_offered_and_counts_the_drawings`](../../../src/ui/shell.rs#L15802) | With the Lasso active, the panel offers an "All frames" checkbox and shows no count while it's off; once on, it says "Applies to 3 drawings on this layer". |
 
 **Test helpers** (used only by the tests above):
 
-- [`texts`](../../../src/ui/shell.rs#L15747) — every painted text with its rectangle.
-- [`walk`](../../../src/ui/shell.rs#L15748) — Walk.
+- [`texts`](../../../src/ui/shell.rs#L15782) — every painted text with its rectangle.
+- [`walk`](../../../src/ui/shell.rs#L15783) — Walk.
 
 ### `mod fill_tests`
 
@@ -5318,26 +5318,26 @@ Run with `cargo test ui::shell::fill_tests` · 6 tests
 
 | Test | What it checks |
 |---|---|
-| [`dragging_a_fill_press_sideways_shuts_the_gap`](../../../src/ui/shell.rs#L15829) | Pressing the bucket inside a box with a 4 px hole and dragging sideways raises the gap-closing setting to 4 live, so the fill turns red inside but doesn't leak out; letting go ends the drag with exactly one undo step. |
-| [`the_grain_slider_brings_its_options_and_specks_the_bucket`](../../../src/ui/shell.rs#L15890) | The Fill options show "Grain" but hide grain size/contrast/boil while grain is 0; pressing the Grain slider raises grain and shows those options; a bucket fill on the bare canvas is then red everywhere but with uneven alpha (paper specks). |
-| [`quick_taps_on_different_spots_are_not_a_double_click`](../../../src/ui/shell.rs#L15970) | In lasso-fill mode, three fast taps on different spots (quicker than egui's double-click time) add three polygon corners and don't close the polygon early. |
-| [`a_lasso_drag_fills_what_it_goes_round`](../../../src/ui/shell.rs#L15981) | Dragging a lasso around a square fills inside it red, nothing outside, in one undo step, and clears the lasso afterwards. |
-| [`taps_make_a_polygon_that_fills_on_the_first_corner`](../../../src/ui/shell.rs#L16000) | Unhurried taps lay out triangle corners without filling anything yet; tapping the first corner again closes the polygon and fills inside the triangle only. |
-| [`a_double_click_closes_a_polygon_fill`](../../../src/ui/shell.rs#L16018) | After two corners, a double-click on a third spot closes the polygon and fills it. |
+| [`dragging_a_fill_press_sideways_shuts_the_gap`](../../../src/ui/shell.rs#L15864) | Pressing the bucket inside a box with a 4 px hole and dragging sideways raises the gap-closing setting to 4 live, so the fill turns red inside but doesn't leak out; letting go ends the drag with exactly one undo step. |
+| [`the_grain_slider_brings_its_options_and_specks_the_bucket`](../../../src/ui/shell.rs#L15925) | The Fill options show "Grain" but hide grain size/contrast/boil while grain is 0; pressing the Grain slider raises grain and shows those options; a bucket fill on the bare canvas is then red everywhere but with uneven alpha (paper specks). |
+| [`quick_taps_on_different_spots_are_not_a_double_click`](../../../src/ui/shell.rs#L16005) | In lasso-fill mode, three fast taps on different spots (quicker than egui's double-click time) add three polygon corners and don't close the polygon early. |
+| [`a_lasso_drag_fills_what_it_goes_round`](../../../src/ui/shell.rs#L16016) | Dragging a lasso around a square fills inside it red, nothing outside, in one undo step, and clears the lasso afterwards. |
+| [`taps_make_a_polygon_that_fills_on_the_first_corner`](../../../src/ui/shell.rs#L16035) | Unhurried taps lay out triangle corners without filling anything yet; tapping the first corner again closes the polygon and fills inside the triangle only. |
+| [`a_double_click_closes_a_polygon_fill`](../../../src/ui/shell.rs#L16053) | After two corners, a double-click on a third spot closes the polygon and fills it. |
 
 **Test helpers** (used only by the tests above):
 
-- [`frame`](../../../src/ui/shell.rs#L15804) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
-- [`button`](../../../src/ui/shell.rs#L15813) — builds a primary-button press or release event with given modifiers.
-- [`px`](../../../src/ui/shell.rs#L15822) — reads the RGBA of one pixel of the current frame's cell.
-- [`text_rects`](../../../src/ui/shell.rs#L15867) — runs a frame and returns every painted text with its rectangle.
-- [`walk`](../../../src/ui/shell.rs#L15868) — Walk.
-- [`lasso_state`](../../../src/ui/shell.rs#L15935) — a state with panels hidden and the Fill tool chosen twice (which swaps it to lasso mode, asserted), red, plus a context after one frame.
-- [`at`](../../../src/ui/shell.rs#L15948) — converts a document point to its screen position.
-- [`click`](../../../src/ui/shell.rs#L15953) — a press and its release, one frame each.
-- [`tap`](../../../src/ui/shell.rs#L15960) — a click followed by 60 empty frames, so the next press is too late to count as a double- or triple-click.
+- [`frame`](../../../src/ui/shell.rs#L15839) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
+- [`button`](../../../src/ui/shell.rs#L15848) — builds a primary-button press or release event with given modifiers.
+- [`px`](../../../src/ui/shell.rs#L15857) — reads the RGBA of one pixel of the current frame's cell.
+- [`text_rects`](../../../src/ui/shell.rs#L15902) — runs a frame and returns every painted text with its rectangle.
+- [`walk`](../../../src/ui/shell.rs#L15903) — Walk.
+- [`lasso_state`](../../../src/ui/shell.rs#L15970) — a state with panels hidden and the Fill tool chosen twice (which swaps it to lasso mode, asserted), red, plus a context after one frame.
+- [`at`](../../../src/ui/shell.rs#L15983) — converts a document point to its screen position.
+- [`click`](../../../src/ui/shell.rs#L15988) — a press and its release, one frame each.
+- [`tap`](../../../src/ui/shell.rs#L15995) — a click followed by 60 empty frames, so the next press is too late to count as a double- or triple-click.
 
-**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L15801), [`RED`](../../../src/ui/shell.rs#L15802)
+**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L15836), [`RED`](../../../src/ui/shell.rs#L15837)
 
 ### `mod wheel_tests`
 
@@ -5345,20 +5345,20 @@ Run with `cargo test ui::shell::wheel_tests` · 5 tests
 
 | Test | What it checks |
 |---|---|
-| [`the_plain_wheel_still_steps_frames`](../../../src/ui/shell.rs#L16110) | Turning the plain wheel down one notch moves one frame forward, two notches moves two. |
-| [`shift_wheel_jumps_through_the_linked_drawings`](../../../src/ui/shell.rs#L16123) | On an empty cleanup layer linked to the rough, Shift + wheel jumps between the rough's drawings (0 → 3 → 9), stops at the last one, goes back with wheel up, never changes layer, and does nothing once the link is removed. |
-| [`ctrl_wheel_zooms_the_view_about_the_pointer`](../../../src/ui/shell.rs#L16146) | Ctrl + wheel zooms in (by more than 1.3× for two notches) without changing frame, keeping the document point under the pointer fixed on screen. |
-| [`a_remapped_slot_does_its_new_job`](../../../src/ui/shell.rs#L16162) | After remapping the plain wheel to "layers" and Alt to "brush size", the plain wheel walks down and up the layers without changing frame, and Alt + wheel up makes the brush bigger. |
-| [`over_the_timeline_alt_pans_and_shift_jumps`](../../../src/ui/shell.rs#L16182) | Over the Timeline tracks, Alt + wheel scrolls the tracks sideways without changing frame, and Shift + wheel no longer pans but jumps to the rough's next drawing (only once the layer is linked). |
+| [`the_plain_wheel_still_steps_frames`](../../../src/ui/shell.rs#L16145) | Turning the plain wheel down one notch moves one frame forward, two notches moves two. |
+| [`shift_wheel_jumps_through_the_linked_drawings`](../../../src/ui/shell.rs#L16158) | On an empty cleanup layer linked to the rough, Shift + wheel jumps between the rough's drawings (0 → 3 → 9), stops at the last one, goes back with wheel up, never changes layer, and does nothing once the link is removed. |
+| [`ctrl_wheel_zooms_the_view_about_the_pointer`](../../../src/ui/shell.rs#L16181) | Ctrl + wheel zooms in (by more than 1.3× for two notches) without changing frame, keeping the document point under the pointer fixed on screen. |
+| [`a_remapped_slot_does_its_new_job`](../../../src/ui/shell.rs#L16197) | After remapping the plain wheel to "layers" and Alt to "brush size", the plain wheel walks down and up the layers without changing frame, and Alt + wheel up makes the brush bigger. |
+| [`over_the_timeline_alt_pans_and_shift_jumps`](../../../src/ui/shell.rs#L16217) | Over the Timeline tracks, Alt + wheel scrolls the tracks sideways without changing frame, and Shift + wheel no longer pans but jumps to the rough's next drawing (only once the layer is linked). |
 
 **Test helpers** (used only by the tests above):
 
-- [`mods`](../../../src/ui/shell.rs#L16043) — builds an `egui::Modifiers` with Ctrl (and Command), Shift and Alt as asked.
-- [`frame`](../../../src/ui/shell.rs#L16054) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
-- [`turn`](../../../src/ui/shell.rs#L16075) — moves the pointer to a point, then sends a `MouseWheel` event of `notches` lines (positive = up) with the modifiers held.
-- [`state`](../../../src/ui/shell.rs#L16091) — a test state with panels hidden, 12 frames, playhead on frame 0.
+- [`mods`](../../../src/ui/shell.rs#L16078) — builds an `egui::Modifiers` with Ctrl (and Command), Shift and Alt as asked.
+- [`frame`](../../../src/ui/shell.rs#L16089) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
+- [`turn`](../../../src/ui/shell.rs#L16110) — moves the pointer to a point, then sends a `MouseWheel` event of `notches` lines (positive = up) with the modifiers held.
+- [`state`](../../../src/ui/shell.rs#L16126) — a test state with panels hidden, 12 frames, playhead on frame 0.
 
-**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L16040), [`AT`](../../../src/ui/shell.rs#L16041)
+**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L16075), [`AT`](../../../src/ui/shell.rs#L16076)
 
 ### `mod button_drag_tests`
 
@@ -5366,34 +5366,34 @@ Run with `cargo test ui::shell::button_drag_tests` · 15 tests
 
 | Test | What it checks |
 |---|---|
-| [`a_middle_drag_scrubs_by_default_and_draws_nothing`](../../../src/ui/shell.rs#L16262) | By default a 35 px middle-button drag scrubs the playhead (to frame 3) instead of panning, and paints nothing (no new cell, no stroke left over). |
-| [`a_right_drag_picks_from_the_pie_by_default`](../../../src/ui/shell.rs#L16276) | By default a right-button drag picks a colour from the palette pie (here the third swatch), draws nothing and adds no undo step. |
-| [`a_button_bound_to_pan_still_pans`](../../../src/ui/shell.rs#L16289) | With the middle button set to Pan in settings, a middle drag pans the view by the drag distance and doesn't change frame. |
-| [`settings_shows_the_button_pickers`](../../../src/ui/shell.rs#L16301) | A smoke test: the Settings window, with its button-drag pickers, draws for two frames without panicking. |
-| [`holding_space_pans_a_pen_drag_and_draws_nothing`](../../../src/ui/shell.rs#L16378) | With Space bound to pan, a pen drag with Space held pans the view by the drag distance, draws no stroke, and leaves no hold state behind. |
-| [`releasing_space_mid_drag_stops_the_pan_and_draws_nothing_after`](../../../src/ui/shell.rs#L16394) | Like Krita: letting go of Space halfway through the drag stops the pan right there (20 of 40 px) and the rest of that pen-down draws nothing; the next drag is an ordinary stroke again. |
-| [`holding_shift_adjusts_the_brush`](../../../src/ui/shell.rs#L16412) | With Shift bound to "tool adjust", a pen drag with Shift held makes the brush much bigger (over 1.5×) without panning or drawing. |
-| [`a_hold_pan_in_transform_mode_moves_the_layer`](../../../src/ui/shell.rs#L16432) | In layer-transform mode, a Space-held drag moves the layer's transform instead of panning the view. |
-| [`alt_on_a_handle_scales_instead_of_rotating_the_canvas`](../../../src/ui/shell.rs#L16482) | Alt-dragging a selection's corner handle scales the selection rather than doing the Alt "rotate canvas" hold. |
-| [`shift_alt_on_a_handle_beats_intersect`](../../../src/ui/shell.rs#L16494) | Shift+Alt-dragging a handle scales the selection, and the Shift+Alt "intersect" selection mode doesn't kick in and cut the selection away. |
-| [`space_over_a_handle_still_pans`](../../../src/ui/shell.rs#L16505) | With Space bound to pan, a Space-held drag starting on a selection handle pans the view and leaves the selection box alone. |
-| [`a_held_mode_inside_an_unlifted_selection_still_starts_a_shape`](../../../src/ui/shell.rs#L16520) | Inside a selection that hasn't been lifted yet, a drag with the Ctrl+Shift "add" mode held draws a new selection shape (keeping the old area and adding the new) instead of lifting the pixels. |
-| [`a_liquify_drag_moves_the_pixels`](../../../src/ui/shell.rs#L16535) | A Liquify drag pushes a small red square to the right (its alpha-weighted centre moves more than 5 px), the warp stays open without an undo step yet, and the Liquify panel and mesh then draw. |
-| [`the_shape_panel_keeps_a_big_pen_size`](../../../src/ui/shell.rs#L16581) | Showing the Shape tool's Thickness slider doesn't clamp a big brush size (100) down to the slider's range, and switching back to the Pencil keeps it. |
-| [`the_lasso_mode_hold_still_wins_on_the_lasso`](../../../src/ui/shell.rs#L16595) | When Space is bound both to pan and to the Lasso's "add" mode, a Space-held drag on the Lasso uses the selection mode and does not pan. |
+| [`a_middle_drag_scrubs_by_default_and_draws_nothing`](../../../src/ui/shell.rs#L16297) | By default a 35 px middle-button drag scrubs the playhead (to frame 3) instead of panning, and paints nothing (no new cell, no stroke left over). |
+| [`a_right_drag_picks_from_the_pie_by_default`](../../../src/ui/shell.rs#L16311) | By default a right-button drag picks a colour from the palette pie (here the third swatch), draws nothing and adds no undo step. |
+| [`a_button_bound_to_pan_still_pans`](../../../src/ui/shell.rs#L16324) | With the middle button set to Pan in settings, a middle drag pans the view by the drag distance and doesn't change frame. |
+| [`settings_shows_the_button_pickers`](../../../src/ui/shell.rs#L16336) | A smoke test: the Settings window, with its button-drag pickers, draws for two frames without panicking. |
+| [`holding_space_pans_a_pen_drag_and_draws_nothing`](../../../src/ui/shell.rs#L16413) | With Space bound to pan, a pen drag with Space held pans the view by the drag distance, draws no stroke, and leaves no hold state behind. |
+| [`releasing_space_mid_drag_stops_the_pan_and_draws_nothing_after`](../../../src/ui/shell.rs#L16429) | Like Krita: letting go of Space halfway through the drag stops the pan right there (20 of 40 px) and the rest of that pen-down draws nothing; the next drag is an ordinary stroke again. |
+| [`holding_shift_adjusts_the_brush`](../../../src/ui/shell.rs#L16447) | With Shift bound to "tool adjust", a pen drag with Shift held makes the brush much bigger (over 1.5×) without panning or drawing. |
+| [`a_hold_pan_in_transform_mode_moves_the_layer`](../../../src/ui/shell.rs#L16467) | In layer-transform mode, a Space-held drag moves the layer's transform instead of panning the view. |
+| [`alt_on_a_handle_scales_instead_of_rotating_the_canvas`](../../../src/ui/shell.rs#L16517) | Alt-dragging a selection's corner handle scales the selection rather than doing the Alt "rotate canvas" hold. |
+| [`shift_alt_on_a_handle_beats_intersect`](../../../src/ui/shell.rs#L16529) | Shift+Alt-dragging a handle scales the selection, and the Shift+Alt "intersect" selection mode doesn't kick in and cut the selection away. |
+| [`space_over_a_handle_still_pans`](../../../src/ui/shell.rs#L16540) | With Space bound to pan, a Space-held drag starting on a selection handle pans the view and leaves the selection box alone. |
+| [`a_held_mode_inside_an_unlifted_selection_still_starts_a_shape`](../../../src/ui/shell.rs#L16555) | Inside a selection that hasn't been lifted yet, a drag with the Ctrl+Shift "add" mode held draws a new selection shape (keeping the old area and adding the new) instead of lifting the pixels. |
+| [`a_liquify_drag_moves_the_pixels`](../../../src/ui/shell.rs#L16570) | A Liquify drag pushes a small red square to the right (its alpha-weighted centre moves more than 5 px), the warp stays open without an undo step yet, and the Liquify panel and mesh then draw. |
+| [`the_shape_panel_keeps_a_big_pen_size`](../../../src/ui/shell.rs#L16616) | Showing the Shape tool's Thickness slider doesn't clamp a big brush size (100) down to the slider's range, and switching back to the Pencil keeps it. |
+| [`the_lasso_mode_hold_still_wins_on_the_lasso`](../../../src/ui/shell.rs#L16630) | When Space is bound both to pan and to the Lasso's "add" mode, a Space-held drag on the Lasso uses the selection mode and does not pan. |
 
 **Test helpers** (used only by the tests above):
 
-- [`frame`](../../../src/ui/shell.rs#L16219) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
-- [`state`](../../../src/ui/shell.rs#L16228) — a test state with panels hidden, 12 frames, playhead on frame 0.
-- [`drag`](../../../src/ui/shell.rs#L16240) — press at `from`, move by `by` over 10 frames, release, settle a frame.
-- [`frame_mods`](../../../src/ui/shell.rs#L16310) — like `frame` but with keyboard modifiers held for the frame.
-- [`hold_drag`](../../../src/ui/shell.rs#L16328) — a left (pen) drag in four moves with a key and/or modifiers held from before the press; with `let_go_after: Some(n)` the key and modifiers are released after move `n`, mid-drag.
-- [`space_pans`](../../../src/ui/shell.rs#L16371) — resets the shortcuts to defaults, binds Space to canvas pan and Ctrl+Space to play/pause.
-- [`boxed`](../../../src/ui/shell.rs#L16449) — paints a red square at 200–300, selects it with the rectangle Lasso (not lifted), with default shortcuts, and returns the screen points of the selection's bottom-right handle and its middle.
-- [`mods`](../../../src/ui/shell.rs#L16471) — builds an `egui::Modifiers` with Ctrl (and Command), Shift and Alt as asked.
+- [`frame`](../../../src/ui/shell.rs#L16254) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
+- [`state`](../../../src/ui/shell.rs#L16263) — a test state with panels hidden, 12 frames, playhead on frame 0.
+- [`drag`](../../../src/ui/shell.rs#L16275) — press at `from`, move by `by` over 10 frames, release, settle a frame.
+- [`frame_mods`](../../../src/ui/shell.rs#L16345) — like `frame` but with keyboard modifiers held for the frame.
+- [`hold_drag`](../../../src/ui/shell.rs#L16363) — a left (pen) drag in four moves with a key and/or modifiers held from before the press; with `let_go_after: Some(n)` the key and modifiers are released after move `n`, mid-drag.
+- [`space_pans`](../../../src/ui/shell.rs#L16406) — resets the shortcuts to defaults, binds Space to canvas pan and Ctrl+Space to play/pause.
+- [`boxed`](../../../src/ui/shell.rs#L16484) — paints a red square at 200–300, selects it with the rectangle Lasso (not lifted), with default shortcuts, and returns the screen points of the selection's bottom-right handle and its middle.
+- [`mods`](../../../src/ui/shell.rs#L16506) — builds an `egui::Modifiers` with Ctrl (and Command), Shift and Alt as asked.
 
-**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L16217)
+**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L16252)
 
 ### `mod tool_button_tests`
 
@@ -5401,11 +5401,11 @@ Run with `cargo test ui::shell::tool_button_tests` · 1 tests
 
 | Test | What it checks |
 |---|---|
-| [`a_stabilized_pen_shows_a_dot_on_its_button`](../../../src/ui/shell.rs#L16627) | No dots at first; turning the stabilizer on for Ink puts one accent dot on Ink's button even while the Fill tool is in hand; turning it on for the Eraser too makes two dots. |
+| [`a_stabilized_pen_shows_a_dot_on_its_button`](../../../src/ui/shell.rs#L16662) | No dots at first; turning the stabilizer on for Ink puts one accent dot on Ink's button even while the Fill tool is in hand; turning it on for the Eraser too makes two dots. |
 
 **Test helpers** (used only by the tests above):
 
-- [`dots`](../../../src/ui/shell.rs#L16616) — counts the accent-coloured circles of radius `STABILIZED_DOT_R` (the stabilizer marks) in a list of shapes.
+- [`dots`](../../../src/ui/shell.rs#L16651) — counts the accent-coloured circles of radius `STABILIZED_DOT_R` (the stabilizer marks) in a list of shapes.
 
 ### `mod shortcut_clash_tests`
 
@@ -5413,18 +5413,18 @@ Run with `cargo test ui::shell::shortcut_clash_tests` · 3 tests
 
 | Test | What it checks |
 |---|---|
-| [`a_clean_map_flags_nothing`](../../../src/ui/shell.rs#L16715) | With no shared shortcuts, nothing mentions "clash", the Edit menu has no warning dot, and the full list (e.g. "Tool: Eraser") shows. |
-| [`the_keys_tab_groups_and_searches`](../../../src/ui/shell.rs#L16727) | The Keys tab lists bindings under group rows; the search box keeps the ones whose name, group or combo matches, and says when none do. |
-| [`a_shared_combo_is_counted_flagged_and_filterable`](../../../src/ui/shell.rs#L16759) | Giving Ink the Pencil's key shows "2 shortcuts clash", a warning icon on both rows and the dot on the Edit menu; the "clashes only" filter shows just the two clashing rows; fixing the clash removes the summary, the dot and the filter's effect. |
+| [`a_clean_map_flags_nothing`](../../../src/ui/shell.rs#L16750) | With no shared shortcuts, nothing mentions "clash", the Edit menu has no warning dot, and the full list (e.g. "Tool: Eraser") shows. |
+| [`the_keys_tab_groups_and_searches`](../../../src/ui/shell.rs#L16762) | The Keys tab lists bindings under group rows; the search box keeps the ones whose name, group or combo matches, and says when none do. |
+| [`a_shared_combo_is_counted_flagged_and_filterable`](../../../src/ui/shell.rs#L16794) | Giving Ink the Pencil's key shows "2 shortcuts clash", a warning icon on both rows and the dot on the Edit menu; the "clashes only" filter shows just the two clashing rows; fixing the clash removes the summary, the dot and the filter's effect. |
 
 **Test helpers** (used only by the tests above):
 
-- [`shapes`](../../../src/ui/shell.rs#L16655) — One frame's painted shapes, flattened.
-- [`walk`](../../../src/ui/shell.rs#L16656) — Walk.
-- [`settle`](../../../src/ui/shell.rs#L16675) — four empty frames of `show`; returns the last frame's shapes.
-- [`texts`](../../../src/ui/shell.rs#L16682) — every painted text with its rectangle.
-- [`edit_dot`](../../../src/ui/shell.rs#L16693) — whether the orange warning dot (radius 3, `theme::warn()` colour) was painted on the Edit menu.
-- [`setup`](../../../src/ui/shell.rs#L16701) — a test state with a 1920 × 1080 project loaded and a themed context.
+- [`shapes`](../../../src/ui/shell.rs#L16690) — One frame's painted shapes, flattened.
+- [`walk`](../../../src/ui/shell.rs#L16691) — Walk.
+- [`settle`](../../../src/ui/shell.rs#L16710) — four empty frames of `show`; returns the last frame's shapes.
+- [`texts`](../../../src/ui/shell.rs#L16717) — every painted text with its rectangle.
+- [`edit_dot`](../../../src/ui/shell.rs#L16728) — whether the orange warning dot (radius 3, `theme::warn()` colour) was painted on the Edit menu.
+- [`setup`](../../../src/ui/shell.rs#L16736) — a test state with a 1920 × 1080 project loaded and a themed context.
 
 ### `mod krita_brush_tests`
 
@@ -5432,35 +5432,35 @@ Run with `cargo test ui::shell::krita_brush_tests` · 12 tests
 
 | Test | What it checks |
 |---|---|
-| [`the_krita_pencil_is_offered_and_paints_through_the_canvas`](../../../src/ui/shell.rs#L16823) | Brush settings offers a "Pencil-5" preset button; once that Krita brush is chosen, a "Krita · Pencil-5 Tilted" summary replaces sliders it ignores (no "Hardness"), and a 180 px drag paints over 100 pixels as exactly one undo step. |
-| [`the_stabilizer_offers_krita_s_options`](../../../src/ui/shell.rs#L16915) | Choosing the Stabilizer smoothing shows Krita's options (Delay, Delay distance, Finish line, Stabilize sensors) instead of the Weighted one's "Tail aggressiveness"; switching to Ink shows Ink's own "Basic" smoothing. |
-| [`noise_options_come_with_noise_and_not_for_krita_brushes`](../../../src/ui/shell.rs#L16936) | For an app brush, "Noise" shows under Grain with its other controls hidden until noise is above 0 (then Noise size, Noise from, Fine, Paper, Stipple appear); a Krita brush shows none of the noise controls. |
-| [`the_brush_picker_offers_krita_presets_and_picks_one`](../../../src/ui/shell.rs#L16974) | The picker shows App and Krita groups and their presets; searching "basic-5" and clicking a preset switches the brush to Krita mode with that preset id while keeping the colour, and shows its summary and "Wash" option; clicking a preset the engine can't paint ("Hairy") changes nothing. |
-| [`the_krita_import_window_imports_and_uses_a_brush`](../../../src/ui/shell.rs#L17005) | Against a fake Krita install: the import button is under the picker and in the File menu (just looking doesn't open the window); the window lists "2 of 3 paint" and hides the unpaintable one, doesn't grow wider over frames, Import copies "My Grain" into the brushes folder and the picker, and Use switches to it. |
-| [`closing_the_krita_import_window_frees_its_thumbnails_a_frame_later`](../../../src/ui/shell.rs#L17083) | Clicking the import window's X closes it, and its thumbnail textures are not freed in the frame that last drew them but all freed the next frame (freeing them early made wgpu reject the frame and close the app). |
-| [`rescanning_brushes_frees_the_pickers_thumbnails_a_frame_later`](../../../src/ui/shell.rs#L17116) | A brush rescan drops an imported brush's thumbnail from the picker (keeping shipped Krita ones), but egui frees that texture only in the following frame, not the one that may have drawn it. |
-| [`the_krita_editor_edits_resets_and_saves`](../../../src/ui/shell.rs#L17142) | In the editor under a picked Krita preset, ticking Wash stores an override the stroke uses (marked "edited", Flow appears); Reset drops it; turning the Speed sensor on for Size adds an override and off again removes it; "Save as new…" saves the edit as its own user preset file that joins the picker under Imported. |
-| [`the_brush_picker_searches_by_name`](../../../src/ui/shell.rs#L17200) | Searching "tilted" shows matching Krita and app presets ("Pencil-5 Tilted", "Tilted") and hides non-matching ones like "Eraser Circle". |
-| [`a_picked_krita_preset_paints_through_the_canvas`](../../../src/ui/shell.rs#L17212) | Picking the shipped wash preset "Basic-2 Opacity" and dragging on the canvas paints over 500 pixels as one undo step. |
-| [`a_missing_library_preset_falls_back`](../../../src/ui/shell.rs#L17236) | A brush pointing at a library preset that no longer exists falls back to the built-in Pencil-5 Tilted brush instead of failing. |
-| [`the_krita_pencil_cursor_is_its_tip_outline`](../../../src/ui/shell.rs#L17267) | Over the canvas, a Krita pencil's cursor is a thin rectangle (its tip's outline, at least 3× longer than wide) centred on the pointer, not the round brush ring. |
+| [`the_krita_pencil_is_offered_and_paints_through_the_canvas`](../../../src/ui/shell.rs#L16858) | Brush settings offers a "Pencil-5" preset button; once that Krita brush is chosen, a "Krita · Pencil-5 Tilted" summary replaces sliders it ignores (no "Hardness"), and a 180 px drag paints over 100 pixels as exactly one undo step. |
+| [`the_stabilizer_offers_krita_s_options`](../../../src/ui/shell.rs#L16950) | Choosing the Stabilizer smoothing shows Krita's options (Delay, Delay distance, Finish line, Stabilize sensors) instead of the Weighted one's "Tail aggressiveness"; switching to Ink shows Ink's own "Basic" smoothing. |
+| [`noise_options_come_with_noise_and_not_for_krita_brushes`](../../../src/ui/shell.rs#L16971) | For an app brush, "Noise" shows under Grain with its other controls hidden until noise is above 0 (then Noise size, Noise from, Fine, Paper, Stipple appear); a Krita brush shows none of the noise controls. |
+| [`the_brush_picker_offers_krita_presets_and_picks_one`](../../../src/ui/shell.rs#L17009) | The picker shows App and Krita groups and their presets; searching "basic-5" and clicking a preset switches the brush to Krita mode with that preset id while keeping the colour, and shows its summary and "Wash" option; clicking a preset the engine can't paint ("Hairy") changes nothing. |
+| [`the_krita_import_window_imports_and_uses_a_brush`](../../../src/ui/shell.rs#L17040) | Against a fake Krita install: the import button is under the picker and in the File menu (just looking doesn't open the window); the window lists "2 of 3 paint" and hides the unpaintable one, doesn't grow wider over frames, Import copies "My Grain" into the brushes folder and the picker, and Use switches to it. |
+| [`closing_the_krita_import_window_frees_its_thumbnails_a_frame_later`](../../../src/ui/shell.rs#L17118) | Clicking the import window's X closes it, and its thumbnail textures are not freed in the frame that last drew them but all freed the next frame (freeing them early made wgpu reject the frame and close the app). |
+| [`rescanning_brushes_frees_the_pickers_thumbnails_a_frame_later`](../../../src/ui/shell.rs#L17151) | A brush rescan drops an imported brush's thumbnail from the picker (keeping shipped Krita ones), but egui frees that texture only in the following frame, not the one that may have drawn it. |
+| [`the_krita_editor_edits_resets_and_saves`](../../../src/ui/shell.rs#L17177) | In the editor under a picked Krita preset, ticking Wash stores an override the stroke uses (marked "edited", Flow appears); Reset drops it; turning the Speed sensor on for Size adds an override and off again removes it; "Save as new…" saves the edit as its own user preset file that joins the picker under Imported. |
+| [`the_brush_picker_searches_by_name`](../../../src/ui/shell.rs#L17235) | Searching "tilted" shows matching Krita and app presets ("Pencil-5 Tilted", "Tilted") and hides non-matching ones like "Eraser Circle". |
+| [`a_picked_krita_preset_paints_through_the_canvas`](../../../src/ui/shell.rs#L17247) | Picking the shipped wash preset "Basic-2 Opacity" and dragging on the canvas paints over 500 pixels as one undo step. |
+| [`a_missing_library_preset_falls_back`](../../../src/ui/shell.rs#L17271) | A brush pointing at a library preset that no longer exists falls back to the built-in Pencil-5 Tilted brush instead of failing. |
+| [`the_krita_pencil_cursor_is_its_tip_outline`](../../../src/ui/shell.rs#L17302) | Over the canvas, a Krita pencil's cursor is a thin rectangle (its tip's outline, at least 3× longer than wide) centred on the pointer, not the round brush ring. |
 
 **Test helpers** (used only by the tests above):
 
-- [`run`](../../../src/ui/shell.rs#L16793) — runs one frame on the 1400 × 900 screen that calls the given `show` function, and returns the shapes.
-- [`walk`](../../../src/ui/shell.rs#L16794) — Walk.
-- [`button`](../../../src/ui/shell.rs#L16813) — builds a primary-button press or release event with given modifiers.
-- [`text_at`](../../../src/ui/shell.rs#L16859) — runs a frame and returns the centre of the text exactly equal to `label`, if drawn.
-- [`walk`](../../../src/ui/shell.rs#L16860) — Walk.
-- [`click_text`](../../../src/ui/shell.rs#L16880) — finds a label with `text_at` (panics if missing), then moves there, presses, releases and settles a frame.
-- [`settle_library`](../../../src/ui/shell.rs#L16888) — polls the brush library's background loader (sleeping 5 ms between polls, up to 30 s) until it has finished, as the app's frames would.
-- [`grow_brush_settings`](../../../src/ui/shell.rs#L16899) — drags the Brush settings window's corner down to the bottom of the screen so the parts below its default height are drawn.
-- [`picker_state`](../../../src/ui/shell.rs#L16959) — a state with panels hidden, the Pencil chosen, Brush settings open and the library loaded, plus a themed context after two frames.
-- [`frame_frees`](../../../src/ui/shell.rs#L17064) — one full app frame (textures synced, then drawn) that returns the texture ids egui freed in it.
-- [`closed_paths`](../../../src/ui/shell.rs#L17244) — runs a frame and returns the points of every closed outline (`Shape::Path` with `closed`) it drew.
-- [`walk`](../../../src/ui/shell.rs#L17245) — Walk.
+- [`run`](../../../src/ui/shell.rs#L16828) — runs one frame on the 1400 × 900 screen that calls the given `show` function, and returns the shapes.
+- [`walk`](../../../src/ui/shell.rs#L16829) — Walk.
+- [`button`](../../../src/ui/shell.rs#L16848) — builds a primary-button press or release event with given modifiers.
+- [`text_at`](../../../src/ui/shell.rs#L16894) — runs a frame and returns the centre of the text exactly equal to `label`, if drawn.
+- [`walk`](../../../src/ui/shell.rs#L16895) — Walk.
+- [`click_text`](../../../src/ui/shell.rs#L16915) — finds a label with `text_at` (panics if missing), then moves there, presses, releases and settles a frame.
+- [`settle_library`](../../../src/ui/shell.rs#L16923) — polls the brush library's background loader (sleeping 5 ms between polls, up to 30 s) until it has finished, as the app's frames would.
+- [`grow_brush_settings`](../../../src/ui/shell.rs#L16934) — drags the Brush settings window's corner down to the bottom of the screen so the parts below its default height are drawn.
+- [`picker_state`](../../../src/ui/shell.rs#L16994) — a state with panels hidden, the Pencil chosen, Brush settings open and the library loaded, plus a themed context after two frames.
+- [`frame_frees`](../../../src/ui/shell.rs#L17099) — one full app frame (textures synced, then drawn) that returns the texture ids egui freed in it.
+- [`closed_paths`](../../../src/ui/shell.rs#L17279) — runs a frame and returns the points of every closed outline (`Shape::Path` with `closed`) it drew.
+- [`walk`](../../../src/ui/shell.rs#L17280) — Walk.
 
-**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L16791)
+**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L16826)
 
 ### `mod color_panel_layout_tests`
 
@@ -5468,7 +5468,7 @@ Run with `cargo test ui::shell::color_panel_layout_tests` · 1 tests
 
 | Test | What it checks |
 |---|---|
-| [`the_brush_panel_holds_the_wheel_and_fits_a_1080p_screen`](../../../src/ui/shell.rs#L17301) | On a 1080p screen the Brush panel opens under Tools, ends above the bottom edge and clear of the Timeline, is exactly 220 px wide (no row pushes it wider), and there is no separate Color panel, not even in the Panels menu. |
+| [`the_brush_panel_holds_the_wheel_and_fits_a_1080p_screen`](../../../src/ui/shell.rs#L17336) | On a 1080p screen the Brush panel opens under Tools, ends above the bottom edge and clear of the Timeline, is exactly 220 px wide (no row pushes it wider), and there is no separate Color panel, not even in the Panels menu. |
 
 ### `mod camera_panel_tests`
 
@@ -5476,30 +5476,30 @@ Run with `cargo test ui::shell::camera_panel_tests` · 13 tests
 
 | Test | What it checks |
 |---|---|
-| [`the_panel_jumps_from_camera_key_to_camera_key`](../../../src/ui/shell.rs#L17396) | With camera keys on frames 3 and 7, the panel's next/previous-key buttons jump the playhead 3 → 7 → 3, and the (unbound by default) next/prev camera-key actions do the same. |
-| [`a_preset_gives_the_camera_a_frame_of_its_own`](../../../src/ui/shell.rs#L17417) | Clicking "Full HD" sets the output size to 1920 × 1080 and the header says so, while the canvas stays 3840 × 2160 and the camera doesn't move. |
-| [`portrait_stands_the_frame_on_end_and_presets_keep_it_so`](../../../src/ui/shell.rs#L17431) | "Portrait" swaps the frame to 1080 × 1920, a later preset (HD 720p) stays portrait (720 × 1280), and "Landscape" turns it back. |
-| [`looking_through_fits_the_camera_s_frame`](../../../src/ui/shell.rs#L17445) | Looking through the camera fits the whole canvas to the view when the camera has no frame of its own, and fits just the 1920 × 1080 frame (centred on the canvas) when it has one. |
-| [`the_framing_buttons_frame_the_canvas`](../../../src/ui/shell.rs#L17464) | For a 1080p frame on the 4K canvas, "Fit" sets zoom 0.5 and centres, "1:1" sets zoom 1 and leaves the position, "Centre" recentres; a square frame fills by height and fits by width; each button is one undo step. |
-| [`the_last_size_set_is_one_click_away_in_a_new_project`](../../../src/ui/shell.rs#L17499) | The last frame size set is remembered for the session; a "Last: 1080×1920" button is not offered while that size is in use, but appears in a newly loaded project (which opens on its canvas size) and applies it. |
-| [`keep_inside_canvas_holds_the_panel_s_edits`](../../../src/ui/shell.rs#L17517) | With "Keep inside canvas" on (the default), panning or zooming the camera is clamped so the frame stays on the canvas; after clicking it off, a pan can go past the edge. |
-| [`the_panel_turns_the_free_camera_box_on_and_off`](../../../src/ui/shell.rs#L17534) | The "Free shape" toggle turns the free-shape camera box mode on and off. |
-| [`the_overlay_is_drawn_inside_the_frame`](../../../src/ui/shell.rs#L17544) | `camera_overlay_lines` returns 14 guide lines (4 thirds lines, 8 safe-area edges, 2 centre lines), all inside the frame, with the thirds a third in and title-safe a tenth in. |
-| [`the_loops_section_says_how_long_the_move_will_run`](../../../src/ui/shell.rs#L17568) | The folded "Over loops" section opens on click; it says "Needs two camera keys" when there aren't two, then how long the stretched move runs ("plays once over 300 frames (12.5s)", 594 with ping-pong), and the header shows the setting ("Over loops · 3×"). |
-| [`the_smooth_path_tick_sets_the_session_option`](../../../src/ui/shell.rs#L17592) | The "Smooth path through keys" checkbox turns the camera's smooth-path option on and off. |
-| [`the_export_dialog_counts_a_stretched_move`](../../../src/ui/shell.rs#L17603) | The MP4 export dialog reports 100 frames for a plain 100-frame move, and 300 frames plus a note that "The camera's move spans 3 loops (Loop)" once the move is stretched over 3 loops. |
-| [`match_canvas_hands_the_frame_back`](../../../src/ui/shell.rs#L17639) | "Match canvas" does nothing when the camera has no frame of its own, and after "Full HD" it removes the frame so output is the canvas size again. |
+| [`the_panel_jumps_from_camera_key_to_camera_key`](../../../src/ui/shell.rs#L17431) | With camera keys on frames 3 and 7, the panel's next/previous-key buttons jump the playhead 3 → 7 → 3, and the (unbound by default) next/prev camera-key actions do the same. |
+| [`a_preset_gives_the_camera_a_frame_of_its_own`](../../../src/ui/shell.rs#L17452) | Clicking "Full HD" sets the output size to 1920 × 1080 and the header says so, while the canvas stays 3840 × 2160 and the camera doesn't move. |
+| [`portrait_stands_the_frame_on_end_and_presets_keep_it_so`](../../../src/ui/shell.rs#L17466) | "Portrait" swaps the frame to 1080 × 1920, a later preset (HD 720p) stays portrait (720 × 1280), and "Landscape" turns it back. |
+| [`looking_through_fits_the_camera_s_frame`](../../../src/ui/shell.rs#L17480) | Looking through the camera fits the whole canvas to the view when the camera has no frame of its own, and fits just the 1920 × 1080 frame (centred on the canvas) when it has one. |
+| [`the_framing_buttons_frame_the_canvas`](../../../src/ui/shell.rs#L17499) | For a 1080p frame on the 4K canvas, "Fit" sets zoom 0.5 and centres, "1:1" sets zoom 1 and leaves the position, "Centre" recentres; a square frame fills by height and fits by width; each button is one undo step. |
+| [`the_last_size_set_is_one_click_away_in_a_new_project`](../../../src/ui/shell.rs#L17534) | The last frame size set is remembered for the session; a "Last: 1080×1920" button is not offered while that size is in use, but appears in a newly loaded project (which opens on its canvas size) and applies it. |
+| [`keep_inside_canvas_holds_the_panel_s_edits`](../../../src/ui/shell.rs#L17552) | With "Keep inside canvas" on (the default), panning or zooming the camera is clamped so the frame stays on the canvas; after clicking it off, a pan can go past the edge. |
+| [`the_panel_turns_the_free_camera_box_on_and_off`](../../../src/ui/shell.rs#L17569) | The "Free shape" toggle turns the free-shape camera box mode on and off. |
+| [`the_overlay_is_drawn_inside_the_frame`](../../../src/ui/shell.rs#L17579) | `camera_overlay_lines` returns 14 guide lines (4 thirds lines, 8 safe-area edges, 2 centre lines), all inside the frame, with the thirds a third in and title-safe a tenth in. |
+| [`the_loops_section_says_how_long_the_move_will_run`](../../../src/ui/shell.rs#L17603) | The folded "Over loops" section opens on click; it says "Needs two camera keys" when there aren't two, then how long the stretched move runs ("plays once over 300 frames (12.5s)", 594 with ping-pong), and the header shows the setting ("Over loops · 3×"). |
+| [`the_smooth_path_tick_sets_the_session_option`](../../../src/ui/shell.rs#L17627) | The "Smooth path through keys" checkbox turns the camera's smooth-path option on and off. |
+| [`the_export_dialog_counts_a_stretched_move`](../../../src/ui/shell.rs#L17638) | The MP4 export dialog reports 100 frames for a plain 100-frame move, and 300 frames plus a note that "The camera's move spans 3 loops (Loop)" once the move is stretched over 3 loops. |
+| [`match_canvas_hands_the_frame_back`](../../../src/ui/shell.rs#L17674) | "Match canvas" does nothing when the camera has no frame of its own, and after "Full HD" it removes the frame so output is the canvas size again. |
 
 **Test helpers** (used only by the tests above):
 
-- [`frame`](../../../src/ui/shell.rs#L17339) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
-- [`walk`](../../../src/ui/shell.rs#L17344) — Walk.
-- [`click`](../../../src/ui/shell.rs#L17369) — a press and its release, one frame each.
-- [`setup`](../../../src/ui/shell.rs#L17386) — a test state with a 1920 × 1080 project loaded and a themed context.
-- [`two_keys`](../../../src/ui/shell.rs#L17555) — makes a 100-frame loop with camera keys on frame 0 and frame 99 (moved 500 px), playhead back on 0.
-- [`walk`](../../../src/ui/shell.rs#L17608) — Walk.
+- [`frame`](../../../src/ui/shell.rs#L17374) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
+- [`walk`](../../../src/ui/shell.rs#L17379) — Walk.
+- [`click`](../../../src/ui/shell.rs#L17404) — a press and its release, one frame each.
+- [`setup`](../../../src/ui/shell.rs#L17421) — a test state with a 1920 × 1080 project loaded and a themed context.
+- [`two_keys`](../../../src/ui/shell.rs#L17590) — makes a 100-frame loop with camera keys on frame 0 and frame 99 (moved 500 px), playhead back on 0.
+- [`walk`](../../../src/ui/shell.rs#L17643) — Walk.
 
-**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L17334)
+**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L17369)
 
 ### `mod camera_frame_drag_tests`
 
@@ -5507,29 +5507,29 @@ Run with `cargo test ui::shell::camera_frame_drag_tests` · 10 tests
 
 | Test | What it checks |
 |---|---|
-| [`with_camera_edit_off_a_drag_over_the_frame_draws`](../../../src/ui/shell.rs#L17706) | With no camera mode on, a drag across the camera frame is an ordinary pencil stroke (pixels painted, camera untouched, one undo step). |
-| [`in_camera_edit_mode_a_drag_inside_the_frame_moves_the_camera_instead`](../../../src/ui/shell.rs#L17716) | In camera edit mode, a drag inside the frame moves the camera by the drag (120, 40 in document units), paints nothing, adds one undo step and clears the drag state. |
-| [`in_camera_edit_mode_a_drag_clear_of_the_frame_still_draws`](../../../src/ui/shell.rs#L17731) | In camera edit mode, a drag outside the frame still paints and leaves the camera alone. |
-| [`a_box_drawn_inside_the_frame_keys_the_camera_into_it`](../../../src/ui/shell.rs#L17756) | In draw-camera mode on frame 12, dragging a box keys the old camera on frame 0 and the box (kept to the frame's 16:9 shape) on frame 12, both easing in and out, paints nothing, in one undo step; frame 6 is in between, and undo removes both keys. |
-| [`a_box_over_a_key_replaces_it`](../../../src/ui/shell.rs#L17792) | A box on a frame that already has a camera key replaces that key and keeps its ease; on a frame without one it adds just one new key (no extra frame-0 key once keys exist), and the previous key shows as a ghost. |
-| [`a_free_box_drawn_on_the_canvas_sizes_the_camera`](../../../src/ui/shell.rs#L17821) | With "Free shape" on, the dragged box (400 × 300) becomes the camera's output size whatever its shape, with one key. |
-| [`a_tap_centres_and_a_box_brought_back_does_nothing`](../../../src/ui/shell.rs#L17836) | A tap in draw-camera mode centres the camera on that point at its current size (one key, one undo); a drag that comes back to where it began shows a box mid-way but keys nothing and adds no undo step. |
-| [`the_ghost_and_the_box_are_drawn`](../../../src/ui/shell.rs#L17894) | Draw-camera mode adds a dashed ghost of the frame the camera comes from (many more line segments), and while a box is being dragged two more four-cornered outlines appear (the two-tone box) on the next frame. |
-| [`draw_camera_and_camera_edit_put_each_other_out`](../../../src/ui/shell.rs#L17925) | Turning on draw-camera mode turns camera edit off, and the reverse, since both claim the plain drag. |
-| [`while_playing_a_press_in_draw_camera_mode_does_nothing`](../../../src/ui/shell.rs#L17936) | During playback, a drag in draw-camera mode neither keys the camera nor paints. |
+| [`with_camera_edit_off_a_drag_over_the_frame_draws`](../../../src/ui/shell.rs#L17741) | With no camera mode on, a drag across the camera frame is an ordinary pencil stroke (pixels painted, camera untouched, one undo step). |
+| [`in_camera_edit_mode_a_drag_inside_the_frame_moves_the_camera_instead`](../../../src/ui/shell.rs#L17751) | In camera edit mode, a drag inside the frame moves the camera by the drag (120, 40 in document units), paints nothing, adds one undo step and clears the drag state. |
+| [`in_camera_edit_mode_a_drag_clear_of_the_frame_still_draws`](../../../src/ui/shell.rs#L17766) | In camera edit mode, a drag outside the frame still paints and leaves the camera alone. |
+| [`a_box_drawn_inside_the_frame_keys_the_camera_into_it`](../../../src/ui/shell.rs#L17791) | In draw-camera mode on frame 12, dragging a box keys the old camera on frame 0 and the box (kept to the frame's 16:9 shape) on frame 12, both easing in and out, paints nothing, in one undo step; frame 6 is in between, and undo removes both keys. |
+| [`a_box_over_a_key_replaces_it`](../../../src/ui/shell.rs#L17827) | A box on a frame that already has a camera key replaces that key and keeps its ease; on a frame without one it adds just one new key (no extra frame-0 key once keys exist), and the previous key shows as a ghost. |
+| [`a_free_box_drawn_on_the_canvas_sizes_the_camera`](../../../src/ui/shell.rs#L17856) | With "Free shape" on, the dragged box (400 × 300) becomes the camera's output size whatever its shape, with one key. |
+| [`a_tap_centres_and_a_box_brought_back_does_nothing`](../../../src/ui/shell.rs#L17871) | A tap in draw-camera mode centres the camera on that point at its current size (one key, one undo); a drag that comes back to where it began shows a box mid-way but keys nothing and adds no undo step. |
+| [`the_ghost_and_the_box_are_drawn`](../../../src/ui/shell.rs#L17929) | Draw-camera mode adds a dashed ghost of the frame the camera comes from (many more line segments), and while a box is being dragged two more four-cornered outlines appear (the two-tone box) on the next frame. |
+| [`draw_camera_and_camera_edit_put_each_other_out`](../../../src/ui/shell.rs#L17960) | Turning on draw-camera mode turns camera edit off, and the reverse, since both claim the plain drag. |
+| [`while_playing_a_press_in_draw_camera_mode_does_nothing`](../../../src/ui/shell.rs#L17971) | During playback, a drag in draw-camera mode neither keys the camera nor paints. |
 
 **Test helpers** (used only by the tests above):
 
-- [`run`](../../../src/ui/shell.rs#L17657) — runs one frame on the 1400 × 900 screen that calls the given `show` function, and returns the shapes.
-- [`drag`](../../../src/ui/shell.rs#L17667) — press at `from`, move by `by` over 10 frames, release, settle a frame.
-- [`setup`](../../../src/ui/shell.rs#L17684) — a test state with a 1920 × 1080 project loaded and a themed context.
-- [`painted`](../../../src/ui/shell.rs#L17699) — counts the pixels with any alpha in a cell.
-- [`keyed_box`](../../../src/ui/shell.rs#L17741) — the document-space top-left and bottom-right corners of the camera frame keyed on a given frame.
-- [`near`](../../../src/ui/shell.rs#L17748) — whether two points are within 1 unit on both axes.
-- [`tally`](../../../src/ui/shell.rs#L17870) — runs a frame and counts closed four-point outlines and line segments painted.
-- [`walk`](../../../src/ui/shell.rs#L17871) — Walk.
+- [`run`](../../../src/ui/shell.rs#L17692) — runs one frame on the 1400 × 900 screen that calls the given `show` function, and returns the shapes.
+- [`drag`](../../../src/ui/shell.rs#L17702) — press at `from`, move by `by` over 10 frames, release, settle a frame.
+- [`setup`](../../../src/ui/shell.rs#L17719) — a test state with a 1920 × 1080 project loaded and a themed context.
+- [`painted`](../../../src/ui/shell.rs#L17734) — counts the pixels with any alpha in a cell.
+- [`keyed_box`](../../../src/ui/shell.rs#L17776) — the document-space top-left and bottom-right corners of the camera frame keyed on a given frame.
+- [`near`](../../../src/ui/shell.rs#L17783) — whether two points are within 1 unit on both axes.
+- [`tally`](../../../src/ui/shell.rs#L17905) — runs a frame and counts closed four-point outlines and line segments painted.
+- [`walk`](../../../src/ui/shell.rs#L17906) — Walk.
 
-**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L17655)
+**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L17690)
 
 ### `mod window_layout_tests`
 
@@ -5537,33 +5537,33 @@ Run with `cargo test ui::shell::window_layout_tests` · 10 tests
 
 | Test | What it checks |
 |---|---|
-| [`a_narrowed_timeline_keeps_its_frame_counter_off_the_buttons`](../../../src/ui/shell.rs#L18042) | Dragging the Timeline panel narrow (to 300 px) keeps the frame counter (clock icon) to the right of the last toolbar button instead of on top of it, and the panel stops before getting narrower than its toolbar. |
-| [`a_layer_row_spans_a_widened_layers_panel`](../../../src/ui/shell.rs#L18060) | After widening the Layers panel to 420 px, the selected row's highlight reaches (nearly) the panel's right edge. |
-| [`x_sheet_stripes_reach_the_panel_edge`](../../../src/ui/shell.rs#L18077) | After widening the X-sheet panel to 400 px, its alternating row stripes all reach the panel's right edge. |
-| [`dragging_settings_sideways_keeps_its_height`](../../../src/ui/shell.rs#L18098) | Widening the Settings window by 80 px, and then dragging it back, changes only its width, never its height (and it can't go narrower than it opened). |
-| [`a_panel_closes_from_its_title_bar_and_the_reset_brings_it_back_fresh`](../../../src/ui/shell.rs#L18138) | Clicking the × in the Layers panel's title bar hides it and nothing of it is drawn; "reset panel layout" brings it back as a fresh window (a new area id) at its first spot. |
-| [`picking_a_scheme_in_settings_restyles_the_app`](../../../src/ui/shell.rs#L18167) | Clicking the "Paper" colour-scheme card switches the scheme and restyles egui and the theme colours at once; "Custom" shows the five colour pickers ("Buttons and fields"…) and uses colours derived from them; setting text colour equal to the panel colour shows a "hard to read" warning. |
-| [`the_pies_tab_sets_a_pies_key`](../../../src/ui/shell.rs#L18223) | A pie's key is set from the Pies tab: its button arms the same capture the Keys tab uses. |
-| [`settings_tabs_switch_and_keep_the_window_size`](../../../src/ui/shell.rs#L18248) | Each tab shows its own sections, a click on a tab switches to it, and the window keeps its size whichever tab is showing. |
-| [`a_long_file_name_is_cut_in_the_middle`](../../../src/ui/shell.rs#L18295) | `ellipsize_middle` leaves short names alone and cuts long ones in the middle with "…" to exactly the asked length, keeping the extension (or the stem's end if there is none), counting characters rather than bytes (Japanese names work). |
-| [`cleanup_layers_leave_the_layers_panel_its_size`](../../../src/ui/shell.rs#L18318) | Adding six cleanup layers in a chain (longer and longer names like "Body clean clean") never changes the Layers panel's size; the list scrolls instead, with the newest top row in view and the original "Body" scrolled away. |
+| [`a_narrowed_timeline_keeps_its_frame_counter_off_the_buttons`](../../../src/ui/shell.rs#L18077) | Dragging the Timeline panel narrow (to 300 px) keeps the frame counter (clock icon) to the right of the last toolbar button instead of on top of it, and the panel stops before getting narrower than its toolbar. |
+| [`a_layer_row_spans_a_widened_layers_panel`](../../../src/ui/shell.rs#L18095) | After widening the Layers panel to 420 px, the selected row's highlight reaches (nearly) the panel's right edge. |
+| [`x_sheet_stripes_reach_the_panel_edge`](../../../src/ui/shell.rs#L18112) | After widening the X-sheet panel to 400 px, its alternating row stripes all reach the panel's right edge. |
+| [`dragging_settings_sideways_keeps_its_height`](../../../src/ui/shell.rs#L18133) | Widening the Settings window by 80 px, and then dragging it back, changes only its width, never its height (and it can't go narrower than it opened). |
+| [`a_panel_closes_from_its_title_bar_and_the_reset_brings_it_back_fresh`](../../../src/ui/shell.rs#L18173) | Clicking the × in the Layers panel's title bar hides it and nothing of it is drawn; "reset panel layout" brings it back as a fresh window (a new area id) at its first spot. |
+| [`picking_a_scheme_in_settings_restyles_the_app`](../../../src/ui/shell.rs#L18202) | Clicking the "Paper" colour-scheme card switches the scheme and restyles egui and the theme colours at once; "Custom" shows the five colour pickers ("Buttons and fields"…) and uses colours derived from them; setting text colour equal to the panel colour shows a "hard to read" warning. |
+| [`the_pies_tab_sets_a_pies_key`](../../../src/ui/shell.rs#L18258) | A pie's key is set from the Pies tab: its button arms the same capture the Keys tab uses. |
+| [`settings_tabs_switch_and_keep_the_window_size`](../../../src/ui/shell.rs#L18283) | Each tab shows its own sections, a click on a tab switches to it, and the window keeps its size whichever tab is showing. |
+| [`a_long_file_name_is_cut_in_the_middle`](../../../src/ui/shell.rs#L18330) | `ellipsize_middle` leaves short names alone and cuts long ones in the middle with "…" to exactly the asked length, keeping the extension (or the stem's end if there is none), counting characters rather than bytes (Japanese names work). |
+| [`cleanup_layers_leave_the_layers_panel_its_size`](../../../src/ui/shell.rs#L18353) | Adding six cleanup layers in a chain (longer and longer names like "Body clean clean") never changes the Layers panel's size; the list scrolls instead, with the newest top row in view and the original "Body" scrolled away. |
 
 **Test helpers** (used only by the tests above):
 
-- [`setup`](../../../src/ui/shell.rs#L17960) — a test state with a 1920 × 1080 project loaded and a themed context.
-- [`run`](../../../src/ui/shell.rs#L17968) — runs one frame on the 1400 × 900 screen that calls the given `show` function, and returns the shapes.
-- [`settle`](../../../src/ui/shell.rs#L17977) — four empty frames of `show`; returns the last frame's shapes.
-- [`window`](../../../src/ui/shell.rs#L17985) — reads a window's rectangle by its egui `Id`.
-- [`drag_right_edge`](../../../src/ui/shell.rs#L17990) — drags a window's right edge to x over 12 frames, releases, then settles.
-- [`texts`](../../../src/ui/shell.rs#L18010) — every painted text with its rectangle.
-- [`walk`](../../../src/ui/shell.rs#L18011) — Walk.
-- [`fills`](../../../src/ui/shell.rs#L18026) — every filled rectangle painted in a given colour.
-- [`walk`](../../../src/ui/shell.rs#L18027) — Walk.
-- [`close_x`](../../../src/ui/shell.rs#L18119) — the middle of the close × egui paints at the right of a window's title bar (the right-most line-segment midpoint in the top 36 px).
-- [`walk`](../../../src/ui/shell.rs#L18120) — Walk.
-- [`settle_layers`](../../../src/ui/shell.rs#L18310) — `settle` with the Layers panel alone drawn through `panel_window`.
+- [`setup`](../../../src/ui/shell.rs#L17995) — a test state with a 1920 × 1080 project loaded and a themed context.
+- [`run`](../../../src/ui/shell.rs#L18003) — runs one frame on the 1400 × 900 screen that calls the given `show` function, and returns the shapes.
+- [`settle`](../../../src/ui/shell.rs#L18012) — four empty frames of `show`; returns the last frame's shapes.
+- [`window`](../../../src/ui/shell.rs#L18020) — reads a window's rectangle by its egui `Id`.
+- [`drag_right_edge`](../../../src/ui/shell.rs#L18025) — drags a window's right edge to x over 12 frames, releases, then settles.
+- [`texts`](../../../src/ui/shell.rs#L18045) — every painted text with its rectangle.
+- [`walk`](../../../src/ui/shell.rs#L18046) — Walk.
+- [`fills`](../../../src/ui/shell.rs#L18061) — every filled rectangle painted in a given colour.
+- [`walk`](../../../src/ui/shell.rs#L18062) — Walk.
+- [`close_x`](../../../src/ui/shell.rs#L18154) — the middle of the close × egui paints at the right of a window's title bar (the right-most line-segment midpoint in the top 36 px).
+- [`walk`](../../../src/ui/shell.rs#L18155) — Walk.
+- [`settle_layers`](../../../src/ui/shell.rs#L18345) — `settle` with the Layers panel alone drawn through `panel_window`.
 
-**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L17956), [`Shapes`](../../../src/ui/shell.rs#L17958)
+**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L17991), [`Shapes`](../../../src/ui/shell.rs#L17993)
 
 ### `mod tool_adjust_table_tests`
 
@@ -5571,16 +5571,16 @@ Run with `cargo test ui::shell::tool_adjust_table_tests` · 1 tests
 
 | Test | What it checks |
 |---|---|
-| [`picking_in_the_table_remaps_and_a_taken_value_swaps`](../../../src/ui/shell.rs#L18408) | Picking in the table remaps and a taken value swaps. |
+| [`picking_in_the_table_remaps_and_a_taken_value_swaps`](../../../src/ui/shell.rs#L18443) | Picking in the table remaps and a taken value swaps. |
 
 **Test helpers** (used only by the tests above):
 
-- [`frame`](../../../src/ui/shell.rs#L18358) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
-- [`walk`](../../../src/ui/shell.rs#L18359) — Walk.
-- [`click`](../../../src/ui/shell.rs#L18386) — a press and its release, one frame each.
-- [`pick`](../../../src/ui/shell.rs#L18398) — Open the topmost dropdown showing `shown`, then pick `item` from it.
+- [`frame`](../../../src/ui/shell.rs#L18393) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
+- [`walk`](../../../src/ui/shell.rs#L18394) — Walk.
+- [`click`](../../../src/ui/shell.rs#L18421) — a press and its release, one frame each.
+- [`pick`](../../../src/ui/shell.rs#L18433) — Open the topmost dropdown showing `shown`, then pick `item` from it.
 
-**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L18354)
+**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L18389)
 
 ### `mod canvas_gpu_tests`
 
@@ -5588,23 +5588,23 @@ Run with `cargo test ui::shell::canvas_gpu_tests` · 6 tests
 
 | Test | What it checks |
 |---|---|
-| [`floats_draw_at_their_own_layers_depth`](../../../src/ui/shell.rs#L18592) | With two layers picked and part of each lifted into a floating selection, each float is painted just above its own layer (the bottom layer's float below the top layer's drawing), and the bottom float uses its layer's 50 % opacity (alpha 127). |
-| [`a_blend_mode_sends_the_art_through_one_stack_in_the_same_order`](../../../src/ui/shell.rs#L18661) | With a layer on show in a blend mode, all the artwork goes through one art stack — the reference, the ghosts, the layers, the group's image and the lifted pixels, exactly as and where the plain quads went — and only the blended layer's own pixels carry its mode. |
-| [`without_a_gpu_a_blend_mode_draws_as_normal`](../../../src/ui/shell.rs#L18691) | Without a GPU pipeline there is no stack: the artwork draws as it always did, every blend mode shown as Normal. |
-| [`a_blend_inside_a_group_needs_no_stack`](../../../src/ui/shell.rs#L18701) | A blend mode inside a group is blended into the group's merged image; the canvas draws that image Normal and needs no stack. |
-| [`gpu_path_draws_what_the_mesh_path_draws`](../../../src/ui/shell.rs#L18717) | On a scene with every kind of artwork, the GPU path paints exactly the same quads as the mesh path (same order, corners, tint and clip); without a GPU no callbacks are used; and with it, every piece (reference layer, merged group, plain and clipped layers, past/future/pinned ghosts, floating selection) goes through the pipeline. |
-| [`a_texture_refilled_whole_draws_as_a_mesh_that_frame`](../../../src/ui/shell.rs#L18762) | A texture re-uploaded in full this frame (marked in `fresh_full`) still has its old image on the GPU while the frame is built, so that frame it is drawn as a mesh and not through the pipeline. |
+| [`floats_draw_at_their_own_layers_depth`](../../../src/ui/shell.rs#L18627) | With two layers picked and part of each lifted into a floating selection, each float is painted just above its own layer (the bottom layer's float below the top layer's drawing), and the bottom float uses its layer's 50 % opacity (alpha 127). |
+| [`a_blend_mode_sends_the_art_through_one_stack_in_the_same_order`](../../../src/ui/shell.rs#L18696) | With a layer on show in a blend mode, all the artwork goes through one art stack — the reference, the ghosts, the layers, the group's image and the lifted pixels, exactly as and where the plain quads went — and only the blended layer's own pixels carry its mode. |
+| [`without_a_gpu_a_blend_mode_draws_as_normal`](../../../src/ui/shell.rs#L18726) | Without a GPU pipeline there is no stack: the artwork draws as it always did, every blend mode shown as Normal. |
+| [`a_blend_inside_a_group_needs_no_stack`](../../../src/ui/shell.rs#L18736) | A blend mode inside a group is blended into the group's merged image; the canvas draws that image Normal and needs no stack. |
+| [`gpu_path_draws_what_the_mesh_path_draws`](../../../src/ui/shell.rs#L18752) | On a scene with every kind of artwork, the GPU path paints exactly the same quads as the mesh path (same order, corners, tint and clip); without a GPU no callbacks are used; and with it, every piece (reference layer, merged group, plain and clipped layers, past/future/pinned ghosts, floating selection) goes through the pipeline. |
+| [`a_texture_refilled_whole_draws_as_a_mesh_that_frame`](../../../src/ui/shell.rs#L18797) | A texture re-uploaded in full this frame (marked in `fresh_full`) still has its old image on the GPU while the frame is built, so that frame it is drawn as a mesh and not through the pipeline. |
 
 **Test helpers** (used only by the tests above):
 
-- [`tokens`](../../../src/ui/shell.rs#L18455) — turns each painted shape into a `Token`: a 4-vertex mesh or a canvas `Recorded` callback becomes `Quad`, anything else `Other` (it also asserts each callback covers exactly its clip rect).
-- [`block`](../../../src/ui/shell.rs#L18481) — a new project-sized `Canvas` with a filled rectangle of one RGBA colour.
-- [`scene`](../../../src/ui/shell.rs#L18499) — builds a state with every kind of artwork at once: a reference layer, a group drawn merged at 60 % opacity, a plain layer with past, future and pinned onion ghosts, a layer clipped to it, and a lifted, moved floating selection; returns the state and the reference, group, plain and clipped layer indices.
-- [`paint`](../../../src/ui/shell.rs#L18568) — two full frames (textures synced, then drawn) at times 0 and 1 so ghosts get built; returns the second frame's shapes.
-- [`art_quads`](../../../src/ui/shell.rs#L18636) — The artwork's quads as the recording pipeline got them, in order.
-- [`stacks`](../../../src/ui/shell.rs#L18646) — Stacks.
+- [`tokens`](../../../src/ui/shell.rs#L18490) — turns each painted shape into a `Token`: a 4-vertex mesh or a canvas `Recorded` callback becomes `Quad`, anything else `Other` (it also asserts each callback covers exactly its clip rect).
+- [`block`](../../../src/ui/shell.rs#L18516) — a new project-sized `Canvas` with a filled rectangle of one RGBA colour.
+- [`scene`](../../../src/ui/shell.rs#L18534) — builds a state with every kind of artwork at once: a reference layer, a group drawn merged at 60 % opacity, a plain layer with past, future and pinned onion ghosts, a layer clipped to it, and a lifted, moved floating selection; returns the state and the reference, group, plain and clipped layer indices.
+- [`paint`](../../../src/ui/shell.rs#L18603) — two full frames (textures synced, then drawn) at times 0 and 1 so ghosts get built; returns the second frame's shapes.
+- [`art_quads`](../../../src/ui/shell.rs#L18671) — The artwork's quads as the recording pipeline got them, in order.
+- [`stacks`](../../../src/ui/shell.rs#L18681) — Stacks.
 
-**Test-only types and constants:** [`Token`](../../../src/ui/shell.rs#L18445)
+**Test-only types and constants:** [`Token`](../../../src/ui/shell.rs#L18480)
 
 ### `mod axis_lock_tests`
 
@@ -5612,17 +5612,17 @@ Run with `cargo test ui::shell::axis_lock_tests` · 3 tests
 
 | Test | What it checks |
 |---|---|
-| [`shift_after_the_press_holds_a_line_and_at_the_press_still_pans`](../../../src/ui/shell.rs#L18831) | Shift already held when the line tool's press lands is the pan hold (the view pans, nothing is drawn); Shift pressed once the line is under way snaps a slightly slanted line level through the press point. |
-| [`space_partway_slides_a_rect_and_alt_grows_one_from_the_press`](../../../src/ui/shell.rs#L18878) | With default keys (Space is also Play/Pause), pressing Space partway through a rectangle slides the whole rectangle with the pointer and doesn't start playback; Alt pressed partway makes the press point the centre (as far left as right) without rotating or panning the view. |
-| [`with_space_on_brush_size_space_partway_still_slides_a_rect`](../../../src/ui/shell.rs#L18959) | With plain Space bound to the brush-size hold and Ctrl+Space to play: Space down before the press resizes the brush and draws nothing, while Space pressed partway through a rectangle slides it, leaves the size alone and makes one undo step. |
+| [`shift_after_the_press_holds_a_line_and_at_the_press_still_pans`](../../../src/ui/shell.rs#L18866) | Shift already held when the line tool's press lands is the pan hold (the view pans, nothing is drawn); Shift pressed once the line is under way snaps a slightly slanted line level through the press point. |
+| [`space_partway_slides_a_rect_and_alt_grows_one_from_the_press`](../../../src/ui/shell.rs#L18913) | With default keys (Space is also Play/Pause), pressing Space partway through a rectangle slides the whole rectangle with the pointer and doesn't start playback; Alt pressed partway makes the press point the centre (as far left as right) without rotating or panning the view. |
+| [`with_space_on_brush_size_space_partway_still_slides_a_rect`](../../../src/ui/shell.rs#L18994) | With plain Space bound to the brush-size hold and Ctrl+Space to play: Space down before the press resizes the brush and draws nothing, while Space pressed partway through a rectangle slides it, leaves the size alone and makes one undo step. |
 
 **Test helpers** (used only by the tests above):
 
-- [`frame`](../../../src/ui/shell.rs#L18796) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
-- [`button`](../../../src/ui/shell.rs#L18809) — builds a primary-button press or release event with given modifiers.
-- [`alpha_at_doc`](../../../src/ui/shell.rs#L18818) — the alpha of the current cell's pixel under a document point (0 if there is no cell).
+- [`frame`](../../../src/ui/shell.rs#L18831) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
+- [`button`](../../../src/ui/shell.rs#L18844) — builds a primary-button press or release event with given modifiers.
+- [`alpha_at_doc`](../../../src/ui/shell.rs#L18853) — the alpha of the current cell's pixel under a document point (0 if there is no cell).
 
-**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L18793)
+**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L18828)
 
 ### `mod pen_slot_tests`
 
@@ -5630,22 +5630,22 @@ Run with `cargo test ui::shell::pen_slot_tests` · 6 tests
 
 | Test | What it checks |
 |---|---|
-| [`the_pens_and_the_eraser_lead_and_the_other_tools_follow`](../../../src/ui/shell.rs#L19101) | The pens and the eraser after them on the first row; every other tool on the second, the colour picker last. |
-| [`the_menu_sets_a_slots_icon_and_brush`](../../../src/ui/shell.rs#L19119) | The right-click menu gives the slot another icon and another brush, leaving the pen in hand alone. |
-| [`the_plus_adds_a_slot_and_opens_its_menu`](../../../src/ui/shell.rs#L19136) | The "+" adds a slot at the end, picks it and opens its menu; Remove there asks for a second click, then takes the slot out. |
-| [`duplicate_puts_a_copy_after_its_slot`](../../../src/ui/shell.rs#L19163) | Duplicate in a slot's menu puts a copy right after it, picked, with the copy's own menu open. |
-| [`six_slots_and_the_eraser_make_a_row_of_seven`](../../../src/ui/shell.rs#L19177) | Six slots and the eraser are a row of seven, like the tools under them, with no "+" left. |
-| [`the_tools_panel_opens_as_tall_as_its_start_height`](../../../src/ui/shell.rs#L19195) | How tall the Tools panel opens on the pencil: what the Brush panel under it is placed by before the panel has been laid out. |
+| [`the_pens_and_the_eraser_lead_and_the_other_tools_follow`](../../../src/ui/shell.rs#L19136) | The pens and the eraser after them on the first row; every other tool on the second, the colour picker last. |
+| [`the_menu_sets_a_slots_icon_and_brush`](../../../src/ui/shell.rs#L19154) | The right-click menu gives the slot another icon and another brush, leaving the pen in hand alone. |
+| [`the_plus_adds_a_slot_and_opens_its_menu`](../../../src/ui/shell.rs#L19171) | The "+" adds a slot at the end, picks it and opens its menu; Remove there asks for a second click, then takes the slot out. |
+| [`duplicate_puts_a_copy_after_its_slot`](../../../src/ui/shell.rs#L19198) | Duplicate in a slot's menu puts a copy right after it, picked, with the copy's own menu open. |
+| [`six_slots_and_the_eraser_make_a_row_of_seven`](../../../src/ui/shell.rs#L19212) | Six slots and the eraser are a row of seven, like the tools under them, with no "+" left. |
+| [`the_tools_panel_opens_as_tall_as_its_start_height`](../../../src/ui/shell.rs#L19230) | How tall the Tools panel opens on the pencil: what the Brush panel under it is placed by before the panel has been laid out. |
 
 **Test helpers** (used only by the tests above):
 
-- [`frame`](../../../src/ui/shell.rs#L19039) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
-- [`settle`](../../../src/ui/shell.rs#L19051) — four empty frames of `show`; returns the last frame's shapes.
-- [`text_rects`](../../../src/ui/shell.rs#L19059) — runs a frame and returns every painted text with its rectangle.
-- [`find`](../../../src/ui/shell.rs#L19060) — Find.
-- [`at`](../../../src/ui/shell.rs#L19074) — converts a document point to its screen position.
-- [`click`](../../../src/ui/shell.rs#L19079) — a press and its release, one frame each.
-- [`setup`](../../../src/ui/shell.rs#L19091) — a test state with a 1920 × 1080 project loaded and a themed context.
+- [`frame`](../../../src/ui/shell.rs#L19074) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
+- [`settle`](../../../src/ui/shell.rs#L19086) — four empty frames of `show`; returns the last frame's shapes.
+- [`text_rects`](../../../src/ui/shell.rs#L19094) — runs a frame and returns every painted text with its rectangle.
+- [`find`](../../../src/ui/shell.rs#L19095) — Find.
+- [`at`](../../../src/ui/shell.rs#L19109) — converts a document point to its screen position.
+- [`click`](../../../src/ui/shell.rs#L19114) — a press and its release, one frame each.
+- [`setup`](../../../src/ui/shell.rs#L19126) — a test state with a 1920 × 1080 project loaded and a themed context.
 
 ### `mod size_row_tests`
 
@@ -5653,11 +5653,11 @@ Run with `cargo test ui::shell::size_row_tests` · 1 tests
 
 | Test | What it checks |
 |---|---|
-| [`a_growing_size_never_widens_the_panel`](../../../src/ui/shell.rs#L19225) | Dragging the size up to the largest, a frame per step, on a pen and on Shape, lock on and off, leaves the panel the width it opened at. The lock icon after the slider was drawn wider than the room the slider left it, and from three-digit sizes on, the panel grew every frame. |
+| [`a_growing_size_never_widens_the_panel`](../../../src/ui/shell.rs#L19260) | Dragging the size up to the largest, a frame per step, on a pen and on Shape, lock on and off, leaves the panel the width it opened at. The lock icon after the slider was drawn wider than the room the slider left it, and from three-digit sizes on, the panel grew every frame. |
 
 **Test helpers** (used only by the tests above):
 
-- [`width`](../../../src/ui/shell.rs#L19209) — Width.
+- [`width`](../../../src/ui/shell.rs#L19244) — Width.
 
 ### `mod symmetry_ui_tests`
 
@@ -5665,15 +5665,15 @@ Run with `cargo test ui::shell::symmetry_ui_tests` · 3 tests
 
 | Test | What it checks |
 |---|---|
-| [`the_handles_show_only_with_the_axis`](../../../src/ui/shell.rs#L19269) | The handles show only with the axis. |
-| [`an_axis_off_screen_keeps_its_dot_in_view`](../../../src/ui/shell.rs#L19288) | An axis off screen keeps its dot in view. |
-| [`the_symmetry_labels_have_their_glyphs`](../../../src/ui/shell.rs#L19297) | The symmetry labels have their glyphs. |
+| [`the_handles_show_only_with_the_axis`](../../../src/ui/shell.rs#L19304) | The handles show only with the axis. |
+| [`an_axis_off_screen_keeps_its_dot_in_view`](../../../src/ui/shell.rs#L19323) | An axis off screen keeps its dot in view. |
+| [`the_symmetry_labels_have_their_glyphs`](../../../src/ui/shell.rs#L19332) | The symmetry labels have their glyphs. |
 
 **Test helpers** (used only by the tests above):
 
-- [`state`](../../../src/ui/shell.rs#L19262) — a test state with panels hidden, 12 frames, playhead on frame 0.
+- [`state`](../../../src/ui/shell.rs#L19297) — a test state with panels hidden, 12 frames, playhead on frame 0.
 
-**Test-only types and constants:** [`RECT`](../../../src/ui/shell.rs#L19257)
+**Test-only types and constants:** [`RECT`](../../../src/ui/shell.rs#L19292)
 
 ### `mod hold_tool_tests`
 
@@ -5681,23 +5681,23 @@ Run with `cargo test ui::shell::hold_tool_tests` · 6 tests
 
 | Test | What it checks |
 |---|---|
-| [`a_held_eraser_goes_back_to_the_pen_once_the_pen_lifts`](../../../src/ui/shell.rs#L19376) | A held eraser goes back to the pen once the pen lifts. |
-| [`a_tapped_tool_key_still_just_switches`](../../../src/ui/shell.rs#L19396) | A tapped tool key still just switches. |
-| [`holding_the_fill_key_leaves_its_mode_alone`](../../../src/ui/shell.rs#L19407) | Holding the fill key leaves its mode alone. |
-| [`the_pick_key_then_a_press_picks_and_draws_nothing`](../../../src/ui/shell.rs#L19444) | The pick key then a press picks and draws nothing. |
-| [`a_held_pick_key_picks_too`](../../../src/ui/shell.rs#L19468) | A held pick key picks too. |
-| [`esc_puts_the_pick_away_and_nothing_else`](../../../src/ui/shell.rs#L19483) | Esc puts the pick away and nothing else. |
+| [`a_held_eraser_goes_back_to_the_pen_once_the_pen_lifts`](../../../src/ui/shell.rs#L19411) | A held eraser goes back to the pen once the pen lifts. |
+| [`a_tapped_tool_key_still_just_switches`](../../../src/ui/shell.rs#L19431) | A tapped tool key still just switches. |
+| [`holding_the_fill_key_leaves_its_mode_alone`](../../../src/ui/shell.rs#L19442) | Holding the fill key leaves its mode alone. |
+| [`the_pick_key_then_a_press_picks_and_draws_nothing`](../../../src/ui/shell.rs#L19479) | The pick key then a press picks and draws nothing. |
+| [`a_held_pick_key_picks_too`](../../../src/ui/shell.rs#L19503) | A held pick key picks too. |
+| [`esc_puts_the_pick_away_and_nothing_else`](../../../src/ui/shell.rs#L19518) | Esc puts the pick away and nothing else. |
 
 **Test helpers** (used only by the tests above):
 
-- [`frame`](../../../src/ui/shell.rs#L19318) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
-- [`key`](../../../src/ui/shell.rs#L19337) — Key.
-- [`button`](../../../src/ui/shell.rs#L19347) — builds a primary-button press or release event with given modifiers.
-- [`state`](../../../src/ui/shell.rs#L19356) — a test state with panels hidden, 12 frames, playhead on frame 0.
-- [`stroke`](../../../src/ui/shell.rs#L19367) — presses at the first point, moves through the rest (one frame each), releases at the last, then runs a settle frame.
-- [`two_layers`](../../../src/ui/shell.rs#L19425) — Layer 1 inked opaque all over frame 0, under an empty layer 2 that is the active one; the pick on L.
+- [`frame`](../../../src/ui/shell.rs#L19353) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
+- [`key`](../../../src/ui/shell.rs#L19372) — Key.
+- [`button`](../../../src/ui/shell.rs#L19382) — builds a primary-button press or release event with given modifiers.
+- [`state`](../../../src/ui/shell.rs#L19391) — a test state with panels hidden, 12 frames, playhead on frame 0.
+- [`stroke`](../../../src/ui/shell.rs#L19402) — presses at the first point, moves through the rest (one frame each), releases at the last, then runs a settle frame.
+- [`two_layers`](../../../src/ui/shell.rs#L19460) — Layer 1 inked opaque all over frame 0, under an empty layer 2 that is the active one; the pick on L.
 
-**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L19316)
+**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L19351)
 
 ### `mod pie_menu_tests`
 
@@ -5705,21 +5705,21 @@ Run with `cargo test ui::shell::pie_menu_tests` · 5 tests
 
 | Test | What it checks |
 |---|---|
-| [`held_key_opens_at_the_pen_and_letting_go_over_a_wedge_runs_it`](../../../src/ui/shell.rs#L19551) | Held key opens at the pen and letting go over a wedge runs it. |
-| [`a_tap_stays_open_and_the_click_picks_without_drawing`](../../../src/ui/shell.rs#L19566) | A tap stays open and the click picks without drawing. |
-| [`esc_and_a_right_click_close_it_picking_nothing`](../../../src/ui/shell.rs#L19587) | Esc and a right click close it picking nothing. |
-| [`never_opens_over_a_stroke`](../../../src/ui/shell.rs#L19616) | Never opens over a stroke. |
-| [`a_right_drag_set_to_a_pie_picks_on_release`](../../../src/ui/shell.rs#L19629) | A right drag set to a pie picks on release. |
+| [`held_key_opens_at_the_pen_and_letting_go_over_a_wedge_runs_it`](../../../src/ui/shell.rs#L19586) | Held key opens at the pen and letting go over a wedge runs it. |
+| [`a_tap_stays_open_and_the_click_picks_without_drawing`](../../../src/ui/shell.rs#L19601) | A tap stays open and the click picks without drawing. |
+| [`esc_and_a_right_click_close_it_picking_nothing`](../../../src/ui/shell.rs#L19622) | Esc and a right click close it picking nothing. |
+| [`never_opens_over_a_stroke`](../../../src/ui/shell.rs#L19651) | Never opens over a stroke. |
+| [`a_right_drag_set_to_a_pie_picks_on_release`](../../../src/ui/shell.rs#L19664) | A right drag set to a pie picks on release. |
 
 **Test helpers** (used only by the tests above):
 
-- [`frame`](../../../src/ui/shell.rs#L19508) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
-- [`key`](../../../src/ui/shell.rs#L19521) — Key.
-- [`button`](../../../src/ui/shell.rs#L19531) — builds a primary-button press or release event with given modifiers.
-- [`wedge`](../../../src/ui/shell.rs#L19535) — Wedge.
-- [`state`](../../../src/ui/shell.rs#L19540) — a test state with panels hidden, 12 frames, playhead on frame 0.
+- [`frame`](../../../src/ui/shell.rs#L19543) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
+- [`key`](../../../src/ui/shell.rs#L19556) — Key.
+- [`button`](../../../src/ui/shell.rs#L19566) — builds a primary-button press or release event with given modifiers.
+- [`wedge`](../../../src/ui/shell.rs#L19570) — Wedge.
+- [`state`](../../../src/ui/shell.rs#L19575) — a test state with panels hidden, 12 frames, playhead on frame 0.
 
-**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L19504), [`AT`](../../../src/ui/shell.rs#L19505)
+**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L19539), [`AT`](../../../src/ui/shell.rs#L19540)
 
 ### `mod ui_glyph_tests`
 
@@ -5727,27 +5727,31 @@ Run with `cargo test ui::shell::ui_glyph_tests` · 2 tests
 
 | Test | What it checks |
 |---|---|
-| [`the_lexer_finds_strings_and_skips_tests_comments_and_lifetimes`](../../../src/ui/shell.rs#L19823) | The lexer finds strings and skips tests comments and lifetimes. |
-| [`every_glyph_in_ui_text_is_in_the_fonts`](../../../src/ui/shell.rs#L19837) | Every glyph in ui text is in the fonts. |
+| [`the_lexer_finds_strings_and_skips_tests_comments_and_lifetimes`](../../../src/ui/shell.rs#L19858) | The lexer finds strings and skips tests comments and lifetimes. |
+| [`every_glyph_in_ui_text_is_in_the_fonts`](../../../src/ui/shell.rs#L19872) | Every glyph in ui text is in the fonts. |
 
 **Test helpers** (used only by the tests above):
 
-- [`literals`](../../../src/ui/shell.rs#L19664) — The string and char literals of `src` outside `#[cfg(test)] mod` blocks, escapes decoded, each with its line and the text of that line and the one before (where a `log::info!(` often sits).
-- [`is_char_literal`](../../../src/ui/shell.rs#L19801) — Whether the `'` at `i` opens a char literal rather than a lifetime.
-- [`rs_files`](../../../src/ui/shell.rs#L19809) — Rs files.
+- [`literals`](../../../src/ui/shell.rs#L19699) — The string and char literals of `src` outside `#[cfg(test)] mod` blocks, escapes decoded, each with its line and the text of that line and the one before (where a `log::info!(` often sits).
+- [`is_char_literal`](../../../src/ui/shell.rs#L19836) — Whether the `'` at `i` opens a char literal rather than a lifetime.
+- [`rs_files`](../../../src/ui/shell.rs#L19844) — Rs files.
 
-**Test-only types and constants:** [`TEST_FILES`](../../../src/ui/shell.rs#L19655), [`NOT_SHOWN`](../../../src/ui/shell.rs#L19658)
+**Test-only types and constants:** [`TEST_FILES`](../../../src/ui/shell.rs#L19690), [`NOT_SHOWN`](../../../src/ui/shell.rs#L19693)
 
 ### `mod custom_pie_tests`
 
-Run with `cargo test ui::shell::custom_pie_tests` · 1 tests
+Run with `cargo test ui::shell::custom_pie_tests` · 2 tests
 
 | Test | What it checks |
 |---|---|
-| [`a_new_pies_name_takes_the_keys_at_once_and_lands_on_enter`](../../../src/ui/shell.rs#L19884) | A new pies name takes the keys at once and lands on enter. |
+| [`a_new_pies_name_takes_the_keys_at_once_and_lands_on_enter`](../../../src/ui/shell.rs#L19919) | A new pies name takes the keys at once and lands on enter. |
+| [`a_built_in_pie_removes_and_adds_back_from_settings`](../../../src/ui/shell.rs#L19983) | A built in pie removes and adds back from settings. |
 
 **Test helpers** (used only by the tests above):
 
-- [`frame`](../../../src/ui/shell.rs#L19878) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
+- [`frame`](../../../src/ui/shell.rs#L19913) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
+- [`texts`](../../../src/ui/shell.rs#L19953) — every painted text with its rectangle.
+- [`walk`](../../../src/ui/shell.rs#L19954) — Walk.
+- [`click_at`](../../../src/ui/shell.rs#L19969) — Click at.
 
-**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L19876)
+**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L19911)
