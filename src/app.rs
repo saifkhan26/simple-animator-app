@@ -572,6 +572,8 @@ struct UiPrefs {
     custom_colors: BaseColors,
     /// Minutes between autosaves; 0 = off. See [`autosave::Autosave`].
     autosave_minutes: u32,
+    /// The Settings tab last open, by [`SettingsTab::key`].
+    settings_tab: String,
 }
 
 /// Opacity multipliers for the layers around the active one while "fade other
@@ -714,6 +716,7 @@ impl Default for UiPrefs {
             color_scheme: Scheme::default(),
             custom_colors: BaseColors::default(),
             autosave_minutes: autosave::DEFAULT_AUTOSAVE_MINUTES,
+            settings_tab: SettingsTab::default().key().to_string(),
         }
     }
 }
@@ -1055,6 +1058,50 @@ fn evictions(entries: &[TexEntry], budget: usize, now: u64, playing: bool) -> Ve
         out.push(e);
     }
     out
+}
+
+/// The tabs of the Settings window, left to right.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SettingsTab {
+    #[default]
+    General,
+    Appearance,
+    Input,
+    Keys,
+}
+
+impl SettingsTab {
+    pub const ALL: [SettingsTab; 4] = [
+        SettingsTab::General,
+        SettingsTab::Appearance,
+        SettingsTab::Input,
+        SettingsTab::Keys,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            SettingsTab::General => "General",
+            SettingsTab::Appearance => "Appearance",
+            SettingsTab::Input => "Input",
+            SettingsTab::Keys => "Keys",
+        }
+    }
+
+    /// The name it is kept under in the prefs. A plain string, so a tab
+    /// this build doesn't know (one a newer build added) reads as General
+    /// instead of failing the prefs and resetting every other one.
+    pub fn key(self) -> &'static str {
+        match self {
+            SettingsTab::General => "general",
+            SettingsTab::Appearance => "appearance",
+            SettingsTab::Input => "input",
+            SettingsTab::Keys => "keys",
+        }
+    }
+
+    pub fn from_key(key: &str) -> SettingsTab {
+        Self::ALL.into_iter().find(|t| t.key() == key).unwrap_or_default()
+    }
 }
 
 /// The tool panels (each rendered as a floating window).
@@ -1664,6 +1711,11 @@ pub struct AppState {
     pub hold_capture: shortcuts::HoldCapture,
     /// Settings lists only the bindings that clash. Session-only.
     pub shortcut_clashes_only: bool,
+    /// The Settings tab showing. Kept in the prefs.
+    pub settings_tab: SettingsTab,
+    /// What the Keys tab's search box holds: shows only the bindings whose
+    /// name, group or combo contains it. Session-only.
+    pub shortcut_filter: String,
     /// In-progress inline layer rename in the layers panel.
     pub layer_rename: Option<LayerRename>,
     /// Layers picked in the panel along with the active one (Ctrl- and
@@ -2091,6 +2143,8 @@ impl AppState {
             rebinding: None,
             hold_capture: Default::default(),
             shortcut_clashes_only: false,
+            settings_tab: SettingsTab::from_key(&prefs.settings_tab),
+            shortcut_filter: String::new(),
             layer_rename: None,
             selected_layers: Default::default(),
             show_settings: false,
@@ -8250,6 +8304,7 @@ impl eframe::App for AppState {
                 color_scheme: self.color_scheme,
                 custom_colors: self.custom_colors,
                 autosave_minutes: self.autosave.minutes,
+                settings_tab: self.settings_tab.key().to_string(),
             },
         );
     }
@@ -13384,6 +13439,25 @@ mod camera_rig_tests {
         let next = AppState::with_prefs(prefs, 8192, None);
         assert!(next.camera_box_free);
         assert_eq!((next.panel_padding, next.panel_padding_laid), (20, 20));
+    }
+
+    /// Settings reopens on the tab last open; a tab name this build doesn't
+    /// know reads as General rather than failing the prefs.
+    #[test]
+    fn the_settings_tab_is_kept_between_runs() {
+        use eframe::App as _;
+        let mut st = AppState::for_test();
+        assert_eq!(st.settings_tab, SettingsTab::General);
+        st.settings_tab = SettingsTab::Keys;
+        let mut storage = tests::MemStorage::default();
+        st.save(&mut storage);
+        let mut prefs: UiPrefs = eframe::get_value(&storage, UI_PREFS_KEY).unwrap();
+        assert_eq!(prefs.settings_tab, "keys");
+        let next = AppState::with_prefs(prefs, 8192, None);
+        assert_eq!(next.settings_tab, SettingsTab::Keys);
+        prefs = eframe::get_value(&storage, UI_PREFS_KEY).unwrap();
+        prefs.settings_tab = "somewhere_new".into();
+        assert_eq!(AppState::with_prefs(prefs, 8192, None).settings_tab, SettingsTab::General);
     }
 
     /// Each brush's pinned and recent sizes are kept between runs.

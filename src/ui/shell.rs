@@ -5,7 +5,8 @@ use egui::{Align, Color32, Frame, Margin, Rect, Sense, Stroke, Vec2};
 use egui_phosphor::regular as ic;
 
 use crate::app::{
-    AppState, CameraFraming, ExportKind, FillMode, LassoHeld, NavKind, PanelId, RecolorSpan, SelGesture, Well,
+    AppState, CameraFraming, ExportKind, FillMode, LassoHeld, NavKind, PanelId, RecolorSpan, SelGesture,
+    SettingsTab, Well,
     MP4_PRESETS,
 };
 use crate::app::autosave::{Pending, Unsaved};
@@ -5575,6 +5576,15 @@ fn brush_settings_window(state: &mut AppState, ctx: &egui::Context) {
     state.show_brush_settings = open;
 }
 
+/// Height the Settings window opens at. Every tab fills it and scrolls
+/// inside, so switching tabs never changes the window's size.
+const SETTINGS_DEFAULT_H: f32 = 560.0;
+/// The widest an action's name gets in Settings ▸ Keys before it wraps.
+const SHORTCUT_NAME_W: f32 = 200.0;
+/// The least a column of Settings ▸ Keys takes: the unbind button and the
+/// clash mark need no more than their own width.
+const SHORTCUT_COL_MIN: f32 = 16.0;
+
 fn settings_window(state: &mut AppState, ctx: &egui::Context) {
     if !state.show_settings {
         return;
@@ -5582,6 +5592,14 @@ fn settings_window(state: &mut AppState, ctx: &egui::Context) {
     let mut open = state.show_settings;
     let title = theme::icon_text(ic::GEAR, "Settings");
     let shortfall = title_shortfall(ctx, &title);
+    // Bindings that share their combo with something. Recomputed each
+    // frame: a few thousand comparisons, and only while this is open. The
+    // Keys tab's label carries the count, so it is needed on every tab.
+    let clashes = state.shortcuts.clashes();
+    let n_conflicts = clashes
+        .values()
+        .filter(|v| v.iter().any(|c| c.is_conflict()))
+        .count();
     // Pinned: without it the window's persisted position is derived from
     // its title, so renaming it would strand the window off-screen.
     let id = egui::Id::new("window_settings");
@@ -5590,243 +5608,356 @@ fn settings_window(state: &mut AppState, ctx: &egui::Context) {
         .open(&mut open)
         .default_pos([360.0, 80.0])
         .default_width(420.0)
+        .default_height(SETTINGS_DEFAULT_H)
         .resizable(true)
         .collapsible(true)
         .frame(floating_frame())
         .show_resizing(ctx, Resizing::new(id, &title), |ui| {
             drag_by_title_only(ui);
-            appearance_section(state, ui);
-            ui.add_space(6.0);
-            theme::section_header(ui, ic::FLOPPY_DISK, "Files");
-            ui.horizontal(|ui| {
-                ui.label("Autosave every");
-                ui.add(
-                    egui::DragValue::new(&mut state.autosave.minutes)
-                        .range(0..=60)
-                        .speed(0.1)
-                        .custom_formatter(|m, _| if m < 0.5 { "off".to_string() } else { format!("{m:.0} min") })
-                        .custom_parser(|s| {
-                            let s = s.trim().trim_end_matches("min").trim();
-                            if s.eq_ignore_ascii_case("off") { Some(0.0) } else { s.parse().ok() }
-                        }),
-                )
-                .on_hover_text(
-                    "Unsaved work is copied to a separate autosave this often — never \
-                     over your file. If Animator closes without saving, it is offered \
-                     back the next time Animator starts. 0 = off.",
-                );
-            });
-            ui.add_space(6.0);
-            theme::section_header(ui, ic::CUBE, "Blender");
-            blender_settings(state, ui);
-            ui.add_space(6.0);
-            theme::section_header(ui, ic::MOUSE, "Input");
-            ui.checkbox(&mut state.invert_timeline_scroll, "Invert timeline scroll")
-                .on_hover_text(
-                    "Which way the wheel goes through the timeline, for the wheel \
-                     slots set to Step frames or Jump drawings (Mouse wheel, below).\n\n\
-                     Off (default): wheel down advances.  On: wheel up advances.",
-                );
-            ui.checkbox(&mut state.lock_screen_axes, "Shift lock follows the screen")
-                .on_hover_text(
-                    "Shift pressed partway through a drag holds it straight: a move \
-                     or a stroke to the horizontal or vertical, a shape's line to \
-                     15° steps.\n\n\
-                     Off (default): straight on the canvas, however the view is \
-                     turned.  On: straight on the screen.",
-                );
+            settings_tab_bar(state, ui, n_conflicts);
             ui.add_space(4.0);
-            // Pen barrel buttons arrive as these same two buttons.
-            egui::Grid::new("button_drags")
-                .num_columns(2)
-                .spacing([12.0, 6.0])
-                .show(ui, |ui| {
-                    for (label, slot) in [
-                        ("Middle button drag", &mut state.middle_drag),
-                        ("Right button drag", &mut state.right_drag),
-                    ] {
-                        ui.label(label);
-                        egui::ComboBox::from_id_salt(label)
-                            .selected_text(slot.label())
-                            .width(160.0)
-                            .show_ui(ui, |ui| {
-                                for b in ButtonDrag::ALL {
-                                    ui.selectable_value(slot, b, b.label())
-                                        .on_hover_text(b.hint());
-                                }
-                            })
-                            .response
-                            .on_hover_text(slot.hint());
-                        ui.end_row();
-                    }
-                });
-            ui.add_space(4.0);
-            ui.separator();
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                ui.label(
-                    egui::RichText::new(
-                        "Click a binding, then press a new key combo. Esc = cancel.",
-                    )
-                    .color(theme::text_muted())
-                    .size(11.0),
-                );
-            });
-            if let Some(action) = state.rebinding {
-                ui.add_space(2.0);
-                ui.label(
-                    egui::RichText::new(format!(
-                        "{}  Rebinding: {} — press any key…",
-                        ic::KEYBOARD,
-                        action.label()
-                    ))
-                    .color(theme::text())
-                    .strong(),
-                );
+            match state.settings_tab {
+                SettingsTab::General => {
+                    settings_page(ui, shortfall, SettingsTab::General, |ui| settings_general(state, ui))
+                }
+                SettingsTab::Appearance => {
+                    settings_page(ui, shortfall, SettingsTab::Appearance, |ui| appearance_section(state, ui))
+                }
+                SettingsTab::Input => {
+                    settings_page(ui, shortfall, SettingsTab::Input, |ui| settings_input(state, ui))
+                }
+                SettingsTab::Keys => settings_keys(state, ui, shortfall, &clashes, n_conflicts),
             }
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                if ui
-                    .button(theme::icon_text(
-                        ic::ARROW_COUNTER_CLOCKWISE,
-                        "Reset to defaults",
-                    ))
-                    .clicked()
-                {
-                    state.shortcuts = crate::input::shortcuts::ShortcutMap::default();
-                    crate::input::shortcuts::save(&state.shortcuts);
-                }
-                if ui
-                    .button(theme::icon_text(ic::FILE_TEXT, "Open shortcuts file"))
-                    .on_hover_text(
-                        "Opens shortcuts.toml in your editor, writing it out first if it \
-                         isn't there yet. Save your edits there, then Reload. Changes made \
-                         here go into the file in place, your comments and lines kept.",
-                    )
-                    .clicked()
-                {
-                    use crate::input::shortcuts::{ensure_file, open_file};
-                    state.shortcuts_file_note = Some(
-                        ensure_file(&state.shortcuts)
-                            .and_then(|p| open_file(&p).map(|()| p))
-                            .map(|p| format!("opened {}", p.display()))
-                            .map_err(|e| format!("couldn't open shortcuts.toml: {e}")),
-                    );
-                }
-                if ui
-                    .button(theme::icon_text(ic::ARROWS_CLOCKWISE, "Reload"))
-                    .on_hover_text(
-                        "Load shortcuts.toml as it is saved now, without restarting. A file \
-                         with a mistake in it is reported and nothing changes.",
-                    )
-                    .clicked()
-                {
-                    state.reload_shortcuts_file();
-                }
-            });
-            match &state.shortcuts_file_note {
-                Some(Ok(note)) => {
-                    ui.label(egui::RichText::new(note).color(theme::text_muted()).size(11.0));
-                }
-                Some(Err(e)) => {
-                    ui.label(egui::RichText::new(e).color(theme::warn()).size(11.0));
-                }
-                None => {}
-            }
-            if !state.shortcuts.unread.is_empty() {
-                let lines: Vec<String> =
-                    state.shortcuts.unread.iter().map(|(k, v)| format!("{k} = {v:?}")).collect();
-                ui.label(
-                    egui::RichText::new(format!(
-                        "shortcuts.toml lines that don't read, left in the file as you wrote \
-                         them (defaults stand in): {}",
-                        lines.join(", ")
-                    ))
-                    .color(theme::warn())
-                    .size(11.0),
-                );
-            }
-            // Bindings that share their combo with something. Recomputed each
-            // frame: a few thousand comparisons, and only while this is open.
-            let clashes = state.shortcuts.clashes();
-            let n_conflicts = clashes
-                .values()
-                .filter(|v| v.iter().any(|c| c.is_conflict()))
-                .count();
-            if n_conflicts > 0 {
-                ui.add_space(2.0);
-                ui.horizontal(|ui| {
-                    let what = if n_conflicts == 1 {
-                        "1 shortcut clashes".to_string()
-                    } else {
-                        format!("{n_conflicts} shortcuts clash")
-                    };
-                    ui.label(
-                        egui::RichText::new(theme::icon_text(ic::WARNING, &what))
-                            .color(theme::warn())
-                            .strong(),
-                    );
-                    ui.checkbox(&mut state.shortcut_clashes_only, "Show only these");
-                });
-            }
-            // Nothing to filter down to once the last clash is fixed.
-            let only_clashes = state.shortcut_clashes_only && n_conflicts > 0;
-            ui.separator();
-
-            egui::ScrollArea::vertical()
-                .auto_shrink([false, false])
-                .max_height((ui.available_height() - shortfall).max(0.0))
-                .show(ui, |ui| {
-                    // Pressed, then held: a hold binding is read while a
-                    // canvas drag starts, and can be bare modifiers.
-                    let sections: [(&str, bool); 2] = [("shortcuts_grid", false), ("holds_grid", true)];
-                    for (id, holds) in sections {
-                        if holds {
-                            ui.add_space(8.0);
-                            theme::section_header(ui, ic::HAND_GRABBING, "Held while dragging");
-                            ui.label(
-                                egui::RichText::new(
-                                    "Hold these while a drag on the canvas starts. A key, a \
-                                     combo, or bare Shift / Ctrl / Alt; letting go ends the \
-                                     gesture.",
-                                )
-                                .color(theme::text_muted())
-                                .size(11.0),
-                            );
-                        }
-                        egui::Grid::new(id)
-                            .num_columns(4)
-                            .striped(true)
-                            .min_col_width(100.0)
-                            .show(ui, |ui| {
-                                for &action in Action::ALL.iter().filter(|a| a.is_hold() == holds) {
-                                    let flags = clashes.get(&action);
-                                    let bad =
-                                        flags.is_some_and(|v| v.iter().any(|c| c.is_conflict()));
-                                    if only_clashes && !bad {
-                                        continue;
-                                    }
-                                    shortcut_row(state, ui, action, flags, bad);
-                                }
-                            });
-                    }
-                    // Turned, not pressed: one action per modifier, so nothing
-                    // here can clash, and the clash filter hides it. Tool
-                    // adjust's values are no keys either.
-                    if !only_clashes {
-                        tool_adjust_rows(state, ui);
-                        wheel_rows(state, ui);
-                    }
-                });
         });
     state.show_settings = open;
+}
+
+/// The row of tabs across the top of Settings. The Keys tab says how many
+/// bindings clash, and only when some do.
+fn settings_tab_bar(state: &mut AppState, ui: &mut egui::Ui, n_conflicts: usize) {
+    ui.horizontal(|ui| {
+        for tab in SettingsTab::ALL {
+            let selected = state.settings_tab == tab;
+            let clash = tab == SettingsTab::Keys && n_conflicts > 0;
+            let text = if clash {
+                egui::RichText::new(format!("{} {} {n_conflicts}", tab.label(), ic::WARNING))
+                    .color(theme::warn())
+            } else {
+                egui::RichText::new(tab.label())
+            };
+            let mut resp = ui.selectable_label(selected, text);
+            if clash {
+                resp = resp.on_hover_text(if n_conflicts == 1 {
+                    "1 shortcut clashes".to_string()
+                } else {
+                    format!("{n_conflicts} shortcuts clash")
+                });
+            }
+            if resp.clicked() {
+                state.settings_tab = tab;
+            }
+        }
+    });
+    ui.separator();
+}
+
+/// A Settings tab's body: fills the window's height and scrolls inside,
+/// each tab keeping its own scroll position.
+fn settings_page(ui: &mut egui::Ui, shortfall: f32, tab: SettingsTab, add: impl FnOnce(&mut egui::Ui)) {
+    egui::ScrollArea::vertical()
+        .id_salt(("settings_page", tab.key()))
+        .auto_shrink([false, false])
+        .max_height((ui.available_height() - shortfall).max(0.0))
+        .show(ui, add);
+}
+
+/// Settings ▸ General: files and the Blender link.
+fn settings_general(state: &mut AppState, ui: &mut egui::Ui) {
+    theme::section_header(ui, ic::FLOPPY_DISK, "Files");
+    ui.horizontal(|ui| {
+        ui.label("Autosave every");
+        ui.add(
+            egui::DragValue::new(&mut state.autosave.minutes)
+                .range(0..=60)
+                .speed(0.1)
+                .custom_formatter(|m, _| if m < 0.5 { "off".to_string() } else { format!("{m:.0} min") })
+                .custom_parser(|s| {
+                    let s = s.trim().trim_end_matches("min").trim();
+                    if s.eq_ignore_ascii_case("off") { Some(0.0) } else { s.parse().ok() }
+                }),
+        )
+        .on_hover_text(
+            "Unsaved work is copied to a separate autosave this often — never \
+             over your file. If Animator closes without saving, it is offered \
+             back the next time Animator starts. 0 = off.",
+        );
+    });
+    ui.add_space(6.0);
+    theme::section_header(ui, ic::CUBE, "Blender");
+    blender_settings(state, ui);
+}
+
+/// Settings ▸ Input: everything turned or dragged rather than pressed —
+/// the mouse and pen buttons, tool adjust and the wheel.
+fn settings_input(state: &mut AppState, ui: &mut egui::Ui) {
+    theme::section_header(ui, ic::MOUSE, "Mouse and pen");
+    ui.checkbox(&mut state.invert_timeline_scroll, "Invert timeline scroll")
+        .on_hover_text(
+            "Which way the wheel goes through the timeline, for the wheel \
+             slots set to Step frames or Jump drawings (Mouse wheel, below).\n\n\
+             Off (default): wheel down advances.  On: wheel up advances.",
+        );
+    ui.checkbox(&mut state.lock_screen_axes, "Shift lock follows the screen")
+        .on_hover_text(
+            "Shift pressed partway through a drag holds it straight: a move \
+             or a stroke to the horizontal or vertical, a shape's line to \
+             15° steps.\n\n\
+             Off (default): straight on the canvas, however the view is \
+             turned.  On: straight on the screen.",
+        );
+    ui.add_space(4.0);
+    // Pen barrel buttons arrive as these same two buttons.
+    egui::Grid::new("button_drags")
+        .num_columns(2)
+        .spacing([12.0, 6.0])
+        .show(ui, |ui| {
+            for (label, slot) in [
+                ("Middle button drag", &mut state.middle_drag),
+                ("Right button drag", &mut state.right_drag),
+            ] {
+                ui.label(label);
+                egui::ComboBox::from_id_salt(label)
+                    .selected_text(slot.label())
+                    .width(160.0)
+                    .show_ui(ui, |ui| {
+                        for b in ButtonDrag::ALL {
+                            ui.selectable_value(slot, b, b.label())
+                                .on_hover_text(b.hint());
+                        }
+                    })
+                    .response
+                    .on_hover_text(slot.hint());
+                ui.end_row();
+            }
+        });
+    tool_adjust_rows(state, ui);
+    wheel_rows(state, ui);
+}
+
+/// Settings ▸ Keys: the bindings, under their groups, narrowed by the
+/// search box and the clash filter.
+fn settings_keys(
+    state: &mut AppState,
+    ui: &mut egui::Ui,
+    shortfall: f32,
+    clashes: &std::collections::BTreeMap<Action, Vec<Clash>>,
+    n_conflicts: usize,
+) {
+    use crate::input::shortcuts::{search_matches, KeyGroup};
+    ui.horizontal(|ui| {
+        ui.label(
+            egui::RichText::new(
+                "Click a binding, then press a new key combo. Esc = cancel.",
+            )
+            .color(theme::text_muted())
+            .size(11.0),
+        );
+    });
+    if let Some(action) = state.rebinding {
+        ui.add_space(2.0);
+        ui.label(
+            egui::RichText::new(format!(
+                "{}  Rebinding: {} — press any key…",
+                ic::KEYBOARD,
+                action.label()
+            ))
+            .color(theme::text())
+            .strong(),
+        );
+    }
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        if ui
+            .button(theme::icon_text(
+                ic::ARROW_COUNTER_CLOCKWISE,
+                "Reset to defaults",
+            ))
+            .clicked()
+        {
+            state.shortcuts = crate::input::shortcuts::ShortcutMap::default();
+            crate::input::shortcuts::save(&state.shortcuts);
+        }
+        if ui
+            .button(theme::icon_text(ic::FILE_TEXT, "Open shortcuts file"))
+            .on_hover_text(
+                "Opens shortcuts.toml in your editor, writing it out first if it \
+                 isn't there yet. Save your edits there, then Reload. Changes made \
+                 here go into the file in place, your comments and lines kept.",
+            )
+            .clicked()
+        {
+            use crate::input::shortcuts::{ensure_file, open_file};
+            state.shortcuts_file_note = Some(
+                ensure_file(&state.shortcuts)
+                    .and_then(|p| open_file(&p).map(|()| p))
+                    .map(|p| format!("opened {}", p.display()))
+                    .map_err(|e| format!("couldn't open shortcuts.toml: {e}")),
+            );
+        }
+        if ui
+            .button(theme::icon_text(ic::ARROWS_CLOCKWISE, "Reload"))
+            .on_hover_text(
+                "Load shortcuts.toml as it is saved now, without restarting. A file \
+                 with a mistake in it is reported and nothing changes.",
+            )
+            .clicked()
+        {
+            state.reload_shortcuts_file();
+        }
+    });
+    match &state.shortcuts_file_note {
+        Some(Ok(note)) => {
+            ui.label(egui::RichText::new(note).color(theme::text_muted()).size(11.0));
+        }
+        Some(Err(e)) => {
+            ui.label(egui::RichText::new(e).color(theme::warn()).size(11.0));
+        }
+        None => {}
+    }
+    if !state.shortcuts.unread.is_empty() {
+        let lines: Vec<String> =
+            state.shortcuts.unread.iter().map(|(k, v)| format!("{k} = {v:?}")).collect();
+        ui.label(
+            egui::RichText::new(format!(
+                "shortcuts.toml lines that don't read, left in the file as you wrote \
+                 them (defaults stand in): {}",
+                lines.join(", ")
+            ))
+            .color(theme::warn())
+            .size(11.0),
+        );
+    }
+    if n_conflicts > 0 {
+        ui.add_space(2.0);
+        ui.horizontal(|ui| {
+            let what = if n_conflicts == 1 {
+                "1 shortcut clashes".to_string()
+            } else {
+                format!("{n_conflicts} shortcuts clash")
+            };
+            ui.label(
+                egui::RichText::new(theme::icon_text(ic::WARNING, &what))
+                    .color(theme::warn())
+                    .strong(),
+            );
+            ui.checkbox(&mut state.shortcut_clashes_only, "Show only these");
+        });
+    }
+    ui.add_space(2.0);
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new(ic::MAGNIFYING_GLASS).color(theme::text_muted()));
+        ui.add(
+            egui::TextEdit::singleline(&mut state.shortcut_filter)
+                .hint_text("Search actions or keys")
+                .desired_width(220.0),
+        )
+        .on_hover_text("Shows the bindings whose name, group or key contains this, e.g. layer or Shift+G");
+        if !state.shortcut_filter.is_empty()
+            && ui
+                .small_button(theme::icon_text(ic::X, ""))
+                .on_hover_text("Clear the search")
+                .clicked()
+        {
+            state.shortcut_filter.clear();
+        }
+    });
+    // Nothing to filter down to once the last clash is fixed.
+    let only_clashes = state.shortcut_clashes_only && n_conflicts > 0;
+    ui.separator();
+
+    let query = state.shortcut_filter.clone();
+    let is_bad = |a: Action| clashes.get(&a).is_some_and(|v| v.iter().any(|c| c.is_conflict()));
+    let rows = |group: KeyGroup, map: &crate::input::shortcuts::ShortcutMap| -> Vec<Action> {
+        Action::ALL
+            .iter()
+            .copied()
+            .filter(|&a| a.group() == group)
+            .filter(|&a| !only_clashes || is_bad(a))
+            .filter(|&a| search_matches(a, map.get(a), &query))
+            .collect()
+    };
+    egui::ScrollArea::vertical()
+        .id_salt(("settings_page", SettingsTab::Keys.key()))
+        .auto_shrink([false, false])
+        .max_height((ui.available_height() - shortfall).max(0.0))
+        .show(ui, |ui| {
+            let mut shown = 0;
+            // Pressed: one grid for every group, so the columns line up
+            // from group to group, each group's name a row of its own.
+            let pressed: Vec<(KeyGroup, Vec<Action>)> = KeyGroup::ALL
+                .into_iter()
+                .filter(|&g| g != KeyGroup::Held)
+                .map(|g| (g, rows(g, &state.shortcuts)))
+                .filter(|(_, r)| !r.is_empty())
+                .collect();
+            if !pressed.is_empty() {
+                egui::Grid::new("shortcuts_grid")
+                    .num_columns(4)
+                    .striped(true)
+                    .min_col_width(SHORTCUT_COL_MIN)
+                    .show(ui, |ui| {
+                        for (group, actions) in &pressed {
+                            ui.label(egui::RichText::new(group.label()).color(theme::accent()).strong());
+                            ui.end_row();
+                            for &action in actions {
+                                let flags = clashes.get(&action);
+                                shortcut_row(state, ui, action, flags, is_bad(action));
+                                shown += 1;
+                            }
+                        }
+                    });
+            }
+            // Held: read while a canvas drag starts, and can be bare
+            // modifiers, so they come last with a note of their own.
+            let held = rows(KeyGroup::Held, &state.shortcuts);
+            if !held.is_empty() {
+                ui.add_space(8.0);
+                theme::section_header(ui, ic::HAND_GRABBING, KeyGroup::Held.label());
+            ui.label(
+                egui::RichText::new(
+                    "Hold these while a drag on the canvas starts. A key, a \
+                     combo, or bare Shift / Ctrl / Alt; letting go ends the \
+                     gesture.",
+                )
+                .color(theme::text_muted())
+                .size(11.0),
+            );
+                egui::Grid::new("holds_grid")
+                    .num_columns(4)
+                    .striped(true)
+                    .min_col_width(SHORTCUT_COL_MIN)
+                    .show(ui, |ui| {
+                        for &action in &held {
+                            let flags = clashes.get(&action);
+                            shortcut_row(state, ui, action, flags, is_bad(action));
+                            shown += 1;
+                        }
+                    });
+            }
+            if shown == 0 {
+                ui.label(
+                    egui::RichText::new(format!("No bindings match \u{201c}{query}\u{201d}."))
+                        .color(theme::text_muted()),
+                );
+            }
+        });
 }
 
 /// Settings > Appearance: the colour scheme, and the five colours of a
 /// custom one. Changes show at once.
 fn appearance_section(state: &mut AppState, ui: &mut egui::Ui) {
     use crate::ui::theme::Palette;
-    theme::section_header(ui, ic::PALETTE, "Appearance");
+    theme::section_header(ui, ic::PALETTE, "Colours");
     let mut changed = false;
     ui.horizontal_wrapped(|ui| {
         for s in Scheme::ALL {
@@ -5889,6 +6020,7 @@ fn appearance_section(state: &mut AppState, ui: &mut egui::Ui) {
         state.apply_scheme(ui.ctx());
     }
     ui.add_space(6.0);
+    theme::section_header(ui, ic::LAYOUT, "Panels");
     ui.horizontal(|ui| {
         ui.label("Panel padding");
         ui.add(
@@ -6055,7 +6187,12 @@ fn shortcut_row(
             t
         }
     };
-    ui.label(action.label());
+    // Long names wrap rather than widen the window: every Settings tab
+    // shares its width, and the longest name alone is wider than the rest.
+    ui.scope(|ui| {
+        ui.set_max_width(SHORTCUT_NAME_W);
+        ui.add(egui::Label::new(action.label()).wrap());
+    });
     let combo_text = state
         .shortcuts
         .get(action)
@@ -15793,6 +15930,7 @@ mod button_drag_tests {
     fn settings_shows_the_button_pickers() {
         let mut state = state();
         state.show_settings = true;
+        state.settings_tab = crate::app::SettingsTab::Input;
         let ctx = egui::Context::default();
         frame(&ctx, &mut state, vec![]);
         frame(&ctx, &mut state, vec![]);
@@ -16193,6 +16331,7 @@ mod shortcut_clash_tests {
         let mut state = AppState::for_test();
         state.show_panels = true;
         state.show_settings = true;
+        state.settings_tab = crate::app::SettingsTab::Keys;
         state.shortcuts = ShortcutMap::default();
         state.shortcuts.set(Action::FlipHorizontal, KeyCombo::plain(egui::Key::Num9));
         state.shortcuts.set(Action::FlipVertical, KeyCombo::plain(egui::Key::Num8));
@@ -16209,6 +16348,40 @@ mod shortcut_clash_tests {
         assert!(!t.iter().any(|x| x.contains("clash")), "{t:?}");
         assert!(!edit_dot(&s));
         assert!(t.iter().any(|x| x == "Tool: pen slot 3"), "{t:?}");
+    }
+
+    /// The Keys tab lists bindings under group rows; the search box keeps
+    /// the ones whose name, group or combo matches, and says when none do.
+    #[test]
+    fn the_keys_tab_groups_and_searches() {
+        let (mut state, ctx) = setup();
+        let t = texts(&settle(&ctx, &mut state));
+        assert!(t.iter().any(|x| x == "Tools"), "{t:?}");
+        assert!(!t.iter().any(|x| x == "Brush and colour"), "below the fold: {t:?}");
+
+        // A group name finds the whole group, its heading on top.
+        state.shortcut_filter = "colour".into();
+        let t = texts(&settle(&ctx, &mut state));
+        assert!(t.iter().any(|x| x == "Brush and colour"), "{t:?}");
+        assert!(!t.iter().any(|x| x == "Tools"), "{t:?}");
+
+        state.shortcut_filter = "PEN slot".into();
+        let t = texts(&settle(&ctx, &mut state));
+        assert!(t.iter().any(|x| x == "Tool: pen slot 3"), "{t:?}");
+        assert!(!t.iter().any(|x| x == "Undo") && !t.iter().any(|x| x == "Edit and file"), "{t:?}");
+
+        state.shortcut_filter = "ctrl + z".into();
+        let t = texts(&settle(&ctx, &mut state));
+        assert!(t.iter().any(|x| x == "Undo"), "found by its combo: {t:?}");
+        assert!(!t.iter().any(|x| x == "Tool: pen slot 3"));
+
+        state.shortcut_filter = "layers".into();
+        let t = texts(&settle(&ctx, &mut state));
+        assert!(t.iter().any(|x| x == "Add layer"), "found by its group: {t:?}");
+
+        state.shortcut_filter = "qqqq".into();
+        let t = texts(&settle(&ctx, &mut state));
+        assert!(t.iter().any(|x| x.starts_with("No bindings match")), "{t:?}");
     }
 
     #[test]
@@ -17554,6 +17727,7 @@ mod window_layout_tests {
     fn dragging_settings_sideways_keeps_its_height() {
         let (ctx, mut state) = setup();
         state.show_settings = true;
+        state.settings_tab = crate::app::SettingsTab::Keys;
         let id = egui::Id::new("window_settings");
         let mut show = |ctx: &egui::Context| settings_window(&mut state, ctx);
         settle(&ctx, &mut show);
@@ -17623,6 +17797,7 @@ mod window_layout_tests {
         use crate::ui::theme::Palette;
         let (ctx, mut state) = setup();
         state.show_settings = true;
+        state.settings_tab = crate::app::SettingsTab::Appearance;
         let mut show = |state: &mut AppState, events| run(&ctx, events, &mut |ctx| settings_window(state, ctx));
         let card = |shapes: &Shapes, name: &str| {
             let label = texts(shapes)
@@ -17669,6 +17844,54 @@ mod window_layout_tests {
         let shapes = show(&mut state, vec![]);
         assert!(texts(&shapes).iter().any(|(t, _)| t.contains("hard to read")));
         theme::apply(&ctx, Palette::GRAPHITE);
+    }
+
+    /// Each tab shows its own sections, a click on a tab switches to it, and
+    /// the window keeps its size whichever tab is showing.
+    #[test]
+    fn settings_tabs_switch_and_keep_the_window_size() {
+        let (ctx, mut state) = setup();
+        state.show_settings = true;
+        let id = egui::Id::new("window_settings");
+        let show = |state: &mut AppState, events| run(&ctx, events, &mut |ctx| settings_window(state, ctx));
+        let has = |shapes: &Shapes, s: &str| texts(shapes).iter().any(|(t, _)| t.ends_with(s));
+        let mut shapes = Shapes::new();
+        for _ in 0..3 {
+            shapes = show(&mut state, vec![]);
+        }
+        assert_eq!(state.settings_tab, SettingsTab::General);
+        assert!(has(&shapes, "Files") && has(&shapes, "Blender"));
+        assert!(!has(&shapes, "Tool adjust") && !has(&shapes, "Colours"));
+        let size = window(&ctx, id).size();
+        for (tab, inside) in [
+            (SettingsTab::Input, "Tool adjust"),
+            (SettingsTab::Keys, "Esc = cancel."),
+            (SettingsTab::Appearance, "Colours"),
+            (SettingsTab::General, "Files"),
+        ] {
+            // The Keys tab may say how many clash after its name.
+            let at = texts(&shapes)
+                .into_iter()
+                .find(|(t, _)| t.starts_with(tab.label()))
+                .unwrap_or_else(|| panic!("no {} tab", tab.label()))
+                .1
+                .center();
+            let button = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            show(&mut state, vec![egui::Event::PointerMoved(at), button(true)]);
+            show(&mut state, vec![button(false)]);
+            for _ in 0..3 {
+                shapes = show(&mut state, vec![]);
+            }
+            assert_eq!(state.settings_tab, tab);
+            assert!(has(&shapes, inside), "{} shows {inside}", tab.label());
+            let now = window(&ctx, id).size();
+            assert!((now - size).length() < 1.0, "{}: {size:?} → {now:?}", tab.label());
+        }
     }
 
     #[test]
