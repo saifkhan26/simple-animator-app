@@ -10,6 +10,7 @@ mod lasso_fill;
 mod layer_pick;
 mod liquify;
 mod orient;
+mod pie;
 pub mod recolor;
 mod substitute;
 pub mod pen_slots;
@@ -21,6 +22,7 @@ pub use button_drag::ButtonDragState;
 pub use pen_slots::PenSlot;
 pub use lasso_fill::{FillMode, LassoHeld};
 pub use select::SelGesture;
+pub use pie::{PieItem, PieOpen, PieVia};
 pub use recolor::{RecolorCfg, RecolorSpan, Well};
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -477,6 +479,13 @@ struct UiPrefs {
     /// buttons arrive as those buttons, so this is muscle memory too.
     middle_drag: ButtonDrag,
     right_drag: ButtonDrag,
+    /// A button set to open a pie: the pie, by [`PieId::key`], with
+    /// `middle_drag` / `right_drag` written as Nothing. A build without pies
+    /// can't read `Pie(..)` there, and would lose every preference to it.
+    ///
+    /// [`PieId::key`]: crate::input::pie::PieId::key
+    middle_drag_pie: String,
+    right_drag_pie: String,
     /// What tool adjust moves, tool by tool.
     tool_adjust: AdjustMap,
     /// Whether the timeline wraps. On (default): playback repeats the loop
@@ -682,6 +691,8 @@ impl Default for UiPrefs {
             invert_timeline_scroll: false,
             lock_screen_axes: false,
             middle_drag: ButtonDrag::Scrub,
+            middle_drag_pie: String::new(),
+            right_drag_pie: String::new(),
             right_drag: ButtonDrag::SwatchPie,
             tool_adjust: AdjustMap::default(),
             loop_timeline: true,
@@ -1060,6 +1071,29 @@ fn evictions(entries: &[TexEntry], budget: usize, now: u64, playing: bool) -> Ve
     out
 }
 
+/// A button's drag as the prefs hold it: `pie`, when it names one, over
+/// `drag`.
+fn drag_with_pie(drag: ButtonDrag, pie: &str) -> ButtonDrag {
+    crate::input::pie::PieId::from_key(pie).map_or(drag, ButtonDrag::Pie)
+}
+
+/// What `middle_drag` / `right_drag` is written as: a pie as Nothing, which
+/// every build reads.
+fn drag_without_pie(drag: ButtonDrag) -> ButtonDrag {
+    match drag {
+        ButtonDrag::Pie(_) => ButtonDrag::None,
+        d => d,
+    }
+}
+
+/// The pie a button opens, by key, or "" for none.
+fn drag_pie_key(drag: ButtonDrag) -> String {
+    match drag {
+        ButtonDrag::Pie(p) => p.key().to_string(),
+        _ => String::new(),
+    }
+}
+
 /// The tabs of the Settings window, left to right.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SettingsTab {
@@ -1068,14 +1102,16 @@ pub enum SettingsTab {
     Appearance,
     Input,
     Keys,
+    Pies,
 }
 
 impl SettingsTab {
-    pub const ALL: [SettingsTab; 4] = [
+    pub const ALL: [SettingsTab; 5] = [
         SettingsTab::General,
         SettingsTab::Appearance,
         SettingsTab::Input,
         SettingsTab::Keys,
+        SettingsTab::Pies,
     ];
 
     pub fn label(self) -> &'static str {
@@ -1084,6 +1120,7 @@ impl SettingsTab {
             SettingsTab::Appearance => "Appearance",
             SettingsTab::Input => "Input",
             SettingsTab::Keys => "Keys",
+            SettingsTab::Pies => "Pies",
         }
     }
 
@@ -1096,6 +1133,7 @@ impl SettingsTab {
             SettingsTab::Appearance => "appearance",
             SettingsTab::Input => "input",
             SettingsTab::Keys => "keys",
+            SettingsTab::Pies => "pies",
         }
     }
 
@@ -1711,6 +1749,11 @@ pub struct AppState {
     pub hold_capture: shortcuts::HoldCapture,
     /// Settings lists only the bindings that clash. Session-only.
     pub shortcut_clashes_only: bool,
+    /// The pie menu open, if one is (see `app::pie`).
+    pub pie: Option<PieOpen>,
+    /// A pie whose key went down this frame, opened at the pen once the
+    /// pointer is known.
+    pub pie_request: Option<crate::input::pie::PieId>,
     /// The Settings tab showing. Kept in the prefs.
     pub settings_tab: SettingsTab,
     /// What the Keys tab's search box holds: shows only the bindings whose
@@ -2097,8 +2140,8 @@ impl AppState {
             frame_step: prefs.frame_step,
             invert_timeline_scroll: prefs.invert_timeline_scroll,
             lock_screen_axes: prefs.lock_screen_axes,
-            middle_drag: prefs.middle_drag,
-            right_drag: prefs.right_drag,
+            middle_drag: drag_with_pie(prefs.middle_drag, &prefs.middle_drag_pie),
+            right_drag: drag_with_pie(prefs.right_drag, &prefs.right_drag_pie),
             tool_adjust: prefs.tool_adjust,
             button_drag: None,
             adjust_base: None,
@@ -2143,6 +2186,8 @@ impl AppState {
             rebinding: None,
             hold_capture: Default::default(),
             shortcut_clashes_only: false,
+            pie: None,
+            pie_request: None,
             settings_tab: SettingsTab::from_key(&prefs.settings_tab),
             shortcut_filter: String::new(),
             layer_rename: None,
@@ -7110,6 +7155,16 @@ impl AppState {
         }
     }
 
+    /// Set the active pen's smoothing to `kind`. Going to the Stabilizer
+    /// remembers the kind before, for the Stabilizer key to go back to.
+    pub(crate) fn set_smoothing_kind(&mut self, kind: Smoothing) {
+        let Some((o, before)) = self.smoothing_and_before_mut() else { return };
+        if kind == Smoothing::Stabilizer && o.kind != Smoothing::Stabilizer {
+            *before = o.kind;
+        }
+        o.kind = kind;
+    }
+
     /// Step the active pen's smoothing on to the next kind, round to None
     /// after the Stabilizer.
     fn cycle_smoothing(&mut self) {
@@ -7818,6 +7873,49 @@ impl AppState {
                     self.project.goto(f);
                 }
             }
+            Action::PieTools
+            | Action::PieTiming
+            | Action::PieLayers
+            | Action::PieSelection
+            | Action::PieTransform
+            | Action::PieView
+            | Action::PieAids
+            | Action::PiePicked
+            | Action::PieToolOptions
+            | Action::PieSizes => {
+                if let Some(p) = crate::input::pie::PieId::of_action(action) {
+                    self.pie_key(p);
+                }
+            }
+            Action::ShapeLine
+            | Action::ShapeRect
+            | Action::ShapeEllipse
+            | Action::LassoFreehand
+            | Action::LassoRect
+            | Action::LassoEllipse
+            | Action::LassoWand
+            | Action::FillBucket
+            | Action::FillLasso
+            | Action::FillEncloseToggle
+            | Action::LiquifyPush
+            | Action::LiquifySmooth
+            | Action::AliasedToggle
+            | Action::SmoothingNone
+            | Action::SmoothingBasic
+            | Action::SmoothingWeighted
+            | Action::SmoothingStabilizer
+            | Action::SelectionGrow
+            | Action::SelectionShrink
+            | Action::SelectionFeather
+            | Action::LayerNewCleanup
+            | Action::GuideOnePoint
+            | Action::GuideTwoPoint
+            | Action::GuideSquare
+            | Action::GuideIsometric
+            | Action::GuideRuler
+            | Action::GuideParallel
+            | Action::GuidePoint
+            | Action::GuideEllipse => self.dispatch_mode(action),
         }
     }
 
@@ -8167,7 +8265,8 @@ impl AppState {
                 // progress, a drag in the tracks, the drawings selected
                 // there, and last the canvas selection.
                 if escape && !self.screen_pick {
-                    if self.layer_pick {
+                    if self.close_pie() {
+                    } else if self.layer_pick {
                         self.layer_pick = false;
                     } else if self.cancel_liquify()
                         || self.cancel_fill()
@@ -8265,8 +8364,10 @@ impl eframe::App for AppState {
                 auto_key_draw: self.auto_key_draw,
                 invert_timeline_scroll: self.invert_timeline_scroll,
                 lock_screen_axes: self.lock_screen_axes,
-                middle_drag: self.middle_drag,
-                right_drag: self.right_drag,
+                middle_drag: drag_without_pie(self.middle_drag),
+                right_drag: drag_without_pie(self.right_drag),
+                middle_drag_pie: drag_pie_key(self.middle_drag),
+                right_drag_pie: drag_pie_key(self.right_drag),
                 tool_adjust: self.tool_adjust,
                 loop_timeline: self.loop_timeline,
                 smoothing: self.pens[0].smoothing,
@@ -13439,6 +13540,29 @@ mod camera_rig_tests {
         let next = AppState::with_prefs(prefs, 8192, None);
         assert!(next.camera_box_free);
         assert_eq!((next.panel_padding, next.panel_padding_laid), (20, 20));
+    }
+
+    /// A button set to a pie keeps it between runs, while the prefs still
+    /// say Nothing for that button to a build without pies.
+    #[test]
+    fn a_button_pie_is_kept_and_older_builds_read_nothing() {
+        use crate::input::pie::PieId;
+        use eframe::App as _;
+        let mut st = AppState::for_test();
+        st.right_drag = ButtonDrag::Pie(PieId::Layers);
+        let mut storage = tests::MemStorage::default();
+        st.save(&mut storage);
+        let prefs: UiPrefs = eframe::get_value(&storage, UI_PREFS_KEY).unwrap();
+        assert_eq!(prefs.right_drag, ButtonDrag::None);
+        assert_eq!(prefs.right_drag_pie, "layers");
+        assert_eq!(prefs.middle_drag_pie, "");
+        let next = AppState::with_prefs(prefs, 8192, None);
+        assert_eq!(next.right_drag, ButtonDrag::Pie(PieId::Layers));
+        assert_eq!(next.middle_drag, st.middle_drag);
+        // A pie this build doesn't know falls back to what the button said.
+        let mut prefs: UiPrefs = eframe::get_value(&storage, UI_PREFS_KEY).unwrap();
+        prefs.right_drag_pie = "someday".into();
+        assert_eq!(AppState::with_prefs(prefs, 8192, None).right_drag, ButtonDrag::None);
     }
 
     /// Settings reopens on the tab last open; a tab name this build doesn't

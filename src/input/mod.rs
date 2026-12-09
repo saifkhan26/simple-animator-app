@@ -5,6 +5,7 @@
 
 pub mod button_drag;
 pub mod clipboard_keys;
+pub mod pie;
 pub mod msg_hook;
 pub mod pen_record;
 pub mod pointer;

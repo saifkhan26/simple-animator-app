@@ -58,6 +58,8 @@ enum Win {
     Guides,
     /// The symmetry axis and its handles alone, likewise.
     SymmetryAxis,
+    /// The open pie menu's ring alone, likewise.
+    Pie,
 }
 
 impl std::fmt::Debug for Win {
@@ -83,6 +85,7 @@ impl std::fmt::Debug for Win {
             Win::Symmetrize => write!(f, "Symmetrize"),
             Win::Guides => write!(f, "Guides"),
             Win::SymmetryAxis => write!(f, "SymmetryAxis"),
+            Win::Pie => write!(f, "Pie"),
         }
     }
 }
@@ -98,6 +101,7 @@ fn all() -> Vec<Win> {
         Win::Settings(SettingsTab::Appearance),
         Win::Settings(SettingsTab::Input),
         Win::Settings(SettingsTab::Keys),
+        Win::Settings(SettingsTab::Pies),
         Win::BrushSettings,
         Win::GridSettings,
         Win::KritaImport,
@@ -244,7 +248,7 @@ impl Win {
                 state.project.layers[0].name = "Shirt colour, cleanup pass two".into();
                 state.open_recolor();
             }
-            Win::Guides | Win::SymmetryAxis => {}
+            Win::Guides | Win::SymmetryAxis | Win::Pie => {}
         }
     }
 
@@ -277,6 +281,11 @@ impl Win {
             Win::SymmetryAxis => {
                 let painter = ctx.layer_painter(egui::LayerId::background());
                 paint_symmetry_axis(state, &painter, &Xform::new(state, SCREEN), SCREEN);
+            }
+            Win::Pie => {
+                if let Some(p) = state.pie {
+                    draw_pie(state, ctx, &p);
+                }
             }
         }
     }
@@ -1244,6 +1253,30 @@ fn snapshots() {
         snapshot(&mut rig, 1.5).save(dir.join(format!("settings_{}.png", tab.key()))).unwrap();
     }
     // The unsaved-work prompts.
+    // Pie menus: Tools with the pen over Fill, then Tool options on the
+    // Lasso and the brush sizes.
+    {
+        use crate::app::PieVia;
+        use crate::input::pie::PieId;
+        let c = SCREEN.center();
+        let around = Rect::from_center_size(c, egui::vec2(350.0, 350.0));
+        let mut rig = Rig::new(Win::Pie);
+        rig.state.shortcuts.set(Action::PieTools, crate::input::shortcuts::KeyCombo::shift(egui::Key::E));
+        rig.state.open_pie(PieId::Tools, c, PieVia::Sticky);
+        rig.state.pie_hover(c + egui::vec2(90.0, 0.0));
+        snapshot_of(&mut rig, 2.0, around).save(dir.join("pie_tools.png")).unwrap();
+        rig.state.dispatch(Action::ToolLasso);
+        rig.state.open_pie(PieId::ToolOptions, c, PieVia::Sticky);
+        rig.state.pie_hover(c + egui::vec2(-64.0, 64.0));
+        snapshot_of(&mut rig, 2.0, around).save(dir.join("pie_tool_options_lasso.png")).unwrap();
+        rig.state.dispatch(Action::ToolPencil);
+        for r in [2.0, 4.0, 8.0, 16.0, 40.0] {
+            rig.state.toggle_pinned_size(r);
+        }
+        rig.state.brush.radius = 8.0;
+        rig.state.open_pie(PieId::Sizes, c, PieVia::Sticky);
+        snapshot_of(&mut rig, 2.0, around).save(dir.join("pie_sizes.png")).unwrap();
+    }
     let mut rig = Rig::new(Win::Unsaved);
     snapshot(&mut rig, 2.0).save(dir.join("unsaved.png")).unwrap();
     let mut rig = Rig::new(Win::Recovery);

@@ -29,6 +29,10 @@ pub enum ButtonDrag {
     /// A ring of the pinned swatches around the pen; let go over one to pick
     /// it, or in the middle to keep the colour.
     SwatchPie,
+    /// A pie menu around the pen; let go over a wedge to run it. Never
+    /// written to the prefs as itself (see `UiPrefs::middle_drag_pie`):
+    /// a build without pies would fail to read it.
+    Pie(crate::input::pie::PieId),
 }
 
 impl ButtonDrag {
@@ -54,6 +58,7 @@ impl ButtonDrag {
             ButtonDrag::Flip => "Flip drawings",
             ButtonDrag::ToolAdjust => "Adjust tool",
             ButtonDrag::SwatchPie => "Swatch pie",
+            ButtonDrag::Pie(p) => p.action().label(),
         }
     }
 
@@ -79,6 +84,10 @@ impl ButtonDrag {
             ButtonDrag::SwatchPie => {
                 "Hold to open the pinned swatches around the pen, and let go \
                  over one to pick it. Let go in the middle to keep the colour."
+            }
+            ButtonDrag::Pie(_) => {
+                "Hold to open this pie around the pen, and let go over a wedge \
+                 to run it. Let go in the middle to do nothing."
             }
         }
     }

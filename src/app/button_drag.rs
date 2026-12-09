@@ -150,6 +150,9 @@ impl AppState {
             pie_hover: None,
         });
         self.adjust_base = None;
+        if let ButtonDrag::Pie(id) = kind {
+            self.open_pie(id, at, super::PieVia::Button);
+        }
         if kind == ButtonDrag::ToolAdjust {
             self.adjust_base = match self.tool {
                 ActiveTool::Lasso if self.sel_shape != SelShape::Wand => {
@@ -215,6 +218,7 @@ impl AppState {
                 let (colors, cap) = self.pie_colors();
                 d.pie_hover = pie_slot(colors.len(), cap, [off.x, off.y]);
             }
+            ButtonDrag::Pie(_) => self.pie_hover(at),
             ButtonDrag::None | ButtonDrag::Pan | ButtonDrag::Zoom | ButtonDrag::Rotate => {}
         }
         self.button_drag = Some(d);
@@ -234,6 +238,7 @@ impl AppState {
                     self.set_brush_color(rgb);
                 }
             }
+            ButtonDrag::Pie(_) => self.pie_release(),
             _ => {}
         }
     }
@@ -271,6 +276,9 @@ impl AppState {
                     }
                     _ => {}
                 }
+            }
+            ButtonDrag::Pie(_) => {
+                self.close_pie();
             }
             _ => {}
         }

@@ -5,7 +5,7 @@ use egui::{Align, Color32, Frame, Margin, Rect, Sense, Stroke, Vec2};
 use egui_phosphor::regular as ic;
 
 use crate::app::{
-    AppState, CameraFraming, ExportKind, FillMode, LassoHeld, NavKind, PanelId, RecolorSpan, SelGesture,
+    AppState, CameraFraming, ExportKind, FillMode, LassoHeld, NavKind, PanelId, PieVia, RecolorSpan, SelGesture,
     SettingsTab, Well,
     MP4_PRESETS,
 };
@@ -595,7 +595,8 @@ pub fn draw(state: &mut AppState, ctx: &egui::Context) {
             // A tool adjust holds the brush ring where the press landed, so the
             // size can be judged against the drawing under it; the swatch pie
             // shows the pointer instead.
-            let pie = state.button_drag.is_some_and(|d| d.kind == ButtonDrag::SwatchPie);
+            // Over a pie the pen picks from the ring, so no brush ring.
+            let pie = state.pie.is_some() || state.button_drag.is_some_and(|d| d.kind == ButtonDrag::SwatchPie);
             // Draw camera mode draws no stroke, so it shows no brush.
             let boxing = state.camera_box && state.button_drag.is_none();
             let on_handle = !resp.dragged()
@@ -638,6 +639,9 @@ pub fn draw(state: &mut AppState, ctx: &egui::Context) {
             }
             } // end: if !state.screen_pick
         });
+
+    // After the canvas, so a pie a button press opened draws the same frame.
+    pie_menu(state, ctx);
 
     // Live screen colour-pick: sample the pixel under the cursor each frame and
     // commit on tap. Drawn last so the loupe sits above the canvas.
@@ -5627,6 +5631,9 @@ fn settings_window(state: &mut AppState, ctx: &egui::Context) {
                     settings_page(ui, shortfall, SettingsTab::Input, |ui| settings_input(state, ui))
                 }
                 SettingsTab::Keys => settings_keys(state, ui, shortfall, &clashes, n_conflicts),
+                SettingsTab::Pies => {
+                    settings_page(ui, shortfall, SettingsTab::Pies, |ui| settings_pies(state, ui))
+                }
             }
         });
     state.show_settings = open;
@@ -5734,6 +5741,11 @@ fn settings_input(state: &mut AppState, ui: &mut egui::Ui) {
                             ui.selectable_value(slot, b, b.label())
                                 .on_hover_text(b.hint());
                         }
+                        ui.separator();
+                        for p in crate::input::pie::PieId::ALL {
+                            let b = ButtonDrag::Pie(p);
+                            ui.selectable_value(slot, b, b.label()).on_hover_text(b.hint());
+                        }
                     })
                     .response
                     .on_hover_text(slot.hint());
@@ -5742,6 +5754,132 @@ fn settings_input(state: &mut AppState, ui: &mut egui::Ui) {
         });
     tool_adjust_rows(state, ui);
     wheel_rows(state, ui);
+}
+
+
+/// How a pie's wedges sit in Settings ▸ Pies: as on the pie, N at the top,
+/// with the pie's name in the middle.
+const PIE_COMPASS: [[Option<usize>; 3]; 3] =
+    [[Some(7), Some(0), Some(1)], [Some(6), None, Some(2)], [Some(5), Some(4), Some(3)]];
+/// The width of a wedge's picker in Settings ▸ Pies.
+const PIE_PICKER_W: f32 = 112.0;
+
+/// Settings ▸ Pies: each action pie's key and its eight wedges, laid out as
+/// the pie is, and what the two that fill themselves hold.
+fn settings_pies(state: &mut AppState, ui: &mut egui::Ui) {
+    use crate::input::pie::PieId;
+    ui.label(
+        egui::RichText::new(
+            "Hold a pie's key to open it at the pen, aim and let go. A quick tap leaves it open \
+             for a click. Keys are set under Keys \u{2014} Pie menus; a mouse or pen button can \
+             open one too, under Input.",
+        )
+        .color(theme::text_muted())
+        .size(11.0),
+    );
+    for pie in PieId::EDITABLE {
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new(pie.label()).strong());
+            pie_key_button(state, ui, pie.action());
+            let changed = state.shortcuts.pie(pie) != pie.defaults();
+            ui.add_enabled_ui(changed, |ui| {
+                if ui
+                    .small_button(theme::icon_text(ic::ARROW_COUNTER_CLOCKWISE, "Reset"))
+                    .on_hover_text("This pie's wedges back as they came")
+                    .clicked()
+                {
+                    state.shortcuts.reset_pie(pie);
+                    crate::input::shortcuts::save(&state.shortcuts);
+                }
+            });
+        });
+        egui::Grid::new(("pie_grid", pie.key())).num_columns(3).spacing([6.0, 4.0]).show(ui, |ui| {
+            for row in PIE_COMPASS {
+                for cell in row {
+                    match cell {
+                        Some(i) => wedge_picker(state, ui, pie, i),
+                        None => {
+                            ui.label("");
+                        }
+                    }
+                }
+                ui.end_row();
+            }
+        });
+    }
+    ui.add_space(8.0);
+    theme::section_header(ui, ic::SPARKLE, "Filled for you");
+    for (pie, what) in [
+        (PieId::ToolOptions, "The tool in hand's modes and switches: shape kinds, selection shapes, fill modes, smoothing, guides to add."),
+        (PieId::Sizes, "The brush's pinned sizes, then the ones drawn at lately, smallest at N."),
+    ] {
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new(pie.label()).strong());
+            pie_key_button(state, ui, pie.action());
+        });
+        ui.label(egui::RichText::new(what).color(theme::text_muted()).size(11.0));
+    }
+}
+
+/// A pie's key, as a button that takes a new one: click, then press it, as
+/// in the Keys tab.
+fn pie_key_button(state: &mut AppState, ui: &mut egui::Ui, action: Action) {
+    let text = if state.rebinding == Some(action) {
+        egui::RichText::new("Press key\u{2026}")
+    } else {
+        match state.shortcuts.get(action) {
+            Some(c) => egui::RichText::new(c.display()),
+            None => egui::RichText::new("Set key").color(theme::text_muted()),
+        }
+    };
+    if ui.small_button(text).on_hover_text("Click, then press the key that opens this pie. Esc = cancel.").clicked() {
+        state.rebinding = if state.rebinding == Some(action) { None } else { Some(action) };
+        state.hold_capture = Default::default();
+    }
+}
+
+/// The picker for wedge `i` of `pie`: a menu of every action that may sit
+/// on a wedge, under the Keys tab's groups, and Empty.
+fn wedge_picker(state: &mut AppState, ui: &mut egui::Ui, pie: crate::input::pie::PieId, i: usize) {
+    use crate::input::pie::{wedge_action, WEDGE_NAMES};
+    use crate::input::shortcuts::KeyGroup;
+    let current = state.shortcuts.pie(pie)[i];
+    let text = current.map_or("\u{2014}", |a| a.short_label());
+    let hover = format!("{}: {}", WEDGE_NAMES[i], current.map_or("empty", |a| a.label()));
+    let mut pick: Option<Option<Action>> = None;
+    ui.scope(|ui| {
+        ui.set_max_width(PIE_PICKER_W);
+        let button = egui::Button::new(text).truncate().min_size(egui::vec2(PIE_PICKER_W, 0.0));
+        egui::menu::menu_custom_button(ui, button, |ui| {
+            if ui.button("Empty").clicked() {
+                pick = Some(None);
+                ui.close_menu();
+            }
+            ui.separator();
+            for group in KeyGroup::ALL {
+                let actions: Vec<Action> =
+                    Action::ALL.iter().copied().filter(|&a| a.group() == group && wedge_action(a)).collect();
+                if actions.is_empty() {
+                    continue;
+                }
+                ui.menu_button(group.label(), |ui| {
+                    for a in actions {
+                        if ui.selectable_label(current == Some(a), a.label()).clicked() {
+                            pick = Some(Some(a));
+                            ui.close_menu();
+                        }
+                    }
+                });
+            }
+        })
+        .response
+        .on_hover_text(hover);
+    });
+    if let Some(p) = pick {
+        state.shortcuts.set_wedge(pie, i, p);
+        crate::input::shortcuts::save(&state.shortcuts);
+    }
 }
 
 /// Settings ▸ Keys: the bindings, under their groups, narrowed by the
@@ -5782,9 +5920,15 @@ fn settings_keys(
                 ic::ARROW_COUNTER_CLOCKWISE,
                 "Reset to defaults",
             ))
+            .on_hover_text("Every key binding back to its default. The wheel (Input) and the pies keep theirs.")
             .clicked()
         {
-            state.shortcuts = crate::input::shortcuts::ShortcutMap::default();
+            let was = std::mem::take(&mut state.shortcuts);
+            state.shortcuts = crate::input::shortcuts::ShortcutMap {
+                wheel: was.wheel,
+                pies: was.pies,
+                ..Default::default()
+            };
             crate::input::shortcuts::save(&state.shortcuts);
         }
         if ui
@@ -9767,6 +9911,144 @@ fn draw_swatch_pie(
         draw_readout(&painter, c + Vec2::new(PIE_HOLE, -8.0), "No pinned swatches".into());
     }
 }
+
+/// The pie menu, if one is open: opens one whose key just went down,
+/// follows the pen, settles a let-go key, takes the click a tapped-open pie
+/// waits for, and draws the ring over everything.
+fn pie_menu(state: &mut AppState, ctx: &egui::Context) {
+    state.take_pie_request(ctx);
+    let Some(p) = state.pie else {
+        return;
+    };
+    let (pos, now) = ctx.input(|i| (i.pointer.hover_pos().or(i.pointer.latest_pos()), i.time));
+    // A button drag's pie follows the drag (`button_drag_to`); the others
+    // follow the pen wherever it hovers.
+    if p.via != PieVia::Button {
+        if let Some(pos) = pos {
+            state.pie_hover(pos);
+        }
+    }
+    if let PieVia::Key { key, .. } = p.via {
+        let held = ctx.input(|i| i.key_down(key));
+        state.pie_key_held(held, now);
+    }
+    // Until it closes, a press anywhere is the pie's: over a wedge it picks,
+    // in the middle it closes, and nothing under the pie sees it. A
+    // right-click closes it.
+    if state.pie.is_some_and(|p| p.via != PieVia::Button) {
+        let screen = ctx.screen_rect();
+        egui::Area::new(egui::Id::new("pie_catch"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(screen.min)
+            .show(ctx, |ui| {
+                let resp = ui.allocate_rect(screen, Sense::click_and_drag());
+                let (primary, secondary) =
+                    ctx.input(|i| (i.pointer.primary_pressed(), i.pointer.secondary_pressed()));
+                if secondary && resp.hovered() {
+                    state.close_pie();
+                } else if primary && resp.hovered() {
+                    state.pie_release();
+                }
+            });
+    }
+    if let Some(p) = state.pie {
+        draw_pie(state, ctx, &p);
+    }
+}
+
+/// The pie's ring: eight wedges at the compass points, the one under the
+/// pen raised, what is set now lit, what can't run faint, and under each
+/// name the key it also has.
+fn draw_pie(state: &AppState, ctx: &egui::Context, p: &crate::app::PieOpen) {
+    use crate::input::pie::{wedge_dir, PIE_LABEL_R, PIE_RIM, WEDGES};
+    use button_drag::PIE_HOLE;
+    let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("pie_ring")));
+    let c = p.anchor;
+    let items = state.pie_items(p.id);
+    let step = std::f32::consts::TAU / WEDGES as f32;
+    painter.circle_filled(c, PIE_RIM, theme::bg_panel());
+    painter.circle_stroke(c, PIE_RIM, Stroke::new(1.0, theme::stroke_thin()));
+    // Only a wedge that would run something lights under the pen.
+    let live = |item: Option<crate::app::PieItem>| match item {
+        Some(crate::app::PieItem::Action(a)) => state.action_ready(a),
+        Some(crate::app::PieItem::Size(_)) => true,
+        None => false,
+    };
+    if let Some(w) = p.hover {
+        if live(items[w]) {
+            let mid = w as f32 * step;
+            pie_wedge(
+                &painter,
+                c,
+                (PIE_HOLE + 2.0, PIE_RIM - 2.0),
+                (mid - step * 0.5 + 0.02, mid + step * 0.5 - 0.02),
+                theme::accent_dim(),
+                Stroke::new(1.5, theme::accent()),
+            );
+        }
+    }
+    painter.circle_stroke(
+        c,
+        PIE_HOLE - 4.0,
+        Stroke::new(if p.hover.is_none() { 2.0 } else { 1.0 }, theme::text_muted()),
+    );
+    // The pie's name above the ring.
+    let title = painter.layout_no_wrap(p.id.label().to_string(), egui::FontId::proportional(12.0), theme::text_muted());
+    let at = c - Vec2::new(title.size().x * 0.5, PIE_RIM + 6.0 + title.size().y);
+    let back = Rect::from_min_size(at, title.size()).expand2(Vec2::new(6.0, 2.0));
+    painter.rect_filled(back, 4.0, theme::bg_panel());
+    painter.galley(at, title, theme::text_muted());
+    let mut any = false;
+    for (k, item) in items.iter().enumerate() {
+        let Some(item) = *item else { continue };
+        any = true;
+        let d = wedge_dir(k);
+        let centre = c + Vec2::new(d[0], d[1]) * PIE_LABEL_R;
+        let (name, key, ready) = match item {
+            crate::app::PieItem::Action(a) => (
+                a.short_label().to_string(),
+                state.shortcuts.get(a).map(|c| c.display()),
+                state.action_ready(a),
+            ),
+            crate::app::PieItem::Size(r) => (crate::app::brush_sizes::size_label(r), None, true),
+        };
+        let on = state.pie_item_on(item);
+        let color = if !ready {
+            theme::text_muted().gamma_multiply(0.6)
+        } else if on {
+            theme::accent()
+        } else {
+            theme::text()
+        };
+        let mut job = egui::text::LayoutJob::simple(name, egui::FontId::proportional(13.0), color, PIE_WEDGE_TEXT_W);
+        job.wrap.max_rows = 2;
+        job.halign = egui::Align::Center;
+        let galley = painter.layout_job(job);
+        let key_galley = key.map(|k| painter.layout_no_wrap(k, egui::FontId::proportional(10.5), theme::text_muted()));
+        let h = galley.size().y + key_galley.as_ref().map_or(0.0, |g| g.size().y);
+        let top = centre.y - h * 0.5;
+        // A centred job lays out around x = 0.
+        painter.galley(egui::pos2(centre.x, top), galley.clone(), color);
+        if let Some(g) = key_galley {
+            painter.galley(egui::pos2(centre.x - g.size().x * 0.5, top + galley.size().y), g, theme::text_muted());
+        }
+        if on {
+            // A dot on the rim side: lit, whatever the theme's text colour.
+            painter.circle_filled(c + Vec2::new(d[0], d[1]) * (PIE_RIM - 10.0), 3.0, theme::accent());
+        }
+    }
+    if !any {
+        let note = match p.id {
+            crate::input::pie::PieId::Sizes => "No sizes yet: pin one, or draw",
+            _ => "Nothing here for this tool",
+        };
+        let g = painter.layout_no_wrap(note.to_string(), egui::FontId::proportional(12.0), theme::text_muted());
+        painter.galley(c + Vec2::new(-g.size().x * 0.5, PIE_HOLE + 6.0), g, theme::text_muted());
+    }
+}
+
+/// The widest a wedge's name is before it wraps to a second line.
+const PIE_WEDGE_TEXT_W: f32 = 76.0;
 
 /// One ring wedge between radii `r.0..r.1` and headings `a.0..a.1` (0 up,
 /// clockwise) around `c`. A mesh, since egui only fills convex paths.
@@ -17846,6 +18128,31 @@ mod window_layout_tests {
         theme::apply(&ctx, Palette::GRAPHITE);
     }
 
+    /// A pie's key is set from the Pies tab: its button arms the same
+    /// capture the Keys tab uses.
+    #[test]
+    fn the_pies_tab_sets_a_pies_key() {
+        let (ctx, mut state) = setup();
+        state.show_settings = true;
+        state.settings_tab = SettingsTab::Pies;
+        state.shortcuts.clear(Action::PieTools);
+        let show = |state: &mut AppState, events| run(&ctx, events, &mut |ctx| settings_window(state, ctx));
+        let mut shapes = Shapes::new();
+        for _ in 0..3 {
+            shapes = show(&mut state, vec![]);
+        }
+        let at = texts(&shapes).into_iter().find(|(t, _)| t == "Set key").expect("Tools has no key yet").1.center();
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        show(&mut state, vec![egui::Event::PointerMoved(at), button(true)]);
+        show(&mut state, vec![button(false)]);
+        assert_eq!(state.rebinding, Some(Action::PieTools));
+    }
+
     /// Each tab shows its own sections, a click on a tab switches to it, and
     /// the window keeps its size whichever tab is showing.
     #[test]
@@ -17866,6 +18173,7 @@ mod window_layout_tests {
         for (tab, inside) in [
             (SettingsTab::Input, "Tool adjust"),
             (SettingsTab::Keys, "Esc = cancel."),
+            (SettingsTab::Pies, "Pen 1"),
             (SettingsTab::Appearance, "Colours"),
             (SettingsTab::General, "Files"),
         ] {
@@ -19093,5 +19401,155 @@ mod hold_tool_tests {
         assert!(!st.layer_pick);
         assert!(st.sel_mask.is_some(), "the selection waits for the next Esc");
         assert_eq!(st.project.current_layer, 1);
+    }
+}
+
+/// Pie menus through the real input: a key held, the pen moved, the key let
+/// go; a tap and a click; a right-button drag set to a pie.
+#[cfg(test)]
+mod pie_menu_tests {
+    use super::*;
+    use crate::input::pie::{wedge_dir, PieId, PIE_LABEL_R};
+    use crate::input::shortcuts::{KeyCombo, ShortcutMap};
+
+    const SCREEN: Rect = Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1200.0, 800.0));
+    const AT: egui::Pos2 = egui::pos2(600.0, 400.0);
+
+    /// One frame at `time` seconds.
+    fn frame(ctx: &egui::Context, st: &mut AppState, time: f64, events: Vec<egui::Event>) {
+        let raw = egui::RawInput {
+            screen_rect: Some(SCREEN),
+            time: Some(time),
+            events,
+            ..Default::default()
+        };
+        let _ = ctx.run(raw, |ctx| {
+            st.handle_keys(ctx);
+            draw(st, ctx);
+        });
+    }
+
+    fn key(pressed: bool) -> egui::Event {
+        egui::Event::Key {
+            key: egui::Key::P,
+            physical_key: Some(egui::Key::P),
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    fn button(b: egui::PointerButton, pos: egui::Pos2, pressed: bool) -> egui::Event {
+        egui::Event::PointerButton { pos, button: b, pressed, modifiers: egui::Modifiers::NONE }
+    }
+
+    fn wedge(i: usize) -> egui::Pos2 {
+        let d = wedge_dir(i);
+        AT + egui::vec2(d[0], d[1]) * PIE_LABEL_R
+    }
+
+    fn state() -> AppState {
+        let mut st = AppState::for_test();
+        st.shortcuts = ShortcutMap::default();
+        st.shortcuts.set(Action::PieTools, KeyCombo::plain(egui::Key::P));
+        st.show_panels = false;
+        st.show_mini_timeline = false;
+        st.dispatch(Action::ToolPencil);
+        st
+    }
+
+    #[test]
+    fn held_key_opens_at_the_pen_and_letting_go_over_a_wedge_runs_it() {
+        let mut st = state();
+        let ctx = egui::Context::default();
+        frame(&ctx, &mut st, 0.0, vec![egui::Event::PointerMoved(AT)]);
+        frame(&ctx, &mut st, 0.1, vec![key(true)]);
+        let p = st.pie.expect("open on the key-down's own frame");
+        assert_eq!((p.id, p.anchor), (PieId::Tools, AT));
+        frame(&ctx, &mut st, 0.3, vec![egui::Event::PointerMoved(wedge(4))]);
+        assert_eq!(st.pie.and_then(|p| p.hover), Some(4));
+        frame(&ctx, &mut st, 0.6, vec![key(false)]);
+        assert!(st.pie.is_none());
+        assert_eq!(st.tool, ActiveTool::Eraser);
+    }
+
+    #[test]
+    fn a_tap_stays_open_and_the_click_picks_without_drawing() {
+        let mut st = state();
+        let ctx = egui::Context::default();
+        frame(&ctx, &mut st, 0.0, vec![egui::Event::PointerMoved(AT)]);
+        frame(&ctx, &mut st, 0.1, vec![key(true)]);
+        frame(&ctx, &mut st, 0.15, vec![key(false)]);
+        assert_eq!(st.pie.map(|p| p.via), Some(PieVia::Sticky));
+        frame(&ctx, &mut st, 1.0, vec![egui::Event::PointerMoved(wedge(2))]);
+        frame(&ctx, &mut st, 1.1, vec![button(egui::PointerButton::Primary, wedge(2), true)]);
+        assert!(st.pie.is_none());
+        assert_eq!(st.tool, ActiveTool::Fill);
+        // The rest of that press belongs to the pie: no fill, no stroke.
+        let undo = st.history.undo_len();
+        frame(&ctx, &mut st, 1.2, vec![egui::Event::PointerMoved(wedge(2) + egui::vec2(30.0, 0.0))]);
+        frame(&ctx, &mut st, 1.3, vec![button(egui::PointerButton::Primary, wedge(2) + egui::vec2(30.0, 0.0), false)]);
+        frame(&ctx, &mut st, 1.4, vec![]);
+        assert!(st.stroke.is_none());
+        assert_eq!(st.history.undo_len(), undo, "nothing filled");
+    }
+
+    #[test]
+    fn esc_and_a_right_click_close_it_picking_nothing() {
+        let mut st = state();
+        let ctx = egui::Context::default();
+        frame(&ctx, &mut st, 0.0, vec![egui::Event::PointerMoved(AT)]);
+        frame(&ctx, &mut st, 0.1, vec![key(true)]);
+        frame(&ctx, &mut st, 0.15, vec![key(false)]);
+        frame(&ctx, &mut st, 0.5, vec![egui::Event::PointerMoved(wedge(4))]);
+        let esc = |pressed| egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: Some(egui::Key::Escape),
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(&ctx, &mut st, 0.6, vec![esc(true)]);
+        frame(&ctx, &mut st, 0.7, vec![esc(false)]);
+        assert!(st.pie.is_none());
+        assert_eq!(st.tool, ActiveTool::PENCIL);
+
+        frame(&ctx, &mut st, 1.0, vec![key(true)]);
+        frame(&ctx, &mut st, 1.05, vec![key(false)]);
+        assert!(st.pie.is_some());
+        frame(&ctx, &mut st, 1.5, vec![button(egui::PointerButton::Secondary, wedge(4), true)]);
+        frame(&ctx, &mut st, 1.6, vec![button(egui::PointerButton::Secondary, wedge(4), false)]);
+        assert!(st.pie.is_none());
+        assert_eq!(st.tool, ActiveTool::PENCIL);
+    }
+
+    #[test]
+    fn never_opens_over_a_stroke() {
+        let mut st = state();
+        let ctx = egui::Context::default();
+        frame(&ctx, &mut st, 0.0, vec![egui::Event::PointerMoved(AT)]);
+        frame(&ctx, &mut st, 0.1, vec![button(egui::PointerButton::Primary, AT, true)]);
+        frame(&ctx, &mut st, 0.2, vec![egui::Event::PointerMoved(AT + egui::vec2(20.0, 0.0))]);
+        frame(&ctx, &mut st, 0.3, vec![key(true)]);
+        assert!(st.pie.is_none() && st.pie_request.is_none());
+        frame(&ctx, &mut st, 0.4, vec![key(false), button(egui::PointerButton::Primary, AT + egui::vec2(20.0, 0.0), false)]);
+        assert!(st.pie.is_none());
+    }
+
+    #[test]
+    fn a_right_drag_set_to_a_pie_picks_on_release() {
+        let mut st = state();
+        st.right_drag = ButtonDrag::Pie(PieId::Tools);
+        let ctx = egui::Context::default();
+        frame(&ctx, &mut st, 0.0, vec![egui::Event::PointerMoved(AT)]);
+        frame(&ctx, &mut st, 0.1, vec![button(egui::PointerButton::Secondary, AT, true)]);
+        frame(&ctx, &mut st, 0.2, vec![egui::Event::PointerMoved(AT + egui::vec2(4.0, 0.0))]);
+        frame(&ctx, &mut st, 0.3, vec![egui::Event::PointerMoved(wedge(6))]);
+        assert_eq!(st.pie.map(|p| (p.via, p.hover)), Some((PieVia::Button, Some(6))));
+        frame(&ctx, &mut st, 0.4, vec![button(egui::PointerButton::Secondary, wedge(6), false)]);
+        frame(&ctx, &mut st, 0.5, vec![]);
+        assert!(st.pie.is_none());
+        assert_eq!(st.tool, ActiveTool::Lasso);
+        assert!(st.stroke.is_none());
     }
 }
