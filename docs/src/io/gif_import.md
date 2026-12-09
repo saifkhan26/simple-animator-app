@@ -1,6 +1,6 @@
 # `src/io/gif_import.rs` — decode an animated GIF into one canvas per frame
 
-> **Source:** [src/io/gif_import.rs](../../../src/io/gif_import.rs) · **Module:** `crate::io::gif_import` · **Size:** 97 lines · Line links as of commit `ca2e8e2`
+> **Source:** [src/io/gif_import.rs](../../../src/io/gif_import.rs) · **Module:** `crate::io::gif_import` · **Size:** 97 lines · Line links as of commit `77f8a46`
 
 ## What this file is for
 

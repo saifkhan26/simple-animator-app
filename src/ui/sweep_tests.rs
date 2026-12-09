@@ -35,7 +35,8 @@ enum Win {
     ToolPanel(ActiveTool),
     Menu,
     MiniTimeline,
-    Settings,
+    /// Settings, on one of its tabs.
+    Settings(SettingsTab),
     BrushSettings,
     GridSettings,
     KritaImport,
@@ -68,7 +69,7 @@ impl std::fmt::Debug for Win {
             Win::ExportPasses(kind) => write!(f, "{:?} in passes", kind.title()),
             Win::Menu => write!(f, "Menu"),
             Win::MiniTimeline => write!(f, "MiniTimeline"),
-            Win::Settings => write!(f, "Settings"),
+            Win::Settings(tab) => write!(f, "Settings ({})", tab.label()),
             Win::BrushSettings => write!(f, "BrushSettings"),
             Win::GridSettings => write!(f, "GridSettings"),
             Win::KritaImport => write!(f, "KritaImport"),
@@ -93,7 +94,10 @@ fn all() -> Vec<Win> {
         Win::ToolPanel(ActiveTool::Lasso),
         Win::Menu,
         Win::MiniTimeline,
-        Win::Settings,
+        Win::Settings(SettingsTab::General),
+        Win::Settings(SettingsTab::Appearance),
+        Win::Settings(SettingsTab::Input),
+        Win::Settings(SettingsTab::Keys),
         Win::BrushSettings,
         Win::GridSettings,
         Win::KritaImport,
@@ -145,7 +149,10 @@ impl Win {
                 state.show_panels = false;
                 state.show_mini_timeline = true;
             }
-            Win::Settings => state.show_settings = true,
+            Win::Settings(tab) => {
+                state.show_settings = true;
+                state.settings_tab = tab;
+            }
             Win::BrushSettings => {
                 state.show_brush_settings = true;
                 // Noise on, so the sweeps see every row it brings.
@@ -250,7 +257,7 @@ impl Win {
             }
             Win::Menu => menu_window(state, ctx),
             Win::MiniTimeline => mini_timeline_window(state, ctx),
-            Win::Settings => settings_window(state, ctx),
+            Win::Settings(_) => settings_window(state, ctx),
             Win::BrushSettings => brush_settings_window(state, ctx),
             Win::GridSettings => grid_settings_window(state, ctx),
             Win::KritaImport => crate::ui::krita_import::krita_import_window(state, ctx),
@@ -285,7 +292,7 @@ impl Win {
             self,
             Win::Panel(_)
                 | Win::ToolPanel(_)
-                | Win::Settings
+                | Win::Settings(_)
                 | Win::BrushSettings
                 | Win::GridSettings
                 | Win::KritaImport
@@ -1177,7 +1184,7 @@ fn snapshots() {
     // Wide enough for the submenu, which opens beside the menu.
     let wide = Rect::from_min_max(menus.min, egui::pos2(menus.max.x + 300.0, menus.max.y));
     snapshot_of(&mut rig, 2.0, wide.expand(4.0)).save(dir.join("blender_menu.png")).unwrap();
-    let mut rig = Rig::new(Win::Settings);
+    let mut rig = Rig::new(Win::Settings(SettingsTab::General));
     rig.state.blender.fake_peer("5.3.0", "shot_010_layout.blend");
     snapshot(&mut rig, 1.0).save(dir.join("blender_settings.png")).unwrap();
 
@@ -1232,8 +1239,10 @@ fn snapshots() {
     rig.state.set_wheel_pinned(false);
     rig.drag_right_edge(-400.0);
     snapshot(&mut rig, 2.0).save(dir.join("brush_narrowest.png")).unwrap();
-    let mut rig = Rig::new(Win::Settings);
-    snapshot(&mut rig, 1.5).save(dir.join("settings.png")).unwrap();
+    for tab in SettingsTab::ALL {
+        let mut rig = Rig::new(Win::Settings(tab));
+        snapshot(&mut rig, 1.5).save(dir.join(format!("settings_{}.png", tab.key()))).unwrap();
+    }
     // The unsaved-work prompts.
     let mut rig = Rig::new(Win::Unsaved);
     snapshot(&mut rig, 2.0).save(dir.join("unsaved.png")).unwrap();

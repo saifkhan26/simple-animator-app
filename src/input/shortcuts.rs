@@ -535,6 +535,153 @@ impl Action {
         })
     }
 
+    /// The heading it is listed under in Settings ▸ Keys. Every action
+    /// names one, so a new action can't be left out of the list.
+    pub fn group(self) -> KeyGroup {
+        use Action as A;
+        use KeyGroup as G;
+        match self {
+            A::ToolPencil
+            | A::ToolInk
+            | A::ToolPen3
+            | A::ToolPen4
+            | A::ToolPen5
+            | A::ToolPen6
+            | A::PenNext
+            | A::PenPrev
+            | A::PenSwap
+            | A::ToolEraser
+            | A::ToolFill
+            | A::ToolColorPicker
+            | A::PickScreenColor
+            | A::ToolShape
+            | A::ToolTracker
+            | A::ToolLasso
+            | A::ToolPerspective
+            | A::ToolLiquify => G::Tools,
+            A::SizeDown
+            | A::SizeUp
+            | A::SizeSwap
+            | A::StabilizerToggle
+            | A::SmoothingCycle
+            | A::WheelPinToggle
+            | A::ReplaceColor => G::Brush,
+            A::PlayPause
+            | A::PlayPauseHere
+            | A::FramePrev
+            | A::FrameNext
+            | A::KeyJumpPrev
+            | A::KeyJumpNext
+            | A::FrameAdd
+            | A::FrameDuplicate
+            | A::FrameDelete
+            | A::FrameInsertBefore
+            | A::OnionToggle
+            | A::KeyBlank
+            | A::KeyCopy
+            | A::KeyInbetween
+            | A::Hold
+            | A::ClearCell
+            | A::CellCut
+            | A::CellCopy
+            | A::CellPaste
+            | A::TrackClear
+            | A::TrackCloseGap
+            | A::TrackReverse
+            | A::TrackSwing
+            | A::TrackUnlink => G::Frames,
+            A::LayerAdd
+            | A::LayerDelete
+            | A::LayerGroup
+            | A::LayerUngroup
+            | A::LayerToggleVisible
+            | A::LayerLast
+            | A::LayerSelectAbove
+            | A::LayerSelectBelow
+            | A::LayerSelectTop
+            | A::LayerSelectBottom
+            | A::LayerMoveUp
+            | A::LayerMoveDown
+            | A::LayerPick1
+            | A::LayerPick2
+            | A::LayerPick3
+            | A::LayerPick4
+            | A::LayerPick5
+            | A::LayerPick6
+            | A::LayerPick7
+            | A::LayerPick8
+            | A::LayerPick9
+            | A::PickLayer
+            | A::FadeOthersToggle
+            | A::LayerClipToggle
+            | A::LayerAlphaLockToggle
+            | A::LayerRename
+            | A::LayerKeyLinkBelow => G::Layers,
+            A::SelectionCut
+            | A::SelectionCopy
+            | A::SelectionPaste
+            | A::SelectionDelete
+            | A::SelectionDeselect
+            | A::SelectAll
+            | A::SelectInvert
+            | A::SelectionFill => G::Selection,
+            A::ArtFlipH
+            | A::ArtFlipV
+            | A::ArtRotateCw
+            | A::ArtRotateCcw
+            | A::ArtRotate180
+            | A::LayerTransformToggle
+            | A::TransformKeyAdd
+            | A::TransformKeyDelete => G::Transform,
+            A::ToggleCheckerBg
+            | A::TogglePanels
+            | A::ToggleMiniTimeline
+            | A::ToggleLockAxes
+            | A::ZoomReset
+            | A::PanReset
+            | A::RotateReset
+            | A::FlipHorizontal
+            | A::FlipVertical => G::View,
+            A::TogglePerspectiveGrid
+            | A::TogglePerspectiveSnap
+            | A::PerspectiveNextGrid
+            | A::SymmetryLeftRight
+            | A::SymmetryTopBottom
+            | A::SymmetryRadial
+            | A::SymmetryReset
+            | A::Symmetrize => G::Aids,
+            A::CameraEditToggle
+            | A::CameraBoxToggle
+            | A::CameraKeyAdd
+            | A::CameraKeyDelete
+            | A::CameraLookThrough
+            | A::CameraKeyPrev
+            | A::CameraKeyNext => G::Camera,
+            A::Undo
+            | A::Redo
+            | A::PasteImage
+            | A::SaveProject
+            | A::SaveProjectAs
+            | A::OpenProject
+            | A::CopyFrame => G::File,
+            A::SelModeAdd
+            | A::SelModeSubtract
+            | A::SelModeIntersect
+            | A::FillLassoErase
+            | A::FillLassoEnclose
+            | A::FillPolygonSnap
+            | A::ShapeMove
+            | A::ShapeCentre
+            | A::CanvasZoom
+            | A::CanvasPan
+            | A::CanvasRotate
+            | A::HoldToolAdjust
+            | A::HoldScrub
+            | A::HoldFlip
+            | A::HoldSwatchPie => G::Held,
+        }
+    }
+
     /// Picks a tool outright: held down while the tool is used, letting go
     /// brings back the tool before (see `app::spring`).
     pub fn is_tool_key(self) -> bool {
@@ -597,6 +744,72 @@ impl Action {
             _ => return None,
         })
     }
+}
+
+/// The headings Settings ▸ Keys lists the bindings under, in order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum KeyGroup {
+    Tools,
+    Brush,
+    Frames,
+    Layers,
+    Selection,
+    Transform,
+    View,
+    Aids,
+    Camera,
+    File,
+    /// Held while a canvas drag starts rather than pressed — the
+    /// [`Action::is_hold`] ones, listed last with their own note.
+    Held,
+}
+
+impl KeyGroup {
+    pub const ALL: [KeyGroup; 11] = [
+        KeyGroup::Tools,
+        KeyGroup::Brush,
+        KeyGroup::Frames,
+        KeyGroup::Layers,
+        KeyGroup::Selection,
+        KeyGroup::Transform,
+        KeyGroup::View,
+        KeyGroup::Aids,
+        KeyGroup::Camera,
+        KeyGroup::File,
+        KeyGroup::Held,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            KeyGroup::Tools => "Tools",
+            KeyGroup::Brush => "Brush and colour",
+            KeyGroup::Frames => "Frames and timing",
+            KeyGroup::Layers => "Layers",
+            KeyGroup::Selection => "Selection",
+            KeyGroup::Transform => "Transform",
+            KeyGroup::View => "View",
+            KeyGroup::Aids => "Drawing aids",
+            KeyGroup::Camera => "Camera",
+            KeyGroup::File => "Edit and file",
+            KeyGroup::Held => "Held while dragging",
+        }
+    }
+}
+
+/// Whether Settings ▸ Keys' search box shows `action`, bound to `combo`:
+/// `query` is in its name, its group's name or its combo as shown, case
+/// and spaces ignored. An empty query shows everything.
+pub fn search_matches(action: Action, combo: Option<KeyCombo>, query: &str) -> bool {
+    let squash = |s: &str| -> String {
+        s.chars().filter(|c| !c.is_whitespace()).flat_map(char::to_lowercase).collect()
+    };
+    let q = squash(query);
+    if q.is_empty() {
+        return true;
+    }
+    squash(action.label()).contains(&q)
+        || squash(action.group().label()).contains(&q)
+        || combo.is_some_and(|c| squash(&c.display()).contains(&q))
 }
 
 /// The drag gestures in the order they win when several are held at once
@@ -2000,6 +2213,32 @@ mod tests {
 
     /// No two defaults may share a combo, so a fresh install opens Settings
     /// with nothing flagged. Delete is shared on purpose and only noted.
+    #[test]
+    fn the_held_group_is_exactly_the_hold_actions() {
+        for &a in Action::ALL {
+            assert_eq!(a.group() == KeyGroup::Held, a.is_hold(), "{a:?}");
+        }
+        // Every group but none has something to list.
+        for g in KeyGroup::ALL {
+            assert!(Action::ALL.iter().any(|a| a.group() == g), "{g:?} is empty");
+        }
+    }
+
+    #[test]
+    fn search_matches_name_group_and_combo_ignoring_case_and_spaces() {
+        let undo = Some(KeyCombo::ctrl(egui::Key::Z));
+        assert!(search_matches(Action::Undo, undo, ""));
+        assert!(search_matches(Action::Undo, undo, "  "));
+        assert!(search_matches(Action::Undo, undo, "UNDO"));
+        assert!(search_matches(Action::Undo, undo, "ctrl + z"));
+        assert!(search_matches(Action::Undo, undo, "edit and"), "its group");
+        assert!(!search_matches(Action::Undo, undo, "shift+z"));
+        assert!(!search_matches(Action::Undo, None, "ctrl+z"), "unbound has no combo");
+        let g = Some(KeyCombo::shift_alt(egui::Key::G));
+        assert!(search_matches(Action::TogglePerspectiveGrid, g, "Shift+Alt+G"));
+        assert!(!search_matches(Action::TogglePerspectiveGrid, g, "Shift+G"));
+    }
+
     #[test]
     fn defaults_have_no_conflicts() {
         // Known clashes awaiting new default flip keys. Remove a pair here
