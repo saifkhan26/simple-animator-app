@@ -253,6 +253,10 @@ impl AppState {
             A::FillBucket => self.fill_mode == super::FillMode::Bucket,
             A::FillLasso => self.fill_mode == super::FillMode::Lasso,
             A::FillEncloseToggle => self.fill_enclose,
+            A::FillAllVisibleToggle => self.brush.fill_all_visible,
+            A::FillBehindToggle => self.fill_behind,
+            A::FillBoilToggle => self.brush.fill_grain_boil,
+            A::OnionPinFrame => self.onion_pinned_here(),
             A::AliasedToggle => self.brush.aliased,
             A::LiquifyPush => self.brush.liquify_mode == LiquifyMode::Push,
             A::LiquifySmooth => self.brush.liquify_mode == LiquifyMode::Smooth,
@@ -288,8 +292,14 @@ impl AppState {
             | A::SmoothingWeighted
             | A::SmoothingStabilizer => self.smoothing().is_some(),
             A::CellPaste => self.cell_clip.is_some(),
-            A::LayerNewCleanup => {
+            A::LayerNewCleanup | A::LayerDuplicate | A::OnionPinFrame => {
                 self.project.layers.get(self.project.current_layer).is_some_and(|l| !l.is_group())
+            }
+            A::LayerMergeDown => self.can_merge_down(),
+            // The switch only shows once there is grain to boil.
+            A::FillBoilToggle => self.brush.fill_grain > 0.0,
+            A::BlenderPerspective | A::BlenderFrameToBackground | A::BlenderFramesToBackground => {
+                self.blender.ready()
             }
             _ => self.panel_ready(a).unwrap_or_else(|| PieId::of_action(a).is_none()),
         }
@@ -332,6 +342,9 @@ impl AppState {
                 self.set_fill_mode(m);
             }
             A::FillEncloseToggle => self.fill_enclose = !self.fill_enclose,
+            A::FillAllVisibleToggle => self.brush.fill_all_visible = !self.brush.fill_all_visible,
+            A::FillBehindToggle => self.fill_behind = !self.fill_behind,
+            A::FillBoilToggle => self.brush.fill_grain_boil = !self.brush.fill_grain_boil,
             A::AliasedToggle => self.brush.aliased = !self.brush.aliased,
             A::LiquifyPush | A::LiquifySmooth => {
                 if self.tool != ActiveTool::Liquify {

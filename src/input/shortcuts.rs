@@ -318,6 +318,26 @@ pub enum Action {
     LayerBoundsToggle,
     LockBrushToViewToggle,
     TintOutsideToggle,
+    // Jumps of the playhead: the scene's ends and the loop's start.
+    GoToFirstFrame,
+    GoToLastFrame,
+    GoToLoopStart,
+    /// The active layer's copy just above it, its drawings copied (sharing
+    /// pixels until drawn on).
+    LayerDuplicate,
+    /// The Layers panel's Merge layer down.
+    LayerMergeDown,
+    /// Pin the active layer's drawing on this frame as an onion ghost, or
+    /// unpin it.
+    OnionPinFrame,
+    // The Fill tool's switches from its panel.
+    FillAllVisibleToggle,
+    FillBehindToggle,
+    FillBoilToggle,
+    // File ▸ Blender.
+    BlenderPerspective,
+    BlenderFrameToBackground,
+    BlenderFramesToBackground,
 }
 
 impl Action {
@@ -348,14 +368,19 @@ impl Action {
         Action::FrameNext,
         Action::KeyJumpPrev,
         Action::KeyJumpNext,
+        Action::GoToFirstFrame,
+        Action::GoToLastFrame,
+        Action::GoToLoopStart,
         Action::FrameAdd,
         Action::FrameDuplicate,
         Action::FrameDelete,
         Action::FrameInsertBefore,
         Action::LayerAdd,
+        Action::LayerDuplicate,
         Action::LayerDelete,
         Action::LayerGroup,
         Action::LayerUngroup,
+        Action::LayerMergeDown,
         Action::LayerToggleVisible,
         Action::LayerLast,
         Action::LayerSelectAbove,
@@ -440,6 +465,9 @@ impl Action {
         Action::SaveProjectAs,
         Action::OpenProject,
         Action::CopyFrame,
+        Action::BlenderPerspective,
+        Action::BlenderFrameToBackground,
+        Action::BlenderFramesToBackground,
         Action::CanvasZoom,
         Action::CanvasPan,
         Action::CanvasRotate,
@@ -493,6 +521,9 @@ impl Action {
         Action::FillBucket,
         Action::FillLasso,
         Action::FillEncloseToggle,
+        Action::FillAllVisibleToggle,
+        Action::FillBehindToggle,
+        Action::FillBoilToggle,
         Action::LiquifyPush,
         Action::LiquifySmooth,
         Action::AliasedToggle,
@@ -535,6 +566,7 @@ impl Action {
         Action::OnionFewerBefore,
         Action::OnionMoreAfter,
         Action::OnionFewerAfter,
+        Action::OnionPinFrame,
         Action::LoopToggle,
         Action::StepOnes,
         Action::StepTwos,
@@ -789,6 +821,18 @@ impl Action {
             Action::LayerBoundsToggle => "Show layer bounds",
             Action::LockBrushToViewToggle => "Lock brush size to the view",
             Action::TintOutsideToggle => "Tint outside the selection",
+            Action::GoToFirstFrame => "Go to the first frame",
+            Action::GoToLastFrame => "Go to the last frame",
+            Action::GoToLoopStart => "Go to the loop start",
+            Action::LayerDuplicate => "Duplicate layer",
+            Action::LayerMergeDown => "Merge layer down",
+            Action::OnionPinFrame => "Onion: pin this frame, or unpin it",
+            Action::FillAllVisibleToggle => "Fill: read all visible layers",
+            Action::FillBehindToggle => "Fill: behind existing paint",
+            Action::FillBoilToggle => "Fill: grain boils per drawing",
+            Action::BlenderPerspective => "Blender: get perspective from camera",
+            Action::BlenderFrameToBackground => "Blender: camera view to background",
+            Action::BlenderFramesToBackground => "Blender: camera frames to background",
         }
     }
 
@@ -974,6 +1018,18 @@ impl Action {
             Action::LayerBoundsToggle => "Layer bounds",
             Action::LockBrushToViewToggle => "Brush to view",
             Action::TintOutsideToggle => "Tint outside",
+            Action::GoToFirstFrame => "First frame",
+            Action::GoToLastFrame => "Last frame",
+            Action::GoToLoopStart => "Loop start",
+            Action::LayerDuplicate => "Duplicate layer",
+            Action::LayerMergeDown => "Merge down",
+            Action::OnionPinFrame => "Pin frame",
+            Action::FillAllVisibleToggle => "All visible",
+            Action::FillBehindToggle => "Behind",
+            Action::FillBoilToggle => "Boil",
+            Action::BlenderPerspective => "Blender grid",
+            Action::BlenderFrameToBackground => "Blender frame",
+            Action::BlenderFramesToBackground => "Blender frames",
             _ => self.label(),
         }
     }
@@ -1233,6 +1289,10 @@ impl Action {
             A::LayerBoundsToggle
             | A::LockBrushToViewToggle
             | A::TintOutsideToggle => G::View,
+            A::GoToFirstFrame | A::GoToLastFrame | A::GoToLoopStart | A::OnionPinFrame => G::Frames,
+            A::LayerDuplicate | A::LayerMergeDown => G::Layers,
+            A::FillAllVisibleToggle | A::FillBehindToggle | A::FillBoilToggle => G::Tools,
+            A::BlenderPerspective | A::BlenderFrameToBackground | A::BlenderFramesToBackground => G::File,
             A::SelModeAdd
             | A::SelModeSubtract
             | A::SelModeIntersect

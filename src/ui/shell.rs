@@ -23,7 +23,7 @@ use crate::input::shortcuts::{Action, Clash};
 use crate::input::tablet::PenPacket;
 use crate::io::frame_order::shot_len;
 use crate::io::{composite, png_import, png_save};
-use crate::timeline::onion::{OnionConfig, OnionDirection, OnionPin, OnionStep, ONION_RANGE, PIN_TINTS};
+use crate::timeline::onion::{OnionConfig, OnionDirection, OnionStep, ONION_RANGE};
 use crate::app::symmetry::{SymGrab, SymmetrizeDir};
 use crate::tools::fill;
 use crate::tools::symmetry::{Affine, RADIAL_MAX, RADIAL_MIN};
@@ -2287,7 +2287,8 @@ fn timeline_content(state: &mut AppState, ctx: &egui::Context, ui: &mut egui::Ui
         }
         gap(ui);
 
-        if theme::icon_button(ui, ic::SKIP_BACK, "Go to loop start").clicked() {
+        let start_tip = tip(state, Action::GoToLoopStart, "Go to loop start");
+        if theme::icon_button(ui, ic::SKIP_BACK, &start_tip).clicked() {
             state.project.goto(state.project.loop_start);
         }
         let prev_tip = tip(state, Action::FramePrev, "Step back");
@@ -3601,6 +3602,11 @@ fn onion_pins_content(state: &mut AppState, ui: &mut egui::Ui) {
     let cur = state.project.current_frame;
     let li = state.project.current_layer;
     let start_opacity = state.onion.pin_opacity();
+    let pin_tip = tip(
+        state,
+        Action::OnionPinFrame,
+        "Pin the current frame. Its ghost shows once the playhead moves off it.",
+    );
     let Some(layer) = state.project.layers.get_mut(li) else {
         return;
     };
@@ -3622,27 +3628,13 @@ fn onion_pins_content(state: &mut AppState, ui: &mut egui::Ui) {
         if theme::icon_button(ui, ic::PLUS, "Pin this frame").clicked() {
             add = Some(typed);
         }
-        if theme::icon_button(
-            ui,
-            ic::PUSH_PIN,
-            "Pin the current frame. Its ghost shows once the playhead moves off it.",
-        )
-        .clicked()
-        {
+        if theme::icon_button(ui, ic::PUSH_PIN, &pin_tip).clicked() {
             add = Some(cur);
         }
     });
     ui.data_mut(|d| d.insert_temp(mem_id, typed));
     if let Some(frame) = add {
-        if !layer.onion_pins.iter().any(|p| p.frame == frame) {
-            let tint = PIN_TINTS[layer.onion_pins.len() % PIN_TINTS.len()];
-            layer.onion_pins.push(OnionPin {
-                frame,
-                tint,
-                visible: true,
-                opacity: start_opacity,
-            });
-        }
+        layer.pin_onion(frame, start_opacity);
     }
 
     let mut remove = None;
@@ -4078,6 +4070,7 @@ const ROW_DOTS_W: f32 = 22.0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum RowCmd {
     Rename,
+    Duplicate,
     GroupSelected,
     Krita,
     Ungroup,
@@ -4089,6 +4082,8 @@ enum RowCmd {
 struct RowMenu<'a> {
     header: bool,
     grp_key: &'a str,
+    /// "Duplicate layer", with its key when it has one.
+    dup_label: &'a str,
     krita_label: &'static str,
     /// Not a reference or `-x` layer, which never go to Krita.
     krita_ok: bool,
@@ -4119,6 +4114,10 @@ fn layer_row_menu(ui: &mut egui::Ui, m: &RowMenu, out: &mut Option<RowCmd>) {
         item(ui, r, RowCmd::DeleteGroup);
         return;
     }
+    let r = ui.button(theme::icon_text(ic::COPY, m.dup_label)).on_hover_text(
+        "A copy just above it, with copies of its drawings",
+    );
+    item(ui, r, RowCmd::Duplicate);
     let r = ui.button(theme::icon_text(
         ic::FOLDER_SIMPLE_PLUS,
         &format!("Group selected layers ({})", m.grp_key),
@@ -4453,8 +4452,9 @@ fn layers_content(state: &mut AppState, ui: &mut egui::Ui) {
                 if theme::icon_button(ui, ic::ARROW_DOWN, &down).clicked() {
                     state.move_active_layer(false);
                 }
+                let merge = tip(state, Action::LayerMergeDown, "Merge layer down");
                 ui.add_enabled_ui(state.can_merge_down(), |ui| {
-                    if theme::icon_button(ui, ic::ARROWS_MERGE, "Merge layer down").clicked() {
+                    if theme::icon_button(ui, ic::ARROWS_MERGE, &merge).clicked() {
                         state.merge_layer_down();
                     }
                 });
@@ -4520,6 +4520,7 @@ fn layers_content(state: &mut AppState, ui: &mut egui::Ui) {
             let rows = state.project.panel_rows();
             let picked = state.selected_layers.clone();
             let grp_key = combo_text(state, Action::LayerGroup);
+            let dup_label = tip(state, Action::LayerDuplicate, "Duplicate layer");
             let krita_label = krita_menu_label(state, true);
             let lock_key = combo_text(state, Action::LayerAlphaLockToggle);
             // What each clipped layer clips to — `None` for one clipped with
@@ -4832,6 +4833,7 @@ fn layers_content(state: &mut AppState, ui: &mut egui::Ui) {
                                         let menu = RowMenu {
                                             header,
                                             grp_key: &grp_key,
+                                            dup_label: &dup_label,
                                             krita_label,
                                             krita_ok: !krita_stays[i],
                                         };
@@ -5025,6 +5027,7 @@ fn layers_content(state: &mut AppState, ui: &mut egui::Ui) {
             }
             match menu_pick {
                 Some((i, RowCmd::Rename)) => start_rename = Some(i),
+                Some((i, RowCmd::Duplicate)) => state.duplicate_layer(i),
                 Some((_, RowCmd::GroupSelected)) => state.group_selected_layers(),
                 Some((i, RowCmd::Krita)) => state.edit_in_krita(i, Some(i)),
                 Some((g, RowCmd::Ungroup)) => {
@@ -13607,6 +13610,7 @@ mod perspective_tests {
 #[cfg(test)]
 mod onion_tests {
     use super::*;
+    use crate::timeline::onion::OnionPin;
     use egui::{pos2, Pos2};
 
     #[test]
@@ -13992,6 +13996,7 @@ mod fade_tests {
 #[cfg(test)]
 mod panel_drag_tests {
     use super::*;
+    use crate::timeline::onion::OnionPin;
     use egui::{pos2, vec2, Pos2};
 
     fn frame(ctx: &egui::Context, state: &mut AppState, events: Vec<egui::Event>) {
@@ -15675,6 +15680,20 @@ mod layers_panel_tests {
         let rename = text_rects(&shapes, "Rename").first().expect("the menu is open").center();
         click(&ctx, &mut state, rename);
         assert!(state.layer_rename.as_ref().is_some_and(|r| r.index == 0));
+    }
+
+    /// The layer menu's Duplicate layer copies that row's layer.
+    #[test]
+    fn the_layer_menu_duplicates_its_layer() {
+        let (mut state, ctx, shapes) = setup();
+        let n = state.project.layers.len();
+        let dots = on_row(&ctx, &shapes, "Alpha", ic::DOTS_THREE_VERTICAL);
+        let shapes = click(&ctx, &mut state, dots);
+        let dup = text_rects(&shapes, "Duplicate layer").first().expect("the menu is open").center();
+        click(&ctx, &mut state, dup);
+        assert_eq!(state.project.layers.len(), n + 1);
+        assert_eq!(state.project.layers[1].name, "Alpha copy");
+        assert_eq!(state.project.current_layer, 1);
     }
 
     /// A Ctrl+wheel over `at`, `notches` up (negative: down).

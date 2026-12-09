@@ -342,4 +342,130 @@ mod tests {
             assert_eq!(st.action_on(a), Some(!was), "{a:?} lights as it is");
         }
     }
+
+    #[test]
+    fn go_to_jumps_to_the_ends_and_the_loop_start() {
+        let mut st = AppState::for_test();
+        st.project.ensure_frame_count(10);
+        st.project.loop_start = 3;
+        st.project.goto(5);
+        st.dispatch(Action::GoToFirstFrame);
+        assert_eq!(st.project.current_frame, 0);
+        st.dispatch(Action::GoToLastFrame);
+        assert_eq!(st.project.current_frame, 9);
+        st.dispatch(Action::GoToLoopStart);
+        assert_eq!(st.project.current_frame, 3);
+    }
+
+    #[test]
+    fn duplicate_layer_copies_its_drawings_above_it_in_one_undo_step() {
+        use std::sync::Arc;
+        let mut st = AppState::for_test();
+        st.project.ensure_frame_count(8);
+        // Frame 3 shows frame 0's drawing again; frame 5 has its own.
+        st.project.layers[0].exposures[3] = Some(0);
+        let own = st.project.alloc_cell_for(0);
+        st.project.layers[0].set_key(5, own);
+        st.project.layers[0].onion_pins.clear();
+        let undos = st.history.undo_len();
+        assert!(st.action_ready(Action::LayerDuplicate));
+        st.dispatch(Action::LayerDuplicate);
+        let p = &st.project;
+        assert_eq!(p.layers.len(), 2);
+        assert_eq!(p.current_layer, 1, "the copy is the active layer");
+        assert_eq!(p.layers[1].name, format!("{} copy", p.layers[0].name));
+        assert_ne!(p.layers[1].uid, p.layers[0].uid);
+        let (a, b) = (&p.layers[0].exposures, &p.layers[1].exposures);
+        assert_eq!(b[0], b[3], "keys sharing a drawing still share one");
+        assert_ne!(b[0], b[5]);
+        for f in [0, 5] {
+            let (o, c) = (a[f].unwrap(), b[f].unwrap());
+            assert_ne!(o, c, "a drawing is never shared between layers");
+            assert!(Arc::ptr_eq(&p.cells[o], &p.cells[c]), "pixels shared until drawn on");
+        }
+        assert_eq!(st.history.undo_len(), undos + 1);
+        st.undo();
+        assert_eq!(st.project.layers.len(), 1);
+    }
+
+    #[test]
+    fn duplicate_layer_stays_in_its_group_and_a_group_header_does_nothing() {
+        let mut st = AppState::for_test();
+        st.dispatch(Action::LayerAdd);
+        st.dispatch(Action::LayerGroup);
+        let header = st.project.layers.iter().position(|l| l.is_group()).unwrap();
+        st.project.current_layer = header;
+        assert!(!st.action_ready(Action::LayerDuplicate));
+        let n = st.project.layers.len();
+        st.dispatch(Action::LayerDuplicate);
+        assert_eq!(st.project.layers.len(), n, "a header isn't duplicated");
+        let kid = header - 1;
+        let group = st.project.group_of(kid);
+        assert!(group.is_some());
+        st.project.current_layer = kid;
+        st.dispatch(Action::LayerDuplicate);
+        assert_eq!(st.project.layers.len(), n + 1);
+        assert_eq!(st.project.current_layer, kid + 1);
+        assert_eq!(st.project.group_of(kid + 1), st.project.group_of(kid), "the copy joins its group");
+    }
+
+    #[test]
+    fn merge_down_runs_where_the_button_would() {
+        let mut st = AppState::for_test();
+        assert!(!st.action_ready(Action::LayerMergeDown), "nothing below");
+        st.dispatch(Action::LayerDuplicate);
+        assert!(st.action_ready(Action::LayerMergeDown));
+        st.dispatch(Action::LayerMergeDown);
+        assert_eq!(st.project.layers.len(), 1);
+    }
+
+    #[test]
+    fn pin_frame_pins_this_frame_and_a_second_press_unpins_it() {
+        let mut st = AppState::for_test();
+        st.project.ensure_frame_count(6);
+        st.project.goto(2);
+        st.project.layers[0].onion_pins.clear();
+        assert_eq!(st.action_on(Action::OnionPinFrame), Some(false));
+        st.dispatch(Action::OnionPinFrame);
+        let pins = &st.project.layers[0].onion_pins;
+        assert_eq!(pins.iter().map(|p| p.frame).collect::<Vec<_>>(), vec![2]);
+        assert!(pins[0].visible);
+        assert_eq!(st.action_on(Action::OnionPinFrame), Some(true));
+        st.dispatch(Action::OnionPinFrame);
+        assert!(st.project.layers[0].onion_pins.is_empty());
+        assert_eq!(st.action_on(Action::OnionPinFrame), Some(false));
+    }
+
+    #[test]
+    fn fill_switches_flip_and_sit_in_the_fill_pie() {
+        use crate::tools::ActiveTool;
+        let mut st = AppState::for_test();
+        for (a, get) in [
+            (Action::FillAllVisibleToggle, (|s: &AppState| s.brush.fill_all_visible) as fn(&AppState) -> bool),
+            (Action::FillBehindToggle, |s| s.fill_behind),
+            (Action::FillBoilToggle, |s| s.brush.fill_grain_boil),
+        ] {
+            let was = get(&st);
+            st.dispatch(a);
+            assert_eq!(get(&st), !was, "{a:?}");
+            assert_eq!(st.action_on(a), Some(!was), "{a:?} lights as it is");
+            assert!(crate::input::pie::tool_options(ActiveTool::Fill).contains(&Some(a)), "{a:?}");
+        }
+        st.brush.fill_grain = 0.0;
+        assert!(!st.action_ready(Action::FillBoilToggle), "no grain, nothing to boil");
+        st.brush.fill_grain = 0.5;
+        assert!(st.action_ready(Action::FillBoilToggle));
+    }
+
+    #[test]
+    fn blender_actions_wait_for_a_linked_blender_and_say_why() {
+        let mut st = AppState::for_test();
+        for a in [Action::BlenderPerspective, Action::BlenderFrameToBackground, Action::BlenderFramesToBackground] {
+            assert!(!st.action_ready(a), "{a:?}: no Blender linked");
+            st.krita_toast = None;
+            st.dispatch(a);
+            assert!(st.krita_toast.is_some(), "{a:?} says why");
+        }
+        assert!(st.blender.dialog.is_none(), "no dialog with nothing to grab from");
+    }
 }

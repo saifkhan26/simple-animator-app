@@ -36,6 +36,7 @@ use crate::doc::canvas::Canvas;
 use crate::doc::layer::CellId;
 use crate::doc::project::Project;
 use crate::doc::transform::Transform;
+use crate::input::shortcuts::Action;
 use crate::tools::perspective::{self, ExtraVp, Follow, GridKey, GridKind, GridPose, PerspectiveGrid, P};
 
 /// The layer grabs land on, found again by its name — rename it and the next
@@ -276,6 +277,21 @@ impl AppState {
             self.krita_notice("Couldn't reach Blender.", true);
         }
         sent
+    }
+
+    /// The File ▸ Blender actions, from a key or a pie. Unlike the menu,
+    /// which greys them out, a key pressed with no Blender ready says why.
+    pub(super) fn dispatch_blender(&mut self, a: Action) {
+        match a {
+            Action::BlenderPerspective => self.blender_get_perspective(),
+            Action::BlenderFrameToBackground => self.blender_grab_frame(),
+            Action::BlenderFramesToBackground => {
+                if self.blender_can_ask() {
+                    self.open_blender_grab_dialog();
+                }
+            }
+            _ => {}
+        }
     }
 
     /// File ▸ Blender ▸ Get perspective from camera.

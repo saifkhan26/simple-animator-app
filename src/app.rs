@@ -3124,6 +3124,50 @@ impl AppState {
             && self.project.group_of(li) == self.project.group_of(li - 1)
     }
 
+    /// Whether layer `li` can be duplicated: a drawing layer, not a group's
+    /// header.
+    pub fn can_duplicate_layer(&self, li: usize) -> bool {
+        self.project.layers.get(li).is_some_and(|l| !l.is_group())
+    }
+
+    /// Copy layer `li` to just above it ([`Project::duplicate_layer`]) and
+    /// make the copy the active layer, picked alone. One undo step.
+    pub fn duplicate_layer(&mut self, li: usize) {
+        if !self.can_duplicate_layer(li) {
+            return;
+        }
+        self.playback.stop();
+        // Only adds cells, so the cheap snapshot undoes it, as merging down.
+        self.structural_edit(false, |p| {
+            p.duplicate_layer(li);
+        });
+        self.selected_layers.clear();
+    }
+
+    /// Pin the active layer's drawing on this frame as an onion ghost, or
+    /// unpin it when it is pinned already.
+    pub fn toggle_onion_pin_here(&mut self) {
+        let frame = self.project.current_frame;
+        let opacity = self.onion.pin_opacity();
+        let li = self.project.current_layer;
+        let Some(layer) = self.project.layers.get_mut(li).filter(|l| !l.is_group()) else {
+            return;
+        };
+        match layer.onion_pins.iter().position(|p| p.frame == frame) {
+            Some(i) => {
+                layer.onion_pins.remove(i);
+            }
+            None => layer.pin_onion(frame, opacity),
+        }
+    }
+
+    /// Whether the active layer has its drawing on this frame pinned as an
+    /// onion ghost.
+    pub fn onion_pinned_here(&self) -> bool {
+        let f = self.project.current_frame;
+        self.project.layers.get(self.project.current_layer).is_some_and(|l| l.onion_pins.iter().any(|p| p.frame == f))
+    }
+
     /// Merge the active layer onto the layer below and remove it.
     ///
     /// Both layers' per-frame transforms and opacities are baked into fresh
@@ -7980,6 +8024,18 @@ impl AppState {
             | Action::LayerBoundsToggle
             | Action::LockBrushToViewToggle
             | Action::TintOutsideToggle => self.dispatch_panel(action),
+            Action::GoToFirstFrame => self.project.goto(0),
+            Action::GoToLastFrame => self.project.goto(self.project.frame_count.saturating_sub(1)),
+            Action::GoToLoopStart => self.project.goto(self.project.loop_start),
+            Action::LayerDuplicate => self.duplicate_layer(self.project.current_layer),
+            Action::LayerMergeDown => self.merge_layer_down(),
+            Action::OnionPinFrame => self.toggle_onion_pin_here(),
+            Action::FillAllVisibleToggle | Action::FillBehindToggle | Action::FillBoilToggle => {
+                self.dispatch_mode(action)
+            }
+            Action::BlenderPerspective
+            | Action::BlenderFrameToBackground
+            | Action::BlenderFramesToBackground => self.dispatch_blender(action),
         }
     }
 

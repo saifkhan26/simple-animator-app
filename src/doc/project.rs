@@ -788,6 +788,33 @@ impl Project {
         idx
     }
 
+    /// Copy layer `li` to just above it, as the active layer, named
+    /// "… copy". Its drawings are copied, since a drawing is never shared
+    /// between layers, but share pixels until one is drawn on; keys that
+    /// share a drawing on `li` share one copy. Returns the copy's index.
+    pub fn duplicate_layer(&mut self, li: usize) -> usize {
+        let mut layer = self.layers[li].clone();
+        layer.uid = crate::doc::layer::next_uid();
+        layer.name = format!("{} copy", layer.name);
+        let mut copies: std::collections::HashMap<CellId, CellId> = std::collections::HashMap::new();
+        for e in layer.exposures.iter_mut().flatten() {
+            let old = *e;
+            *e = match copies.get(&old) {
+                Some(&new) => new,
+                None => {
+                    let new = self.copy_cell(old);
+                    copies.insert(old, new);
+                    new
+                }
+            };
+        }
+        let idx = li + 1;
+        self.layers.insert(idx, layer);
+        self.relink_after_insert(idx);
+        self.current_layer = idx;
+        idx
+    }
+
     /// Move layer `from` so it ends up at index `to`, the others closing up
     /// behind it, and select it. Out-of-range indices are a no-op.
     #[cfg(test)]

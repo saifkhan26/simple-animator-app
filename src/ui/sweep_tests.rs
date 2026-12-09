@@ -10,6 +10,7 @@
 use super::*;
 use crate::app::{ExportKind, ImportRangeState, ImportSource};
 use crate::io::autosave::Orphan;
+use crate::timeline::onion::{OnionPin, PIN_TINTS};
 use egui::{pos2, Pos2};
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
