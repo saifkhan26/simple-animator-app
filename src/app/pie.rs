@@ -51,6 +51,9 @@ impl AppState {
     /// A pie's key went down: open it at the pen on the next frame (see
     /// [`AppState::take_pie_request`]), or close it if it is the one open.
     pub(super) fn pie_key(&mut self, id: PieId) {
+        if !self.shortcuts.pie_exists(id) {
+            return;
+        }
         if self.pie.is_some_and(|p| p.id == id) {
             self.pie = None;
         } else {
@@ -125,6 +128,29 @@ impl AppState {
     pub fn close_pie(&mut self) -> bool {
         self.pie_request = None;
         self.pie.take().is_some()
+    }
+
+    /// Take `pie` away, built-in or the user's, with its key, and set back to
+    /// Nothing a button that opened it. The last pie left stays.
+    pub fn remove_pie(&mut self, pie: PieId) {
+        use crate::input::button_drag::ButtonDrag;
+        if !self.shortcuts.remove_pie(pie) {
+            return;
+        }
+        for b in [&mut self.middle_drag, &mut self.right_drag] {
+            if *b == ButtonDrag::Pie(pie) {
+                *b = ButtonDrag::None;
+            }
+        }
+        if self.pie.is_some_and(|p| p.id == pie) {
+            self.pie = None;
+        }
+        if self.rebinding == Some(pie.action()) {
+            self.rebinding = None;
+        }
+        if matches!(&self.pie_name_edit, Some((p, _)) if *p == pie) {
+            self.pie_name_edit = None;
+        }
     }
 
     /// What pie `id`'s wedges hold now.
@@ -227,6 +253,10 @@ impl AppState {
             A::FillBucket => self.fill_mode == super::FillMode::Bucket,
             A::FillLasso => self.fill_mode == super::FillMode::Lasso,
             A::FillEncloseToggle => self.fill_enclose,
+            A::FillAllVisibleToggle => self.brush.fill_all_visible,
+            A::FillBehindToggle => self.fill_behind,
+            A::FillBoilToggle => self.brush.fill_grain_boil,
+            A::OnionPinFrame => self.onion_pinned_here(),
             A::AliasedToggle => self.brush.aliased,
             A::LiquifyPush => self.brush.liquify_mode == LiquifyMode::Push,
             A::LiquifySmooth => self.brush.liquify_mode == LiquifyMode::Smooth,
@@ -234,7 +264,7 @@ impl AppState {
             A::SmoothingBasic => return smoothing(Smoothing::Basic),
             A::SmoothingWeighted => return smoothing(Smoothing::Weighted),
             A::SmoothingStabilizer => return smoothing(Smoothing::Stabilizer),
-            _ => return None,
+            _ => return self.panel_on(a),
         })
     }
 
@@ -262,10 +292,16 @@ impl AppState {
             | A::SmoothingWeighted
             | A::SmoothingStabilizer => self.smoothing().is_some(),
             A::CellPaste => self.cell_clip.is_some(),
-            A::LayerNewCleanup => {
+            A::LayerNewCleanup | A::LayerDuplicate | A::OnionPinFrame => {
                 self.project.layers.get(self.project.current_layer).is_some_and(|l| !l.is_group())
             }
-            _ => PieId::of_action(a).is_none(),
+            A::LayerMergeDown => self.can_merge_down(),
+            // The switch only shows once there is grain to boil.
+            A::FillBoilToggle => self.brush.fill_grain > 0.0,
+            A::BlenderPerspective | A::BlenderFrameToBackground | A::BlenderFramesToBackground => {
+                self.blender.ready()
+            }
+            _ => self.panel_ready(a).unwrap_or_else(|| PieId::of_action(a).is_none()),
         }
     }
 
@@ -306,6 +342,9 @@ impl AppState {
                 self.set_fill_mode(m);
             }
             A::FillEncloseToggle => self.fill_enclose = !self.fill_enclose,
+            A::FillAllVisibleToggle => self.brush.fill_all_visible = !self.brush.fill_all_visible,
+            A::FillBehindToggle => self.fill_behind = !self.fill_behind,
+            A::FillBoilToggle => self.brush.fill_grain_boil = !self.brush.fill_grain_boil,
             A::AliasedToggle => self.brush.aliased = !self.brush.aliased,
             A::LiquifyPush | A::LiquifySmooth => {
                 if self.tool != ActiveTool::Liquify {
@@ -481,6 +520,62 @@ mod tests {
         st.pie_pick(PieId::Sizes, 1);
         assert_eq!(st.brush.radius, 12.0);
         assert!(st.pie_item_on(PieItem::Size(12.0)));
+    }
+
+    #[test]
+    fn a_custom_pie_opens_only_once_added_and_leaves_no_trace_removed() {
+        use crate::input::button_drag::ButtonDrag;
+        let mut st = AppState::for_test();
+        let p = PieId::Custom(3);
+        st.dispatch(p.action());
+        assert_eq!(st.pie_request, None, "not added yet");
+        assert_eq!(st.shortcuts.add_pie([Some(Action::ToolEraser), None, None, None, None, None, None, None], None), Some(PieId::Custom(0)));
+        let p = PieId::Custom(0);
+        st.dispatch(p.action());
+        assert_eq!(st.pie_request, Some(p));
+        st.right_drag = ButtonDrag::Pie(p);
+        open(&mut st, p);
+        st.pie_hover(at(0));
+        st.pie_key_held(false, 11.0);
+        assert_eq!(st.tool, ActiveTool::Eraser);
+        open(&mut st, p);
+        st.remove_pie(p);
+        assert!(st.pie.is_none());
+        assert_eq!(st.right_drag, ButtonDrag::None);
+        assert!(!st.shortcuts.pie_exists(p));
+    }
+
+    #[test]
+    fn a_removed_built_in_pie_neither_opens_nor_answers_its_button() {
+        use crate::input::button_drag::ButtonDrag;
+        let mut st = AppState::for_test();
+        st.shortcuts.set(Action::PieView, crate::input::shortcuts::KeyCombo::plain(egui::Key::P));
+        st.middle_drag = ButtonDrag::Pie(PieId::View);
+        open(&mut st, PieId::View);
+        st.remove_pie(PieId::View);
+        assert!(st.pie.is_none(), "the open pie closes");
+        assert_eq!(st.middle_drag, ButtonDrag::None);
+        assert_eq!(st.shortcuts.get(Action::PieView), None, "its key is free");
+        st.dispatch(Action::PieView);
+        assert_eq!(st.pie_request, None);
+        st.shortcuts.add_back_pie(PieId::View);
+        st.dispatch(Action::PieView);
+        assert_eq!(st.pie_request, Some(PieId::View));
+    }
+
+    #[test]
+    fn the_last_pie_left_stays() {
+        let mut st = AppState::for_test();
+        for p in PieId::ALL {
+            st.remove_pie(p);
+        }
+        assert_eq!(st.shortcuts.pie_count(), 1);
+        assert!(st.shortcuts.pie_exists(PieId::Sizes), "the last in the list is the one kept");
+        let c = st.shortcuts.add_pie([None; WEDGES], None).unwrap();
+        st.remove_pie(PieId::Sizes);
+        assert_eq!(st.shortcuts.pie_count(), 1);
+        st.remove_pie(c);
+        assert!(st.shortcuts.pie_exists(c), "now the only one");
     }
 
     #[test]

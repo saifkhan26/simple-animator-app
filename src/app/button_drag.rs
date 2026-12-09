@@ -151,7 +151,9 @@ impl AppState {
         });
         self.adjust_base = None;
         if let ButtonDrag::Pie(id) = kind {
-            self.open_pie(id, at, super::PieVia::Button);
+            if self.shortcuts.pie_exists(id) {
+                self.open_pie(id, at, super::PieVia::Button);
+            }
         }
         if kind == ButtonDrag::ToolAdjust {
             self.adjust_base = match self.tool {

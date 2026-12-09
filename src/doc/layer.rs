@@ -19,7 +19,7 @@ pub fn next_uid() -> u64 {
 
 use crate::doc::blend::BlendMode;
 use crate::doc::transform::{Ease, Transform, TransformKey};
-use crate::timeline::onion::OnionPin;
+use crate::timeline::onion::{OnionPin, PIN_TINTS};
 
 /// One frame's stabilization tracking points, in document space.
 /// `a` is the primary point (translation); `b` is optional and enables
@@ -198,6 +198,16 @@ impl Layer {
         if at < self.track_points.len() {
             self.track_points.remove(at);
         }
+    }
+
+    /// Pin frame `frame` as an onion ghost at `opacity`, in the next pin
+    /// colour, shown. Nothing when that frame is pinned already.
+    pub fn pin_onion(&mut self, frame: usize, opacity: f32) {
+        if self.onion_pins.iter().any(|p| p.frame == frame) {
+            return;
+        }
+        let tint = PIN_TINTS[self.onion_pins.len() % PIN_TINTS.len()];
+        self.onion_pins.push(OnionPin { frame, tint, visible: true, opacity });
     }
 
     /// Keep onion pins on their drawings after `n` frames are inserted at

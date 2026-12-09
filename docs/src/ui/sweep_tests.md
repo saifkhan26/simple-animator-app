@@ -1,6 +1,6 @@
 # `src/ui/sweep_tests.rs` — TITLE
 
-> **Source:** [src/ui/sweep_tests.rs](../../../src/ui/sweep_tests.rs) · **Module:** `crate::ui::sweep_tests` · **Size:** 1526 lines · Line links as of commit `4cc03c9`
+> **Source:** [src/ui/sweep_tests.rs](../../../src/ui/sweep_tests.rs) · **Module:** `crate::ui::sweep_tests` · **Size:** 1536 lines · Line links as of commit `6eff1a4`
 
 ## What this file is for
 
@@ -49,7 +49,7 @@ recurses through egui's nested shapes.
 ## Types
 
 ### `type Shapes`
-[src/ui/sweep_tests.rs:17](../../../src/ui/sweep_tests.rs#L17)
+[src/ui/sweep_tests.rs:18](../../../src/ui/sweep_tests.rs#L18)
 
 ```rust
 type Shapes = Vec<egui::epaint::ClippedShape>;
@@ -58,7 +58,7 @@ type Shapes = Vec<egui::epaint::ClippedShape>;
 The shapes egui produced for one frame, with their clip rectangles.
 
 ### `const SCREEN`
-[src/ui/sweep_tests.rs:19](../../../src/ui/sweep_tests.rs#L19)
+[src/ui/sweep_tests.rs:20](../../../src/ui/sweep_tests.rs#L20)
 
 ```rust
 const SCREEN: Rect = Rect::from_min_max(Pos2::ZERO, pos2(1600.0, 1000.0));
@@ -67,7 +67,7 @@ const SCREEN: Rect = Rect::from_min_max(Pos2::ZERO, pos2(1600.0, 1000.0));
 The headless screen size the sweep uses.
 
 ### `const PANELS`
-[src/ui/sweep_tests.rs:21](../../../src/ui/sweep_tests.rs#L21)
+[src/ui/sweep_tests.rs:22](../../../src/ui/sweep_tests.rs#L22)
 
 ```rust
 const PANELS: [PanelId; 7] = [
@@ -82,7 +82,7 @@ const PANELS: [PanelId; 7] = [
 Every floating panel to test.
 
 ### `enum Win`
-[src/ui/sweep_tests.rs:32](../../../src/ui/sweep_tests.rs#L32)
+[src/ui/sweep_tests.rs:33](../../../src/ui/sweep_tests.rs#L33)
 
 One window the sweep can open.
 
@@ -111,7 +111,7 @@ One window the sweep can open.
 | `Pie` | The open pie menu's ring alone, likewise. |
 
 ### `struct Rig`
-[src/ui/sweep_tests.rs:313](../../../src/ui/sweep_tests.rs#L313)
+[src/ui/sweep_tests.rs:323](../../../src/ui/sweep_tests.rs#L323)
 
 One window, drawn on its own in a fresh UI.
 
@@ -122,7 +122,7 @@ One window, drawn on its own in a fresh UI.
 | `state` | `AppState` | Its own app state. |
 
 ### `struct Text`
-[src/ui/sweep_tests.rs:431](../../../src/ui/sweep_tests.rs#L431)
+[src/ui/sweep_tests.rs:441](../../../src/ui/sweep_tests.rs#L441)
 
 A piece of text drawn: its string, its bounds and the clip it was drawn in.
 
@@ -133,7 +133,7 @@ A piece of text drawn: its string, its bounds and the clip it was drawn in.
 | `clip` | `Rect` | The clip rectangle it was drawn within. |
 
 ### `const HANDLES`
-[src/ui/sweep_tests.rs:618](../../../src/ui/sweep_tests.rs#L618)
+[src/ui/sweep_tests.rs:628](../../../src/ui/sweep_tests.rs#L628)
 
 ```rust
 const HANDLES: [[bool; 4]; 8] = [
@@ -150,7 +150,7 @@ A window's eight resize handles, by the sides each one moves: left, right, top, 
 ## `impl std::fmt::Debug for Win`
 
 ### `Win::fmt`
-[src/ui/sweep_tests.rs:66](../../../src/ui/sweep_tests.rs#L66)
+[src/ui/sweep_tests.rs:67](../../../src/ui/sweep_tests.rs#L67)
 
 ```rust
 fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result
@@ -161,7 +161,7 @@ Prints the window's name for failure reports (the `Debug` trait).
 ## Free functions
 
 ### `all`
-[src/ui/sweep_tests.rs:93](../../../src/ui/sweep_tests.rs#L93)
+[src/ui/sweep_tests.rs:94](../../../src/ui/sweep_tests.rs#L94)
 
 ```rust
 fn all() -> Vec<Win>
@@ -170,7 +170,7 @@ fn all() -> Vec<Win>
 Every window to sweep.
 
 ### `panel_width`
-[src/ui/sweep_tests.rs:128](../../../src/ui/sweep_tests.rs#L128)
+[src/ui/sweep_tests.rs:129](../../../src/ui/sweep_tests.rs#L129)
 
 ```rust
 fn panel_width(id: PanelId) -> f32
@@ -181,7 +181,7 @@ The width `draw` gives each panel.
 ## `impl Win`
 
 ### `Win::open`
-[src/ui/sweep_tests.rs:138](../../../src/ui/sweep_tests.rs#L138)
+[src/ui/sweep_tests.rs:139](../../../src/ui/sweep_tests.rs#L139)
 
 ```rust
 fn open(self, state: &mut AppState)
@@ -190,7 +190,7 @@ fn open(self, state: &mut AppState)
 Puts `state` in the condition that shows this window (opens the dialog, picks the tool, sets up an import…).
 
 ### `Win::show`
-[src/ui/sweep_tests.rs:255](../../../src/ui/sweep_tests.rs#L255)
+[src/ui/sweep_tests.rs:265](../../../src/ui/sweep_tests.rs#L265)
 
 ```rust
 fn show(self, state: &mut AppState, ctx: &egui::Context)
@@ -199,7 +199,7 @@ fn show(self, state: &mut AppState, ctx: &egui::Context)
 Draws just this window for one frame.
 
 ### `Win::scrolls_sideways`
-[src/ui/sweep_tests.rs:295](../../../src/ui/sweep_tests.rs#L295)
+[src/ui/sweep_tests.rs:305](../../../src/ui/sweep_tests.rs#L305)
 
 ```rust
 fn scrolls_sideways(self) -> bool
@@ -208,7 +208,7 @@ fn scrolls_sideways(self) -> bool
 Whether text running past a side edge is a list scrolled sideways rather than cut off.
 
 ### `Win::resizable`
-[src/ui/sweep_tests.rs:299](../../../src/ui/sweep_tests.rs#L299)
+[src/ui/sweep_tests.rs:309](../../../src/ui/sweep_tests.rs#L309)
 
 ```rust
 fn resizable(self) -> bool
@@ -219,7 +219,7 @@ Whether the window can be resized by its edges.
 ## `impl Rig`
 
 ### `Rig::new`
-[src/ui/sweep_tests.rs:320](../../../src/ui/sweep_tests.rs#L320)
+[src/ui/sweep_tests.rs:330](../../../src/ui/sweep_tests.rs#L330)
 
 ```rust
 fn new(win: Win) -> Self
@@ -228,7 +228,7 @@ fn new(win: Win) -> Self
 A fresh rig: new `AppState::for_test()`, new egui context, the window opened.
 
 ### `Rig::frame`
-[src/ui/sweep_tests.rs:332](../../../src/ui/sweep_tests.rs#L332)
+[src/ui/sweep_tests.rs:342](../../../src/ui/sweep_tests.rs#L342)
 
 ```rust
 fn frame(&mut self, events: Vec<egui::Event>) -> Shapes
@@ -237,7 +237,7 @@ fn frame(&mut self, events: Vec<egui::Event>) -> Shapes
 Runs one egui frame with `events` as input and returns the painted shapes.
 
 ### `Rig::settle`
-[src/ui/sweep_tests.rs:343](../../../src/ui/sweep_tests.rs#L343)
+[src/ui/sweep_tests.rs:353](../../../src/ui/sweep_tests.rs#L353)
 
 ```rust
 fn settle(&mut self) -> Shapes
@@ -246,7 +246,7 @@ fn settle(&mut self) -> Shapes
 Enough frames for egui's open/close and scroll animations to finish.
 
 ### `Rig::rect`
-[src/ui/sweep_tests.rs:352](../../../src/ui/sweep_tests.rs#L352)
+[src/ui/sweep_tests.rs:362](../../../src/ui/sweep_tests.rs#L362)
 
 ```rust
 fn rect(&self) -> Rect
@@ -255,7 +255,7 @@ fn rect(&self) -> Rect
 The window's outer rect. Exactly one is shown.
 
 ### `Rig::click`
-[src/ui/sweep_tests.rs:364](../../../src/ui/sweep_tests.rs#L364)
+[src/ui/sweep_tests.rs:374](../../../src/ui/sweep_tests.rs#L374)
 
 ```rust
 fn click(&mut self, at: Pos2)
@@ -264,7 +264,7 @@ fn click(&mut self, at: Pos2)
 A synthetic press and release at `at`.
 
 ### `Rig::drag`
-[src/ui/sweep_tests.rs:371](../../../src/ui/sweep_tests.rs#L371)
+[src/ui/sweep_tests.rs:381](../../../src/ui/sweep_tests.rs#L381)
 
 ```rust
 fn drag(&mut self, from: Pos2, to: Pos2)
@@ -273,7 +273,7 @@ fn drag(&mut self, from: Pos2, to: Pos2)
 A synthetic drag from `from` to `to` over several frames.
 
 ### `Rig::drag_right_edge`
-[src/ui/sweep_tests.rs:383](../../../src/ui/sweep_tests.rs#L383)
+[src/ui/sweep_tests.rs:393](../../../src/ui/sweep_tests.rs#L393)
 
 ```rust
 fn drag_right_edge(&mut self, dx: f32)
@@ -282,7 +282,7 @@ fn drag_right_edge(&mut self, dx: f32)
 Drags the window's right edge by `dx`.
 
 ### `Rig::drag_corner_down`
-[src/ui/sweep_tests.rs:391](../../../src/ui/sweep_tests.rs#L391)
+[src/ui/sweep_tests.rs:401](../../../src/ui/sweep_tests.rs#L401)
 
 ```rust
 fn drag_corner_down(&mut self, dy: f32)
@@ -291,7 +291,7 @@ fn drag_corner_down(&mut self, dy: f32)
 Pull the window's bottom-right corner down by `dy`: taller, for a window whose body scrolls.
 
 ### `Rig::drag_bottom_edge`
-[src/ui/sweep_tests.rs:397](../../../src/ui/sweep_tests.rs#L397)
+[src/ui/sweep_tests.rs:407](../../../src/ui/sweep_tests.rs#L407)
 
 ```rust
 fn drag_bottom_edge(&mut self, dy: f32)
@@ -300,7 +300,7 @@ fn drag_bottom_edge(&mut self, dy: f32)
 Drags the window's bottom edge by `dy`.
 
 ### `Rig::open_sections`
-[src/ui/sweep_tests.rs:404](../../../src/ui/sweep_tests.rs#L404)
+[src/ui/sweep_tests.rs:414](../../../src/ui/sweep_tests.rs#L414)
 
 ```rust
 fn open_sections(&mut self)
@@ -311,7 +311,7 @@ Open every folded section, one click at a time, until none is left.
 ## Free functions
 
 ### `button`
-[src/ui/sweep_tests.rs:421](../../../src/ui/sweep_tests.rs#L421)
+[src/ui/sweep_tests.rs:431](../../../src/ui/sweep_tests.rs#L431)
 
 ```rust
 fn button(pos: Pos2, pressed: bool) -> egui::Event
@@ -320,7 +320,7 @@ fn button(pos: Pos2, pressed: bool) -> egui::Event
 A primary-button pointer event at `pos`.
 
 ### `texts`
-[src/ui/sweep_tests.rs:437](../../../src/ui/sweep_tests.rs#L437)
+[src/ui/sweep_tests.rs:447](../../../src/ui/sweep_tests.rs#L447)
 
 ```rust
 fn texts(shapes: &Shapes) -> Vec<Text>
@@ -329,7 +329,7 @@ fn texts(shapes: &Shapes) -> Vec<Text>
 Every text run in a frame's shapes.
 
 #### `texts::walk`
-[src/ui/sweep_tests.rs:438](../../../src/ui/sweep_tests.rs#L438)
+[src/ui/sweep_tests.rs:448](../../../src/ui/sweep_tests.rs#L448)
 
 ```rust
 fn walk(shape: &egui::Shape, clip: Rect, out: &mut Vec<Text>)
@@ -338,7 +338,7 @@ fn walk(shape: &egui::Shape, clip: Rect, out: &mut Vec<Text>)
 Recurses through nested shapes collecting text runs.
 
 ### `closed_headers`
-[src/ui/sweep_tests.rs:459](../../../src/ui/sweep_tests.rs#L459)
+[src/ui/sweep_tests.rs:469](../../../src/ui/sweep_tests.rs#L469)
 
 ```rust
 fn closed_headers(shapes: &Shapes) -> Vec<Pos2>
@@ -347,7 +347,7 @@ fn closed_headers(shapes: &Shapes) -> Vec<Pos2>
 Where a folded `CollapsingHeader` arrow is drawn: egui paints it as a small filled triangle pointing right. (Open, it points down, as does a combo box's.)
 
 #### `closed_headers::walk`
-[src/ui/sweep_tests.rs:460](../../../src/ui/sweep_tests.rs#L460)
+[src/ui/sweep_tests.rs:470](../../../src/ui/sweep_tests.rs#L470)
 
 ```rust
 fn walk(shape: &egui::Shape, clip: Rect, out: &mut Vec<Pos2>)
@@ -356,7 +356,7 @@ fn walk(shape: &egui::Shape, clip: Rect, out: &mut Vec<Pos2>)
 Recurses through shapes looking for right-pointing triangles.
 
 ### `down_arrows`
-[src/ui/sweep_tests.rs:486](../../../src/ui/sweep_tests.rs#L486)
+[src/ui/sweep_tests.rs:496](../../../src/ui/sweep_tests.rs#L496)
 
 ```rust
 fn down_arrows(shapes: &Shapes) -> Vec<Pos2>
@@ -365,7 +365,7 @@ fn down_arrows(shapes: &Shapes) -> Vec<Pos2>
 Where a combo box's arrow is drawn: a small filled triangle pointing down. (An open `CollapsingHeader`'s points down too; a click on it just folds the section.)
 
 #### `down_arrows::walk`
-[src/ui/sweep_tests.rs:487](../../../src/ui/sweep_tests.rs#L487)
+[src/ui/sweep_tests.rs:497](../../../src/ui/sweep_tests.rs#L497)
 
 ```rust
 fn walk(shape: &egui::Shape, clip: Rect, out: &mut Vec<Pos2>)
@@ -374,7 +374,7 @@ fn walk(shape: &egui::Shape, clip: Rect, out: &mut Vec<Pos2>)
 Recurses through shapes looking for down-pointing triangles.
 
 ### `faults`
-[src/ui/sweep_tests.rs:511](../../../src/ui/sweep_tests.rs#L511)
+[src/ui/sweep_tests.rs:521](../../../src/ui/sweep_tests.rs#L521)
 
 ```rust
 fn faults(rig: &Rig, shapes: &Shapes, when: &str) -> Vec<String>
@@ -383,7 +383,7 @@ fn faults(rig: &Rig, shapes: &Shapes, when: &str) -> Vec<String>
 Everything wrong with one frame of one window.
 
 ### `report`
-[src/ui/sweep_tests.rs:547](../../../src/ui/sweep_tests.rs#L547)
+[src/ui/sweep_tests.rs:557](../../../src/ui/sweep_tests.rs#L557)
 
 ```rust
 fn report(findings: Vec<String>)
@@ -392,7 +392,7 @@ fn report(findings: Vec<String>)
 Fails the test with every finding listed, if there are any.
 
 ### `handle_name`
-[src/ui/sweep_tests.rs:629](../../../src/ui/sweep_tests.rs#L629)
+[src/ui/sweep_tests.rs:639](../../../src/ui/sweep_tests.rs#L639)
 
 ```rust
 fn handle_name([l, r, t, b]: [bool; 4]) -> String
@@ -401,7 +401,7 @@ fn handle_name([l, r, t, b]: [bool; 4]) -> String
 A resize handle's name for a failure message, from the sides it moves: `top-left`, `bottom`, and so on.
 
 ### `outward`
-[src/ui/sweep_tests.rs:635](../../../src/ui/sweep_tests.rs#L635)
+[src/ui/sweep_tests.rs:645](../../../src/ui/sweep_tests.rs#L645)
 
 ```rust
 fn outward([l, r, t, b]: [bool; 4]) -> egui::Vec2
@@ -410,7 +410,7 @@ fn outward([l, r, t, b]: [bool; 4]) -> egui::Vec2
 The way that makes a window bigger, for the handle moving `sides`.
 
 ### `mirrored`
-[src/ui/sweep_tests.rs:641](../../../src/ui/sweep_tests.rs#L641)
+[src/ui/sweep_tests.rs:651](../../../src/ui/sweep_tests.rs#L651)
 
 ```rust
 fn mirrored([l, r, t, b]: [bool; 4]) -> [bool; 4]
@@ -419,7 +419,7 @@ fn mirrored([l, r, t, b]: [bool; 4]) -> [bool; 4]
 The handle across from the one moving `sides`.
 
 ### `moved_edge`
-[src/ui/sweep_tests.rs:649](../../../src/ui/sweep_tests.rs#L649)
+[src/ui/sweep_tests.rs:659](../../../src/ui/sweep_tests.rs#L659)
 
 ```rust
 fn moved_edge(start: Rect, r: Rect, [l, _, t, _]: [bool; 4]) -> Option<&'static str>
@@ -428,7 +428,7 @@ fn moved_edge(start: Rect, r: Rect, [l, _, t, _]: [bool; 4]) -> Option<&'static 
 The edge of `r` that should have stayed where `start` had it and didn't, if one: on each axis the side across from a held one, or, on an axis not held, the left or top one (a window sized by wrapped text may still change height as it narrows).
 
 ### `same`
-[src/ui/sweep_tests.rs:664](../../../src/ui/sweep_tests.rs#L664)
+[src/ui/sweep_tests.rs:674](../../../src/ui/sweep_tests.rs#L674)
 
 ```rust
 fn same(a: Rect, b: Rect) -> bool
@@ -437,7 +437,7 @@ fn same(a: Rect, b: Rect) -> bool
 Whether two rects match to within half a point on every corner — what egui's pixel rounding leaves.
 
 ### `painted`
-[src/ui/sweep_tests.rs:669](../../../src/ui/sweep_tests.rs#L669)
+[src/ui/sweep_tests.rs:679](../../../src/ui/sweep_tests.rs#L679)
 
 ```rust
 fn painted(shapes: &Shapes) -> Option<Rect>
@@ -446,7 +446,7 @@ fn painted(shapes: &Shapes) -> Option<Rect>
 The window's frame as painted: the biggest rect in the panel colour.
 
 #### `painted::walk`
-[src/ui/sweep_tests.rs:670](../../../src/ui/sweep_tests.rs#L670)
+[src/ui/sweep_tests.rs:680](../../../src/ui/sweep_tests.rs#L680)
 
 ```rust
 fn walk(shape: &egui::Shape, out: &mut Option<Rect>)
@@ -457,7 +457,7 @@ Goes through every shape painted, nested ones included, and keeps the biggest re
 ## `impl Rig`
 
 ### `Rig::drag_handle`
-[src/ui/sweep_tests.rs:693](../../../src/ui/sweep_tests.rs#L693)
+[src/ui/sweep_tests.rs:703](../../../src/ui/sweep_tests.rs#L703)
 
 ```rust
 fn drag_handle(&mut self, sides: [bool; 4], by: egui::Vec2, steps: usize) -> (Vec<Rect>, Rect)
@@ -468,7 +468,7 @@ Press the handle moving `sides` — just outside the window, in egui's grab band
 ## Free functions
 
 ### `snapshot`
-[src/ui/sweep_tests.rs:1033](../../../src/ui/sweep_tests.rs#L1033)
+[src/ui/sweep_tests.rs:1043](../../../src/ui/sweep_tests.rs#L1043)
 
 ```rust
 fn snapshot(rig: &mut Rig, ppp: f32) -> image::RgbaImage
@@ -477,7 +477,7 @@ fn snapshot(rig: &mut Rig, ppp: f32) -> image::RgbaImage
 What `rig` draws, painted on the CPU into an image cropped to its window: egui's meshes over the theme background, at `ppp` pixels a point. For looking at a layout without starting the app, which would share the real config folder.
 
 ### `snapshot_of`
-[src/ui/sweep_tests.rs:1040](../../../src/ui/sweep_tests.rs#L1040)
+[src/ui/sweep_tests.rs:1050](../../../src/ui/sweep_tests.rs#L1050)
 
 ```rust
 fn snapshot_of(rig: &mut Rig, ppp: f32, crop: Rect) -> image::RgbaImage
@@ -486,7 +486,7 @@ fn snapshot_of(rig: &mut Rig, ppp: f32, crop: Rect) -> image::RgbaImage
 `snapshot`, cropped to `crop` rather than to the window: for a window with a menu open beside it.
 
 ### `guide_set`
-[src/ui/sweep_tests.rs:1115](../../../src/ui/sweep_tests.rs#L1115)
+[src/ui/sweep_tests.rs:1125](../../../src/ui/sweep_tests.rs#L1125)
 
 ```rust
 fn guide_set() -> Vec<crate::tools::perspective::PerspectiveGrid>
@@ -502,14 +502,14 @@ Run with `cargo test ui::sweep_tests` · 11 tests
 
 | Test | What it checks |
 |---|---|
-| [`every_window_is_clean_and_steady_at_rest`](../../../src/ui/sweep_tests.rs#L554) | Shown, left alone: nothing overlaps, runs off or clashes, and the window holds its size frame after frame. |
-| [`every_window_resizes_on_one_axis_at_a_time`](../../../src/ui/sweep_tests.rs#L574) | Dragging one edge leaves the other dimension alone and lands where dragged; dragging back returns the window to its size. (Wider, a window sized by wrapped text may get shorter: it wraps onto fewer lines.) |
-| [`every_window_stays_clean_at_its_narrowest`](../../../src/ui/sweep_tests.rs#L605) | Pulled as narrow as it goes: what is left still doesn't overlap or spill. |
-| [`every_window_resize_stops_at_its_limits`](../../../src/ui/sweep_tests.rs#L721) | Dragging an edge or a corner only ever resizes a window. Dragged on past its narrowest, its widest or the screen's edge, the held edge stops there and the rest stay put, every frame of the drag and once let go. (egui 0.29 put a window held by its left or top edge where the pointer was and then held it to its limits, so past them the far edge followed the pointer and the window moved; and an edge dragged off the screen was pushed back, moving the window the other way.) |
-| [`every_handle_resizes_as_far_as_dragged`](../../../src/ui/sweep_tests.rs#L761) | Short of its limits, every handle resizes the window as far as it is dragged, the left and top ones just as the right and bottom ones do. |
-| [`every_window_is_clean_with_its_sections_open`](../../../src/ui/sweep_tests.rs#L797) | Every folded section opened: nothing overlaps or spills, the window holds steady, and it gets no wider than it opened at — a section is laid out to the window, not the other way round. |
-| [`a_busy_project_leaves_every_window_its_size`](../../../src/ui/sweep_tests.rs#L823) | A busier project — more layers, long names, cleanup chains, a group, faded layers, a long scene, camera keys, a brush with many sizes remembered, brush values a drag left unrounded — leaves every window the size it was, and still clean. |
-| [`every_combo_box_opens_on_screen`](../../../src/ui/sweep_tests.rs#L908) | Every combo box opened, one at a time, with every section open: its list lands on the screen, and the window under it keeps its width. |
-| [`the_whole_ui_fits_common_screens`](../../../src/ui/sweep_tests.rs#L962) | The whole UI at common screen sizes: every window on screen, and no ID clashes between windows. |
-| [`the_brush_panel_keeps_its_rows_apart_at_its_narrowest`](../../../src/ui/sweep_tests.rs#L1007) | However narrow the Brush panel goes, the H/S/L fields stay clear of the Paste button after them, and the backdrop row keeps its colour and opacity. (Their frames, not their text, would collide, which the overlap sweep doesn't see.) |
-| [`snapshots`](../../../src/ui/sweep_tests.rs#L1151) | Writes the Brush panel and Settings as PNGs into `SNAPSHOT_DIR`, for a look at the layout. `SNAPSHOT_DIR=... cargo test -- --ignored snapshots` |
+| [`every_window_is_clean_and_steady_at_rest`](../../../src/ui/sweep_tests.rs#L564) | Shown, left alone: nothing overlaps, runs off or clashes, and the window holds its size frame after frame. |
+| [`every_window_resizes_on_one_axis_at_a_time`](../../../src/ui/sweep_tests.rs#L584) | Dragging one edge leaves the other dimension alone and lands where dragged; dragging back returns the window to its size. (Wider, a window sized by wrapped text may get shorter: it wraps onto fewer lines.) |
+| [`every_window_stays_clean_at_its_narrowest`](../../../src/ui/sweep_tests.rs#L615) | Pulled as narrow as it goes: what is left still doesn't overlap or spill. |
+| [`every_window_resize_stops_at_its_limits`](../../../src/ui/sweep_tests.rs#L731) | Dragging an edge or a corner only ever resizes a window. Dragged on past its narrowest, its widest or the screen's edge, the held edge stops there and the rest stay put, every frame of the drag and once let go. (egui 0.29 put a window held by its left or top edge where the pointer was and then held it to its limits, so past them the far edge followed the pointer and the window moved; and an edge dragged off the screen was pushed back, moving the window the other way.) |
+| [`every_handle_resizes_as_far_as_dragged`](../../../src/ui/sweep_tests.rs#L771) | Short of its limits, every handle resizes the window as far as it is dragged, the left and top ones just as the right and bottom ones do. |
+| [`every_window_is_clean_with_its_sections_open`](../../../src/ui/sweep_tests.rs#L807) | Every folded section opened: nothing overlaps or spills, the window holds steady, and it gets no wider than it opened at — a section is laid out to the window, not the other way round. |
+| [`a_busy_project_leaves_every_window_its_size`](../../../src/ui/sweep_tests.rs#L833) | A busier project — more layers, long names, cleanup chains, a group, faded layers, a long scene, camera keys, a brush with many sizes remembered, brush values a drag left unrounded — leaves every window the size it was, and still clean. |
+| [`every_combo_box_opens_on_screen`](../../../src/ui/sweep_tests.rs#L918) | Every combo box opened, one at a time, with every section open: its list lands on the screen, and the window under it keeps its width. |
+| [`the_whole_ui_fits_common_screens`](../../../src/ui/sweep_tests.rs#L972) | The whole UI at common screen sizes: every window on screen, and no ID clashes between windows. |
+| [`the_brush_panel_keeps_its_rows_apart_at_its_narrowest`](../../../src/ui/sweep_tests.rs#L1017) | However narrow the Brush panel goes, the H/S/L fields stay clear of the Paste button after them, and the backdrop row keeps its colour and opacity. (Their frames, not their text, would collide, which the overlap sweep doesn't see.) |
+| [`snapshots`](../../../src/ui/sweep_tests.rs#L1161) | Writes the Brush panel and Settings as PNGs into `SNAPSHOT_DIR`, for a look at the layout. `SNAPSHOT_DIR=... cargo test -- --ignored snapshots` |
