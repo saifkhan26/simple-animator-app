@@ -1,6 +1,6 @@
 # `src/brush_library/mod.rs` — the brush library (every preset the picker offers)
 
-> **Source:** [src/brush_library/mod.rs](../../../src/brush_library/mod.rs) · **Module:** `crate::brush_library` · **Size:** 617 lines · Line links as of commit `a47c599`
+> **Source:** [src/brush_library/mod.rs](../../../src/brush_library/mod.rs) · **Module:** `crate::brush_library` · **Size:** 617 lines · Line links as of commit `5d28984`
 
 ## What this file is for
 
