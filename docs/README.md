@@ -123,6 +123,7 @@ Each link opens that file's page. The page links to the source itself.
 |---|---|
 | [`src/ui/brush_picker.rs`](src/ui/brush_picker.md) | the brush picker grid |
 | [`src/ui/canvas_gpu.rs`](src/ui/canvas_gpu.md) | drawing the canvas on the GPU |
+| [`src/ui/color_mix.rs`](src/ui/color_mix.md) | the Color mix panel |
 | [`src/ui/color_wheel.rs`](src/ui/color_wheel.md) | the HSL colour wheel and Color panel |
 | [`src/ui/curve_editor.rs`](src/ui/curve_editor.md) | the sensor curve editor widget |
 | [`src/ui/expr.rs`](src/ui/expr.md) | arithmetic in number fields |
@@ -216,4 +217,4 @@ Each link opens that file's page. The page links to the source itself.
 | [`src/platform.rs`](src/platform.md) | rounded corners and a border for the frameless window (Windows) |
 | [`src/undo.rs`](src/undo.md) | undo and redo history |
 
-_135 pages._
+_136 pages._
