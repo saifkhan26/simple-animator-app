@@ -5,8 +5,8 @@
 use egui::epaint::Mesh;
 use egui::{pos2, vec2, Color32, Frame, Id, Pos2, Response, Sense, Shape, Stroke, Ui, Vec2};
 
-use crate::app::AppState;
-use crate::color::{fmt_rgb, wrap_hue, Harmony, Hsl};
+use crate::app::{AppState, PanelId};
+use crate::color::{color_format, fmt_rgb, parse_color, wrap_hue, ColorFormat, Harmony, Hsl};
 use crate::ui::theme;
 
 /// Mesh resolution of the disc. Vertex colours are interpolated across each
@@ -225,13 +225,89 @@ pub fn l_bar(ui: &mut Ui, height: f32, h: f32, s: f32, ticks: &[Tick]) -> Option
     grab.index.map(|i| (i, l))
 }
 
-/// H°, S% and L% as drag fields sharing the row's width. Returns the
-/// edited colour when one moved. The H, S and L letters go when the row is
-/// too narrow for them; the tooltips still say which is which.
-pub fn hsl_fields(ui: &mut Ui, c: Hsl) -> Option<Hsl> {
-    let mut h = c.h.round();
-    let mut s = (c.s * 100.0).round();
-    let mut l = (c.l * 100.0).round();
+/// One of the three numbers a colour is edited as.
+struct Channel {
+    label: &'static str,
+    max: f32,
+    suffix: &'static str,
+    tip: &'static str,
+}
+
+/// The colour as fields sharing the row's width, in the format picked in
+/// Settings: H, S and L, or R, G and B, or one hex box. Returns the edited
+/// colour when it changed.
+pub fn color_fields(ui: &mut Ui, c: Hsl) -> Option<Hsl> {
+    let keeping = |rgb| Hsl::from_rgb_keeping(rgb, c);
+    match color_format() {
+        ColorFormat::Hsl => {
+            let mut v = [c.h.round(), (c.s * 100.0).round(), (c.l * 100.0).round()];
+            let channels = [
+                Channel { label: "H", max: 360.0, suffix: "°", tip: "Hue: where round the wheel" },
+                Channel { label: "S", max: 100.0, suffix: "%", tip: "Saturation: grey at 0, full colour at 100" },
+                Channel { label: "L", max: 100.0, suffix: "%", tip: "Lightness: black at 0, white at 100" },
+            ];
+            number_fields(ui, &mut v, channels, "360°").then(|| Hsl::new(v[0], v[1] / 100.0, v[2] / 100.0))
+        }
+        ColorFormat::Rgb => {
+            let mut v = c.to_rgb().map(f32::from);
+            let channel = |label, tip| Channel { label, max: 255.0, suffix: "", tip };
+            let channels = [channel("R", "Red, 0 to 255"), channel("G", "Green, 0 to 255"), channel("B", "Blue, 0 to 255")];
+            number_fields(ui, &mut v, channels, "255").then(|| keeping(v.map(|x| x.round().clamp(0.0, 255.0) as u8)))
+        }
+        ColorFormat::Hex => hex_field(ui, c.to_rgb()).map(keeping),
+    }
+}
+
+/// What the hex box holds while it is being typed in.
+#[derive(Clone)]
+struct HexEdit {
+    text: String,
+    /// The colour it opened on.
+    from: [u8; 3],
+    /// The click that opened it is still down: let go, it picks the whole
+    /// text, so typing or pasting replaces it.
+    opening: bool,
+}
+
+/// The colour as hex in a text box as wide as the row. Takes what was typed
+/// on Enter or a click away, in any form [`parse_color`] reads; Esc, or text
+/// that is no colour, leaves the colour as it was. So does a colour picked
+/// elsewhere in the meantime: that one is the newer.
+fn hex_field(ui: &mut Ui, rgb: [u8; 3]) -> Option<[u8; 3]> {
+    let key = ui.id().with("hex_edit");
+    let held = ui.data(|d| d.get_temp::<HexEdit>(key));
+    let fresh = held.is_none();
+    let mut edit = held.unwrap_or_else(|| HexEdit { text: fmt_rgb(rgb), from: rgb, opening: true });
+    let size = vec2(ui.available_width(), ui.spacing().interact_size.y);
+    let field = egui::TextEdit::singleline(&mut edit.text)
+        .id(key.with("box"))
+        .vertical_align(egui::Align::Center);
+    let resp = ui
+        .add_sized(size, field)
+        .on_hover_text("The colour as hex. Enter sets it, Esc leaves it as it was.");
+    if resp.has_focus() {
+        if edit.opening && !fresh && !resp.is_pointer_button_down_on() {
+            edit.opening = false;
+            if let Some(mut s) = egui::TextEdit::load_state(ui.ctx(), resp.id) {
+                let end = egui::text::CCursor::new(edit.text.chars().count());
+                s.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(0), end)));
+                s.store(ui.ctx(), resp.id);
+            }
+        }
+        ui.data_mut(|d| d.insert_temp(key, edit));
+        return None;
+    }
+    ui.data_mut(|d| d.remove::<HexEdit>(key));
+    if !resp.lost_focus() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        return None;
+    }
+    parse_color(&edit.text).filter(|&n| n != rgb && rgb == edit.from)
+}
+
+/// Three drag fields sharing the row's width; whether one moved. Their
+/// letters go when the row is too narrow for them; the tooltips still say
+/// which is which. A field must hold `widest`.
+fn number_fields(ui: &mut Ui, v: &mut [f32; 3], channels: [Channel; 3], widest: &str) -> bool {
     let mut changed = false;
     ui.horizontal(|ui| {
         const GAP: f32 = 4.0;
@@ -241,33 +317,35 @@ pub fn hsl_fields(ui: &mut Ui, c: Hsl) -> Option<Hsl> {
             let font = style.resolve(ui.style());
             ui.fonts(|f| f.layout_no_wrap(t.to_owned(), font, Color32::WHITE).size().x)
         };
-        // A field must hold "360°".
-        let need = (text_w(ui, "360°", egui::TextStyle::Button) + 6.0).ceil();
-        let letter = text_w(ui, "H", egui::TextStyle::Body).ceil() + GAP;
+        let need = (text_w(ui, widest, egui::TextStyle::Button) + 6.0).ceil();
+        let letter = channels
+            .iter()
+            .map(|c| text_w(ui, c.label, egui::TextStyle::Body))
+            .fold(0.0, f32::max)
+            .ceil()
+            + GAP;
         let room = ui.available_width() - 2.0 * GAP;
         let letters = (room - 3.0 * letter) / 3.0 >= need;
         let field_w = (((room - if letters { 3.0 * letter } else { 0.0 }) / 3.0).floor()).max(need);
         let height = ui.spacing().interact_size.y;
-        let field = |ui: &mut Ui, v: &mut f32, label: &str, max: f32, suffix: &str, tip: &str| {
+        for (v, c) in v.iter_mut().zip(channels) {
             if letters {
-                ui.label(egui::RichText::new(label).color(theme::text_muted()));
+                ui.label(egui::RichText::new(c.label).color(theme::text_muted()));
             }
-            ui.add_sized(
-                [field_w, height],
-                egui::DragValue::new(v)
-                    .range(0.0..=max)
-                    .speed(0.5)
-                    .fixed_decimals(0)
-                    .suffix(suffix),
-            )
-            .on_hover_text(tip)
-            .changed()
-        };
-        changed |= field(ui, &mut h, "H", 360.0, "°", "Hue: where round the wheel");
-        changed |= field(ui, &mut s, "S", 100.0, "%", "Saturation: grey at 0, full colour at 100");
-        changed |= field(ui, &mut l, "L", 100.0, "%", "Lightness: black at 0, white at 100");
+            changed |= ui
+                .add_sized(
+                    [field_w, height],
+                    egui::DragValue::new(v)
+                        .range(0.0..=c.max)
+                        .speed(0.5)
+                        .fixed_decimals(0)
+                        .suffix(c.suffix),
+                )
+                .on_hover_text(c.tip)
+                .changed();
+        }
     });
-    changed.then(|| Hsl::new(h, s / 100.0, l / 100.0))
+    changed
 }
 
 /// A flat colour swatch that reads as a button.
@@ -306,7 +384,7 @@ fn compact_picker(ui: &mut Ui, c: &mut Hsl) -> bool {
     // the fields fill whatever they're given.
     let w = POPUP_DISC + ui.spacing().item_spacing.x + BAR_W;
     let edited = ui
-        .allocate_ui(vec2(w, ui.spacing().interact_size.y), |ui| hsl_fields(ui, *c))
+        .allocate_ui(vec2(w, ui.spacing().interact_size.y), |ui| color_fields(ui, *c))
         .inner;
     if let Some(n) = edited {
         *c = n;
@@ -366,7 +444,7 @@ pub fn hsl_edit_button_f32(ui: &mut Ui, rgb: &mut [f32; 3]) -> Response {
 }
 
 /// The Color panel: the harmony scheme, the wheel with every member on it,
-/// the members as swatches, and exact H/S/L for the one being painted with.
+/// the members as swatches, and exact numbers for the one being painted with.
 pub fn color_panel(state: &mut AppState, ui: &mut Ui) {
     // The brush colour can change from anywhere — eyedropper, a pinned
     // swatch, the swatch pie, Paste, a tool switch. Rather than hook every
@@ -395,27 +473,26 @@ pub fn color_panel(state: &mut AppState, ui: &mut Ui) {
     let mut changed = false;
     let mut pin = false;
     let mut toggle_pin = false;
+    let mut toggle_mix = false;
+    let mix_shown = state.panel_shown(PanelId::Mix);
     let set = &mut state.harmony;
 
-    // The scheme, and the pin at the end of its row.
+    // The scheme, and at the end of its row the Color mix panel's button and
+    // the pin.
     let mut scheme = set.scheme;
     ui.horizontal(|ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let icon = egui::RichText::new(egui_phosphor::regular::PUSH_PIN).size(15.0);
-            let icon = if pinned { icon.color(theme::accent()) } else { icon };
-            toggle_pin = ui
-                .add(egui::Button::new(icon).selected(pinned).min_size(vec2(28.0, 22.0)))
-                .on_hover_text(if pinned {
-                    "Pinned: every tool paints in this colour, and the set leads the swatch pie. \
-                     Click to let each tool keep its own colour again."
-                } else {
-                    "Pin the wheel: every tool paints in this colour, and the set leads the \
-                     swatch pie under the pen"
-                })
-                .clicked();
+        // Left to right, the combo as wide as the buttons leave it but never
+        // less than it can draw: laid out from the right, a row too narrow
+        // for all three would spill out of the panel's left side.
+        const BUTTON: Vec2 = vec2(28.0, 22.0);
+        const COMBO_MIN: f32 = 48.0;
+        let buttons = 2.0 * (BUTTON.x + ui.spacing().item_spacing.x);
+        let combo_w = (ui.available_width() - buttons).floor().max(COMBO_MIN);
+        ui.scope(|ui| {
+            ui.set_max_width(combo_w);
             egui::ComboBox::from_id_salt("harmony_scheme")
                 .selected_text(scheme.label())
-                .width(ui.available_width())
+                .width(combo_w)
                 .truncate()
                 .show_ui(ui, |ui| {
                     for h in Harmony::ALL {
@@ -423,6 +500,31 @@ pub fn color_panel(state: &mut AppState, ui: &mut Ui) {
                     }
                 });
         });
+        // Narrow enough a padding that they come out no wider than `BUTTON`.
+        ui.spacing_mut().button_padding.x = 4.0;
+        let toggle = |ui: &mut Ui, icon: &str, on: bool, tip: &str| {
+            let icon = egui::RichText::new(icon).size(15.0);
+            let icon = if on { icon.color(theme::accent()) } else { icon };
+            ui.add(egui::Button::new(icon).selected(on).min_size(BUTTON)).on_hover_text(tip).clicked()
+        };
+        toggle_mix = toggle(
+            ui,
+            egui_phosphor::regular::GRID_NINE,
+            mix_shown,
+            "Color mix: a panel of the colours between four of yours",
+        );
+        toggle_pin = toggle(
+            ui,
+            egui_phosphor::regular::PUSH_PIN,
+            pinned,
+            if pinned {
+                "Pinned: every tool paints in this colour, and the set leads the swatch pie. \
+                 Click to let each tool keep its own colour again."
+            } else {
+                "Pin the wheel: every tool paints in this colour, and the set leads the \
+                 swatch pie under the pen"
+            },
+        );
     });
     if scheme != set.scheme {
         set.set_scheme(scheme);
@@ -504,7 +606,7 @@ pub fn color_panel(state: &mut AppState, ui: &mut Ui) {
                 ui.painter().circle_filled(rect.center(), 2.5, contrast(*m));
             }
             let base = if i == set.scheme.base_index() { " (base)" } else { "" };
-            if resp.on_hover_text(format!("{}{base}", m.fmt())).clicked() {
+            if resp.on_hover_text(format!("{}{base}", m.shown())).clicked() {
                 set.pick(i);
                 changed = true;
             }
@@ -515,40 +617,68 @@ pub fn color_panel(state: &mut AppState, ui: &mut Ui) {
             .clicked();
     });
 
-    // The colour exactly, and Paste at the end of the row. Hovering a set
-    // swatch shows the colour as text.
+    // The colour exactly, and Copy and Paste at the end of the row. Hovering
+    // a set swatch shows the colour as text.
     ui.add_space(4.0);
     let cur = set.member(set.active);
     let mut pasted = None;
     let mut edited = None;
+    let mut copied = false;
     ui.horizontal(|ui| {
         // Left to right, so fields that can't get any narrower push the
         // panel's least width out rather than slide under Paste.
-        let icon = egui_phosphor::regular::CLIPBOARD_TEXT;
-        let glyph = ui.fonts(|f| {
-            f.layout_no_wrap(icon.to_owned(), egui::FontId::proportional(15.0), Color32::WHITE).size().x
-        });
-        let paste_w = (glyph + 2.0 * ui.spacing().button_padding.x).max(28.0).ceil();
-        let fields_w = (ui.available_width() - paste_w - ui.spacing().item_spacing.x).floor();
+        use egui_phosphor::regular as ic;
+        // The two close together and no wider than their icons need, which
+        // leaves the fields room for their letters at the width the panel
+        // opens at.
+        const PAD: f32 = 3.0;
+        const BETWEEN: f32 = 2.0;
+        let glyph = |icon: &str| {
+            ui.fonts(|f| f.layout_no_wrap(icon.to_owned(), egui::FontId::proportional(15.0), Color32::WHITE).size().x)
+        };
+        let button_w = (glyph(ic::COPY).max(glyph(ic::CLIPBOARD_TEXT)) + 2.0 * PAD).ceil();
+        let both_w = 2.0 * button_w + BETWEEN;
+        let gap = ui.spacing().item_spacing.x;
+        let fields_w = (ui.available_width() - both_w - gap).floor();
         edited = ui
-            .allocate_ui(vec2(fields_w, ui.spacing().interact_size.y), |ui| hsl_fields(ui, cur))
+            .allocate_ui(vec2(fields_w, ui.spacing().interact_size.y), |ui| color_fields(ui, cur))
             .inner;
         // Against the right edge under the pin when there is room; straight
         // after the fields when they ran past theirs. Laid out right to left
         // instead, it would sit on top of them.
-        ui.add_space((ui.available_width() - paste_w).floor().max(0.0));
-        if theme::icon_button(ui, icon, "Paste a colour copied as hsl(…), rgb(…) or #hex").clicked() {
+        ui.add_space((ui.available_width() - both_w).floor().max(0.0));
+        ui.spacing_mut().item_spacing.x = BETWEEN;
+        ui.spacing_mut().button_padding.x = PAD;
+        let button = |ui: &mut Ui, icon: &str, tip: String| {
+            ui.add(egui::Button::new(egui::RichText::new(icon).size(15.0)).min_size(vec2(button_w, 22.0)))
+                .on_hover_text(tip)
+                .clicked()
+        };
+        copied = button(ui, ic::COPY, format!("Copy this colour as {}", cur.shown()));
+        if button(ui, ic::CLIPBOARD_TEXT, "Paste a colour copied as hsl(…), rgb(…) or #hex".into()) {
             pasted = crate::ui::shell::clipboard_color();
         }
     });
     if let Some(n) = edited {
         let i = set.active;
-        if n.l != cur.l {
+        if color_format() != ColorFormat::Hsl {
+            // Exactly the colour asked for, which the limits on a set's
+            // spread could keep a side member from: the set is rebuilt
+            // around it, as it is for Paste.
+            set.rebase(n.to_rgb());
+        } else if n.l != cur.l {
             set.set_member_lightness(i, n.l);
         } else {
             set.move_member(i, n.h, n.s);
         }
         changed = true;
+    }
+    if copied {
+        ui.ctx().copy_text(cur.shown());
+        state.toast(format!("Copied {}", cur.shown()));
+    }
+    if toggle_mix {
+        state.set_panel_shown(PanelId::Mix, !mix_shown);
     }
 
     if let Some(rgb) = pasted {
@@ -571,7 +701,7 @@ pub fn color_panel(state: &mut AppState, ui: &mut Ui) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::color::HarmonySet;
+    use crate::color::{set_color_format, HarmonySet};
     use egui::Rect;
 
     /// Run one frame of `ui_fn` across a narrow panel-sized screen.
@@ -815,6 +945,211 @@ mod tests {
             !out.shapes.iter().any(|c| matches!(&c.shape, Shape::Mesh(m) if m.vertices.len() == 1 + RINGS * SEGMENTS)),
             "Esc closes the picker"
         );
+    }
+
+    /// The panel in the real theme, as wide inside as it opens.
+    fn themed(ctx: &egui::Context, state: &mut AppState, events: Vec<egui::Event>) -> egui::FullOutput {
+        let raw = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(200.0, 600.0))),
+            events,
+            ..Default::default()
+        };
+        ctx.run(raw, |ctx| {
+            egui::CentralPanel::default().frame(Frame::none()).show(ctx, |ui| color_panel(state, ui));
+        })
+    }
+
+    fn themed_ctx() -> egui::Context {
+        let ctx = egui::Context::default();
+        crate::ui::theme::install(&ctx);
+        ctx
+    }
+
+    fn has_text(out: &egui::FullOutput, label: &str) -> bool {
+        out.shapes.iter().any(|c| matches!(&c.shape, Shape::Text(t) if t.galley.text() == label))
+    }
+
+    fn key(key: egui::Key) -> egui::Event {
+        egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }
+    }
+
+    /// Click the hex box and type over what it holds.
+    fn type_hex(ctx: &egui::Context, state: &mut AppState, text: &str) {
+        let out = themed(ctx, state, vec![]);
+        let shown = state.harmony.member(state.harmony.active).shown();
+        let at = text_pos(&out, &shown);
+        themed(ctx, state, vec![egui::Event::PointerMoved(at)]);
+        themed(ctx, state, press(at));
+        themed(ctx, state, release(at));
+        themed(ctx, state, vec![egui::Event::Text(text.into())]);
+    }
+
+    /// Each format has its own fields, letters and all at the width the
+    /// Brush panel opens at, beside Copy and Paste.
+    #[test]
+    fn the_fields_are_in_the_format_picked() {
+        let ctx = themed_ctx();
+        let mut state = state_on(Harmony::Complementary, [51, 102, 153]);
+        for (f, want) in [
+            (ColorFormat::Hsl, &["H", "S", "L", "210°", "50%", "40%"][..]),
+            (ColorFormat::Rgb, &["R", "G", "B", "51", "102", "153"]),
+            (ColorFormat::Hex, &["#336699"]),
+        ] {
+            set_color_format(f);
+            themed(&ctx, &mut state, vec![]);
+            let out = themed(&ctx, &mut state, vec![]);
+            for s in want.iter().chain(&[egui_phosphor::regular::COPY, egui_phosphor::regular::CLIPBOARD_TEXT]) {
+                assert!(has_text(&out, s), "{f:?}: no {s}");
+            }
+            let end = text_pos(&out, egui_phosphor::regular::CLIPBOARD_TEXT);
+            assert!(end.x < 200.0, "{f:?}: Paste runs off the panel, {end:?}");
+        }
+    }
+
+    /// Typing in the hex box replaces what it held, and nothing changes
+    /// until Enter. The brush then has exactly that colour, side member of a
+    /// set or not, and the set is rebuilt around it.
+    #[test]
+    fn a_typed_hex_is_the_brush_colour_exactly() {
+        set_color_format(ColorFormat::Hex);
+        for pinned in [false, true] {
+            let ctx = themed_ctx();
+            let mut state = state_on(Harmony::Analogous, [51, 102, 153]);
+            state.set_wheel_pinned(pinned);
+            state.harmony.pick(2);
+            state.set_brush_color(state.harmony.active_rgb());
+            let was = brush_rgb(&state);
+            type_hex(&ctx, &mut state, "c81e7b");
+            assert_eq!(brush_rgb(&state), was, "not before Enter");
+            themed(&ctx, &mut state, vec![key(egui::Key::Enter)]);
+            assert_eq!(brush_rgb(&state), [0xc8, 0x1e, 0x7b], "pinned {pinned}");
+            assert_eq!(state.harmony.active, Harmony::Analogous.base_index());
+            let out = themed(&ctx, &mut state, vec![]);
+            assert!(has_text(&out, "#C81E7B"));
+        }
+    }
+
+    #[test]
+    fn esc_or_no_colour_leaves_the_hex_box_as_it_was() {
+        set_color_format(ColorFormat::Hex);
+        for (text, end) in [("ff0000", egui::Key::Escape), ("nonsense", egui::Key::Enter)] {
+            let ctx = themed_ctx();
+            let mut state = state_on(Harmony::Complementary, [51, 102, 153]);
+            type_hex(&ctx, &mut state, text);
+            themed(&ctx, &mut state, vec![key(end)]);
+            assert_eq!(brush_rgb(&state), [51, 102, 153], "{text}");
+            let out = themed(&ctx, &mut state, vec![]);
+            assert!(has_text(&out, "#336699"), "{text}: the box shows the colour again");
+        }
+    }
+
+    /// A click away takes what was typed, as Enter does, in the panel and in
+    /// a colour button's picker, which the same click closes.
+    #[test]
+    fn a_click_away_takes_the_typed_hex() {
+        set_color_format(ColorFormat::Hex);
+        let ctx = themed_ctx();
+        let mut state = state_on(Harmony::Complementary, [51, 102, 153]);
+        type_hex(&ctx, &mut state, "c81e7b");
+        let away = pos2(100.0, 500.0);
+        themed(&ctx, &mut state, press(away));
+        themed(&ctx, &mut state, release(away));
+        themed(&ctx, &mut state, vec![]);
+        assert_eq!(brush_rgb(&state), [0xc8, 0x1e, 0x7b]);
+
+        let ctx = themed_ctx();
+        let mut rgb = [51, 102, 153];
+        let mut show = |events| {
+            run(&ctx, events, |ui| {
+                hsl_edit_button(ui, &mut rgb);
+            })
+        };
+        show(vec![]);
+        let at = pos2(10.0, 9.0);
+        show(press(at));
+        show(release(at));
+        show(vec![]);
+        let at = text_pos(&show(vec![]), "#336699");
+        show(vec![egui::Event::PointerMoved(at)]);
+        show(press(at));
+        show(release(at));
+        show(vec![egui::Event::Text("c81e7b".into())]);
+        show(press(away));
+        show(release(away));
+        show(vec![]);
+        assert_eq!(rgb, [0xc8, 0x1e, 0x7b]);
+    }
+
+    /// A colour picked elsewhere while the hex box is open stands: the box
+    /// closing doesn't bring the one it held back.
+    #[test]
+    fn an_open_hex_box_gives_way_to_a_colour_picked_elsewhere() {
+        set_color_format(ColorFormat::Hex);
+        for typed in ["", "c81e7b"] {
+            let ctx = themed_ctx();
+            let mut state = state_on(Harmony::Complementary, [51, 102, 153]);
+            type_hex(&ctx, &mut state, typed);
+            state.set_brush_color([10, 200, 90]);
+            let away = pos2(100.0, 500.0);
+            themed(&ctx, &mut state, press(away));
+            themed(&ctx, &mut state, release(away));
+            themed(&ctx, &mut state, vec![]);
+            assert_eq!(brush_rgb(&state), [10, 200, 90], "typed {typed:?}");
+        }
+    }
+
+    /// Dragging one RGB field changes that channel and no other.
+    #[test]
+    fn an_rgb_field_moves_its_own_channel() {
+        set_color_format(ColorFormat::Rgb);
+        let ctx = themed_ctx();
+        let mut state = state_on(Harmony::Complementary, [51, 102, 153]);
+        themed(&ctx, &mut state, vec![]);
+        let out = themed(&ctx, &mut state, vec![]);
+        let at = text_pos(&out, "102");
+        themed(&ctx, &mut state, vec![egui::Event::PointerMoved(at)]);
+        themed(&ctx, &mut state, press(at));
+        for i in 1..=10 {
+            themed(&ctx, &mut state, vec![egui::Event::PointerMoved(at + vec2(8.0 * i as f32, 0.0))]);
+        }
+        themed(&ctx, &mut state, release(at + vec2(80.0, 0.0)));
+        let [r, g, b] = brush_rgb(&state);
+        assert!((r, b) == (51, 153) && g > 120, "{:?}", [r, g, b]);
+    }
+
+    /// Copy puts the colour on the clipboard as the fields show it.
+    #[test]
+    fn copy_writes_the_colour_in_the_format_picked() {
+        for (f, want) in [(ColorFormat::Hsl, "hsl(210, 50%, 40%)"), (ColorFormat::Hex, "#336699")] {
+            set_color_format(f);
+            let ctx = themed_ctx();
+            let mut state = state_on(Harmony::Complementary, [51, 102, 153]);
+            themed(&ctx, &mut state, vec![]);
+            let out = themed(&ctx, &mut state, vec![]);
+            let at = text_pos(&out, egui_phosphor::regular::COPY);
+            themed(&ctx, &mut state, vec![egui::Event::PointerMoved(at)]);
+            themed(&ctx, &mut state, press(at));
+            let out = themed(&ctx, &mut state, release(at));
+            assert_eq!(out.platform_output.copied_text, want);
+        }
+    }
+
+    /// The button in the scheme's row opens the Color mix panel and closes
+    /// it again.
+    #[test]
+    fn the_grid_button_shows_and_hides_the_mix() {
+        let ctx = themed_ctx();
+        let mut state = state_on(Harmony::Monochromatic, [51, 102, 153]);
+        themed(&ctx, &mut state, vec![]);
+        let out = themed(&ctx, &mut state, vec![]);
+        assert!(has_text(&out, Harmony::Monochromatic.label()), "the longest scheme still fits whole");
+        let at = text_pos(&out, egui_phosphor::regular::GRID_NINE);
+        for want in [true, false] {
+            themed(&ctx, &mut state, vec![egui::Event::PointerMoved(at)]);
+            themed(&ctx, &mut state, press(at));
+            themed(&ctx, &mut state, release(at));
+            assert_eq!(state.panel_shown(PanelId::Mix), want);
+        }
     }
 
     #[test]

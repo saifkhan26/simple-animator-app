@@ -13,7 +13,7 @@ use crate::app::autosave::{Pending, Unsaved};
 use crate::app::blender::Status as BlenderStatus;
 use crate::app::brush_sizes::{same_size, size_label};
 use crate::app::pen_slots::{pen_action, MAX_PENS, PEN_ICONS};
-use crate::color::{fmt_rgb, parse_color};
+use crate::color::{fmt_rgb, parse_color, ColorFormat};
 use crate::doc::blend::BlendMode;
 use crate::doc::camera::{Camera, Ease, Fill};
 use crate::doc::canvas::DirtyRect;
@@ -32,7 +32,7 @@ use crate::tools::selection::Grab as SelGrab;
 use crate::tools::{ActiveTool, BrushMode, ShapeKind, Smoothing, SmoothingOptions, StrokeCap};
 use crate::ui::canvas_gpu::StackItem;
 use crate::ui::theme::Scheme;
-use crate::ui::{color_wheel, expr, theme};
+use crate::ui::{color_mix, color_wheel, expr, theme};
 
 /// Tooltip text including the currently-bound shortcut (e.g. "Pencil  (Q)").
 fn tip(state: &AppState, action: Action, base: &str) -> String {
@@ -82,6 +82,7 @@ fn with_mid_drag_hint(state: &AppState, base: &str) -> String {
 }
 
 pub fn draw(state: &mut AppState, ctx: &egui::Context) {
+    crate::color::set_color_format(state.color_format);
     if state.show_panels {
         // Did the window change size since panels were last drawn? If so each
         // panel is nudged to keep its distance from the screen edge it sits
@@ -152,6 +153,9 @@ pub fn draw(state: &mut AppState, ctx: &egui::Context) {
             resized,
             e,
         );
+        // After the rest, since it opens clear of them.
+        let beside = beside_brush(state, ctx, edges);
+        panel_window(state, ctx, PanelId::Mix, beside, color_mix::OPEN_W, true, resized, e);
         settings_window(state, ctx);
     } else if state.show_mini_timeline {
         mini_timeline_window(state, ctx);
@@ -803,6 +807,37 @@ fn draw_screen_pick_loupe(
     painter.galley(bar.min + Vec2::new(26.0, 3.0), galley, Color32::WHITE);
 }
 
+/// Where the Color mix panel first opens: level with the Brush panel, whose
+/// wheel it goes with, a padding to its right — or to its left, for one kept
+/// at the right of the window. Under the top bar while the Brush panel is
+/// closed.
+fn beside_brush(state: &AppState, ctx: &egui::Context, e: PanelEdges) -> [f32; 2] {
+    // Its frame and title bar over and above what is in it, near enough.
+    const W: f32 = color_mix::OPEN_W + 20.0;
+    const H: f32 = color_mix::OPEN_H + 52.0;
+    let laid = |id| {
+        egui::AreaState::load(ctx, panel_area(state, id))
+            .filter(|s| s.size.is_some() && state.panel_shown(id))
+            .map(|s| s.rect())
+    };
+    let Some(brush) = laid(PanelId::Brush) else {
+        return [e.pad + 260.0, e.bar.map_or(48.0, |b| b.bottom() + e.pad)];
+    };
+    let right = brush.right() + e.pad;
+    let x = if right + W <= e.screen.right() - e.pad { right } else { (brush.left() - e.pad - W).max(e.pad) };
+    // Over the Timeline when it would run into it — where that will be once
+    // it is held inside the window, which a new one isn't on its first frame.
+    let floor = laid(PanelId::Timeline)
+        .filter(|t| t.x_range().intersects(egui::Rangef::new(x, x + W)) && t.top() > brush.top())
+        .map_or(e.screen.bottom(), |t| t.top().min(e.screen.bottom() - e.pad - t.height()));
+    let y = brush.top().min(floor - e.pad - H).max(e.pad);
+    // That high, it can be level with the Tools panel, which is wider than
+    // the Brush panel under it: then beside that one.
+    let at = Rect::from_min_size(egui::pos2(x, y), egui::vec2(W, H));
+    let x = laid(PanelId::Tools).filter(|t| t.intersects(at)).map_or(x, |t| t.right() + e.pad);
+    [x, y]
+}
+
 /// Icon + title for a panel.
 fn panel_meta(id: PanelId) -> (&'static str, &'static str) {
     match id {
@@ -813,6 +848,7 @@ fn panel_meta(id: PanelId) -> (&'static str, &'static str) {
         PanelId::Xsheet => (ic::TABLE, "X-sheet"),
         PanelId::Timeline => (ic::FILM_STRIP, "Timeline"),
         PanelId::Camera => (ic::VIDEO_CAMERA, "Camera"),
+        PanelId::Mix => (ic::GRID_NINE, "Color mix"),
         PanelId::Color => (ic::PALETTE, "Color"),
     }
 }
@@ -975,6 +1011,7 @@ fn panel_key(id: PanelId) -> &'static str {
         PanelId::Xsheet => "panel_xsheet",
         PanelId::Timeline => "panel_timeline",
         PanelId::Camera => "panel_camera",
+        PanelId::Mix => "panel_mix",
         PanelId::Color => "panel_color",
     }
 }
@@ -989,6 +1026,7 @@ fn panel_content(state: &mut AppState, ctx: &egui::Context, ui: &mut egui::Ui, i
         PanelId::Xsheet => xsheet_content(state, ui),
         PanelId::Timeline => timeline_content(state, ctx, ui),
         PanelId::Camera => camera_content(state, ui),
+        PanelId::Mix => color_mix::color_mix_panel(state, ui, title_bar_shortfall(ctx, id)),
     }
 }
 
@@ -1180,12 +1218,13 @@ fn panel_window(
             None => window.constrain(false),
         };
     }
-    // The layer list and the sheet fill whatever height their panel has, so
-    // those panels need one to start at.
+    // The layer list, the sheet and the mix's grid fill whatever height their
+    // panel has, so those panels need one to start at.
     let start_h = match id {
         PanelId::Layers => Some(LAYERS_DEFAULT_H),
         PanelId::Xsheet => Some(XSHEET_DEFAULT_H),
         PanelId::Onion => Some(ONION_DEFAULT_H),
+        PanelId::Mix => Some(color_mix::OPEN_H),
         _ => None,
     };
     if let Some(h) = start_h {
@@ -6290,6 +6329,17 @@ fn appearance_section(state: &mut AppState, ui: &mut egui::Ui) {
     if changed {
         state.apply_scheme(ui.ctx());
     }
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        ui.label("Show colours as").on_hover_text(
+            "How colours are written everywhere: the fields under the wheel, the text over \
+             a swatch, the eyedropper, and what Copy puts on the clipboard. Paste reads all \
+             three whichever is picked.",
+        );
+        for f in ColorFormat::ALL {
+            ui.selectable_value(&mut state.color_format, f, f.label());
+        }
+    });
     ui.add_space(6.0);
     theme::section_header(ui, ic::LAYOUT, "Panels");
     ui.horizontal(|ui| {
@@ -14398,12 +14448,59 @@ mod panel_padding_tests {
             let (a, b) = (at(pair[0]), at(pair[1]));
             assert_eq!(b.top(), a.bottom() + 8.0, "{pair:?}: {a:?} {b:?}");
         }
-        let all: Vec<Rect> = PanelId::ALL.into_iter().map(at).collect();
+        let all: Vec<Rect> = PanelId::ALL.into_iter().filter(|&id| state.panel_shown(id)).map(at).collect();
+        assert_eq!(all.len(), PanelId::ALL.len() - 1, "all but Color mix, which starts closed");
         for (i, a) in all.iter().enumerate() {
             for b in &all[i + 1..] {
                 assert!(!a.intersects(*b), "{a:?} overlaps {b:?}");
             }
         }
+    }
+
+    /// Opened, the Color mix panel is a padding to the right of the Brush
+    /// panel, or of the Tools panel where it is level with that, and over no
+    /// other; so it is after Reset panel layout, which opens every panel.
+    /// With the Brush panel at the window's right it opens to its left.
+    #[test]
+    fn the_color_mix_panel_opens_beside_the_brush_panel() {
+        let check = |ctx: &egui::Context, state: &AppState, when: &str| {
+            let at = |id| rect(ctx, panel_area(state, id));
+            let mix = at(PanelId::Mix);
+            for id in PanelId::ALL.into_iter().filter(|&id| id != PanelId::Mix) {
+                assert!(!mix.intersects(at(id)), "{when}: {mix:?} over {id:?} {:?}", at(id));
+            }
+            let column = [PanelId::Tools, PanelId::Brush]
+                .into_iter()
+                .map(at)
+                .filter(|r| r.y_range().intersects(mix.y_range()))
+                .fold(0.0, |x, r| r.right().max(x));
+            assert_eq!(mix.left(), column + 8.0, "{when}: {mix:?}");
+        };
+        let (ctx, mut state) = setup();
+        assert!(!state.panel_shown(PanelId::Mix));
+        state.set_panel_shown(PanelId::Mix, true);
+        for _ in 0..4 {
+            run(&ctx, &mut state, vec![]);
+        }
+        check(&ctx, &state, "opened");
+
+        state.reset_panel_layout();
+        for _ in 0..4 {
+            run(&ctx, &mut state, vec![]);
+        }
+        check(&ctx, &state, "after a reset");
+
+        let (ctx, mut state) = setup();
+        state.set_panel_shown(PanelId::Layers, false);
+        let id = panel_area(&state, PanelId::Brush);
+        let w = rect(&ctx, id).width();
+        drag_to(&ctx, &mut state, id, pos2(SCREEN.right() - w - 8.0, 60.0));
+        state.set_panel_shown(PanelId::Mix, true);
+        for _ in 0..4 {
+            run(&ctx, &mut state, vec![]);
+        }
+        let mix = rect(&ctx, panel_area(&state, PanelId::Mix));
+        assert_eq!(mix.right(), rect(&ctx, id).left() - 8.0);
     }
 
     /// Dragged to just under another panel and let go, a panel settles a
@@ -18294,6 +18391,36 @@ mod window_layout_tests {
         show(&mut state, vec![egui::Event::PointerMoved(at), button(true)]);
         show(&mut state, vec![button(false)]);
         assert_eq!(state.rebinding, Some(Action::PieTools));
+    }
+
+    /// Settings > Appearance picks how colours are written, and the rest of
+    /// the app is drawn in it from the next frame on.
+    #[test]
+    fn the_color_format_is_picked_under_appearance() {
+        use crate::color::{color_format, fmt_rgb, ColorFormat};
+        let (ctx, mut state) = setup();
+        state.show_panels = true;
+        state.show_settings = true;
+        state.settings_tab = SettingsTab::Appearance;
+        let show = |state: &mut AppState, events| run(&ctx, events, &mut |ctx| settings_window(state, ctx));
+        let mut shapes = Shapes::new();
+        for _ in 0..3 {
+            shapes = show(&mut state, vec![]);
+        }
+        let at = texts(&shapes).into_iter().find(|(t, _)| t == "Hex").expect("a Hex button").1.center();
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        show(&mut state, vec![egui::Event::PointerMoved(at)]);
+        show(&mut state, vec![button(true)]);
+        show(&mut state, vec![button(false)]);
+        assert_eq!(state.color_format, ColorFormat::Hex);
+        run(&ctx, vec![], &mut |ctx| draw(&mut state, ctx));
+        assert_eq!(color_format(), ColorFormat::Hex);
+        assert_eq!(fmt_rgb([51, 102, 153]), "#336699");
     }
 
     /// Each tab shows its own sections, a click on a tab switches to it, and

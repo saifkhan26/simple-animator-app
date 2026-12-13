@@ -44,7 +44,9 @@ threads except export.
   behind the line art.
 - **Colour wheel with harmonies** — an HSL wheel in the Brush panel that lays
   Complementary, Monochromatic, Analogous, Triadic or Tetradic colours around
-  the one you pick. Every colour in the app reads and pastes as `hsl(…)`.
+  the one you pick. Colours show as HSL, RGB or hex, whichever you set.
+- **Color mix** — a panel with a colour at each corner and a grid of the ones
+  between, as many columns and rows as you like.
 - **Tablet pressure** on Windows via Wintab (Wacom, Huion, XP-Pen, Gaomon, …)
   — auto-detected. Falls back to mouse (constant pressure) when no driver
   found.
@@ -392,7 +394,7 @@ wheel shows every colour of the set as a dot:
 
 Click a swatch under the wheel to paint with it; the set stays where it is.
 Drag the base dot (or press bare disc) to move the whole set; drag a side dot
-of Analogous or Tetradic to widen or narrow it. H / S / L fields set the
+of Analogous or Tetradic to widen or narrow it. The fields under it set the
 current colour exactly, and the **+** at the end of the set adds the whole set
 to your swatches.
 The set rebuilds around the brush colour whenever it changes elsewhere
@@ -409,9 +411,38 @@ eyedropper, Paste) paints without touching the set. Unpinning lets it follow
 the brush colour again, and leaves every tool on the colour it had; it starts
 unpinned each launch.
 
-Every colour button in the app opens the same wheel. Colours show as
-`hsl(h, s%, l%)` (hover a swatch), and **Paste** — the clipboard button at the
-end of the H / S / L row — takes `hsl(…)`, `rgb(…)` or `#hex`.
+Every colour button in the app opens the same wheel.
+
+### Colour format
+
+**Settings › Appearance › Show colours as** picks how colours are written
+everywhere — the fields, the text over a swatch, the eyedropper:
+
+- **HSL** — `hsl(210, 50%, 40%)`, with H, S and L fields.
+- **RGB** — `rgb(51, 102, 153)`, with R, G and B fields.
+- **Hex** — `#336699`, with one box to type in. Enter sets it, Esc leaves the
+  colour as it was.
+
+An RGB or hex value gives the brush exactly that colour, and the set rebuilds
+around it. **Copy** and **Paste** are at the end of the row: Copy writes the
+format you picked, Paste takes `hsl(…)`, `rgb(…)` or `#hex` whichever that is.
+
+## Color mix
+
+A panel of the colours between four of yours, for shadow ramps, skin tones and
+the like. The grid button at the top of the wheel opens it beside the **Brush**
+panel and closes it again; so does the Panels menu.
+
+- **Set a corner:** get a colour in the brush any way you like, then click the
+  corner. Right-click a corner to put back the colour it had.
+- **Pick from the grid:** press or drag on it. The brush takes the colour, and
+  the wheel follows unless it's pinned.
+- **Columns × rows:** the two numbers under the grid, 2 to 40 each. A bigger
+  panel has bigger cells, not more of them.
+
+The colours are mixed in RGB, as the canvas blends paint: half way between two
+corners is what one at 50% opacity over the other comes out as. Corners and
+grid are saved with your preferences.
 
 ## Onion skin
 
