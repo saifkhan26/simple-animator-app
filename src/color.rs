@@ -5,6 +5,11 @@
 //! 8-bit sRGB: the GPU, PNG, GIF, MP4 and Krita all want those bytes, so
 //! storing HSL would only add a lossy hop. HSL here is the CSS kind — computed
 //! straight on the gamma-encoded sRGB values.
+//!
+//! How a colour is *written* is the user's choice ([`ColorFormat`]), and the
+//! grid of the Color mix panel is here too ([`ColorMix`]).
+
+use std::cell::Cell;
 
 use egui::Color32;
 use serde::{Deserialize, Serialize};
@@ -93,11 +98,75 @@ impl Hsl {
         let l = (self.l * 100.0).round() as u32;
         format!("hsl({h}, {s}%, {l}%)")
     }
+
+    /// The colour written in the format picked in Settings.
+    pub fn shown(self) -> String {
+        let [r, g, b] = self.to_rgb();
+        match color_format() {
+            ColorFormat::Hsl => self.fmt(),
+            ColorFormat::Rgb => format!("rgb({r}, {g}, {b})"),
+            ColorFormat::Hex => format!("#{r:02X}{g:02X}{b:02X}"),
+        }
+    }
 }
 
-/// `rgb` written as `hsl(…)`.
+/// How the app writes colours, as text and in the fields under a wheel:
+/// Settings > Appearance. [`parse_color`] reads all of them back.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ColorFormat {
+    #[default]
+    Hsl,
+    Rgb,
+    Hex,
+}
+
+impl ColorFormat {
+    pub const ALL: [ColorFormat; 3] = [ColorFormat::Hsl, ColorFormat::Rgb, ColorFormat::Hex];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ColorFormat::Hsl => "HSL",
+            ColorFormat::Rgb => "RGB",
+            ColorFormat::Hex => "Hex",
+        }
+    }
+
+    /// The name it is kept under in the prefs. A plain string, so a format
+    /// this build doesn't know reads as HSL instead of failing the prefs and
+    /// resetting every other one.
+    pub fn key(self) -> &'static str {
+        match self {
+            ColorFormat::Hsl => "hsl",
+            ColorFormat::Rgb => "rgb",
+            ColorFormat::Hex => "hex",
+        }
+    }
+
+    pub fn from_key(key: &str) -> ColorFormat {
+        Self::ALL.into_iter().find(|f| f.key() == key).unwrap_or_default()
+    }
+}
+
+thread_local! {
+    // Like the theme's palette: egui draws on one thread, and each test gets
+    // its own.
+    static FORMAT: Cell<ColorFormat> = const { Cell::new(ColorFormat::Hsl) };
+}
+
+/// The format colours are written in now.
+pub fn color_format() -> ColorFormat {
+    FORMAT.with(Cell::get)
+}
+
+/// Write colours in `f` from here on. Set each frame from
+/// `AppState::color_format`, which is what Settings changes.
+pub fn set_color_format(f: ColorFormat) {
+    FORMAT.with(|c| c.set(f));
+}
+
+/// `rgb` written in the format picked in Settings.
 pub fn fmt_rgb(rgb: [u8; 3]) -> String {
-    Hsl::from_rgb(rgb).fmt()
+    Hsl::from_rgb(rgb).shown()
 }
 
 /// A hue folded into `0..360`.
@@ -122,8 +191,8 @@ fn signed_hue(d: f32) -> f32 {
 }
 
 /// A colour typed or pasted as text: `hsl(h, s%, l%)`, `rgb(r, g, b)` or
-/// hex (`#RGB`, `#RRGGBB`, `#` optional). HSL is what the app shows; the
-/// other two are what other apps copy, so a paste from them still lands.
+/// hex (`#RGB`, `#RRGGBB`, `#` optional). All three whatever format the app
+/// shows, so a paste from any other app lands.
 /// Commas and spaces both separate, as in CSS; an alpha part is ignored.
 pub fn parse_color(text: &str) -> Option<[u8; 3]> {
     let t = text.trim().to_ascii_lowercase();
@@ -379,6 +448,92 @@ impl HarmonySet {
     }
 }
 
+/// How many columns, and how many rows, a [`ColorMix`] can have.
+pub const MIX_CELLS: std::ops::RangeInclusive<usize> = 2..=40;
+
+/// Four corner colours and a grid of the colours between them: the Color mix
+/// panel. The corners go top left, top right, bottom left, bottom right.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ColorMix {
+    pub corners: [[u8; 3]; 4],
+    pub cols: usize,
+    pub rows: usize,
+    /// What each corner held before it last changed, to put back.
+    #[serde(skip)]
+    before: [Option<[u8; 3]>; 4],
+    /// The cell last painted with, `(column, row)`.
+    #[serde(skip)]
+    picked: Option<(usize, usize)>,
+}
+
+impl Default for ColorMix {
+    fn default() -> Self {
+        Self {
+            corners: [[255, 255, 255], [240, 150, 70], [60, 100, 220], [0, 0, 0]],
+            cols: 12,
+            rows: 10,
+            before: [None; 4],
+            picked: None,
+        }
+    }
+}
+
+impl ColorMix {
+    /// With the grid held to [`MIX_CELLS`], for one read from the prefs.
+    pub fn clamped(mut self) -> Self {
+        self.cols = self.cols.clamp(*MIX_CELLS.start(), *MIX_CELLS.end());
+        self.rows = self.rows.clamp(*MIX_CELLS.start(), *MIX_CELLS.end());
+        self
+    }
+
+    /// The colour of a cell. Mixed on the sRGB bytes, as the canvas blends
+    /// paint: half way between two corners is what one at 50% opacity over
+    /// the other comes out as. The corner cells are the corners exactly.
+    pub fn at(&self, col: usize, row: usize) -> [u8; 3] {
+        let (u1, v1) = (self.cols.max(2) - 1, self.rows.max(2) - 1);
+        let (u, v) = (col.min(u1), row.min(v1));
+        let weights = [(u1 - u) * (v1 - v), u * (v1 - v), (u1 - u) * v, u * v];
+        let all = u1 * v1;
+        std::array::from_fn(|ch| {
+            let sum: usize = weights.iter().zip(&self.corners).map(|(w, c)| w * c[ch] as usize).sum();
+            ((sum + all / 2) / all) as u8
+        })
+    }
+
+    /// Paint with a cell: remembers it as the one picked, and returns its
+    /// colour.
+    pub fn pick(&mut self, col: usize, row: usize) -> [u8; 3] {
+        self.picked = Some((col, row));
+        self.at(col, row)
+    }
+
+    /// The cell last picked, while `brush` is still its colour.
+    pub fn lit(&self, brush: [u8; 3]) -> Option<(usize, usize)> {
+        self.picked.filter(|&(c, r)| c < self.cols && r < self.rows && self.at(c, r) == brush)
+    }
+
+    /// Give corner `i` a colour, keeping the one it had for
+    /// [`ColorMix::restore_corner`]. Its own colour again changes nothing.
+    pub fn set_corner(&mut self, i: usize, rgb: [u8; 3]) {
+        if self.corners[i] != rgb {
+            self.before[i] = Some(std::mem::replace(&mut self.corners[i], rgb));
+        }
+    }
+
+    /// Whether corner `i` has an earlier colour to go back to.
+    pub fn can_restore(&self, i: usize) -> bool {
+        self.before[i].is_some()
+    }
+
+    /// Put back what corner `i` held before. Again, and it swaps back.
+    pub fn restore_corner(&mut self, i: usize) {
+        if let Some(rgb) = self.before[i] {
+            self.set_corner(i, rgb);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -426,6 +581,66 @@ mod tests {
     fn a_value_that_already_rounds_to_the_bytes_does_not_drift() {
         let prev = Hsl::new(33.3, 0.414, 0.617);
         assert_eq!(Hsl::from_rgb_keeping(prev.to_rgb(), prev), prev);
+    }
+
+    /// Every format writes a colour its own way, and reads back as the
+    /// colour it was.
+    #[test]
+    fn every_format_writes_what_paste_reads() {
+        let rgb = [51, 102, 153];
+        for (f, text) in [
+            (ColorFormat::Hsl, "hsl(210, 50%, 40%)"),
+            (ColorFormat::Rgb, "rgb(51, 102, 153)"),
+            (ColorFormat::Hex, "#336699"),
+        ] {
+            set_color_format(f);
+            assert_eq!(fmt_rgb(rgb), text);
+            assert_eq!(parse_color(&fmt_rgb(rgb)), Some(rgb));
+            assert_eq!(ColorFormat::from_key(f.key()), f);
+        }
+        assert_eq!(ColorFormat::from_key("lab"), ColorFormat::Hsl, "one a newer build added");
+    }
+
+    /// The corners come out exactly, the cells between them step evenly, and
+    /// half way is the average of the bytes.
+    #[test]
+    fn a_mix_runs_evenly_between_its_corners() {
+        let mix = ColorMix {
+            corners: [[255, 255, 0], [0, 0, 255], [10, 20, 30], [200, 100, 0]],
+            cols: 3,
+            rows: 5,
+            ..ColorMix::default()
+        };
+        assert_eq!([mix.at(0, 0), mix.at(2, 0), mix.at(0, 4), mix.at(2, 4)], mix.corners);
+        assert_eq!(mix.at(1, 0), [128, 128, 128], "yellow to blue, in RGB");
+        assert_eq!(mix.at(0, 2), [133, 138, 15]);
+        assert_eq!(mix.at(99, 99), mix.corners[3], "past the grid is its edge");
+    }
+
+    #[test]
+    fn a_corner_goes_back_to_what_it_held() {
+        let mut mix = ColorMix::default();
+        let was = mix.corners[1];
+        mix.restore_corner(1);
+        assert_eq!(mix.corners[1], was, "nothing to go back to");
+        mix.set_corner(1, [1, 2, 3]);
+        mix.set_corner(1, [1, 2, 3]);
+        mix.restore_corner(1);
+        assert_eq!(mix.corners[1], was, "the same colour twice doesn't lose it");
+        mix.restore_corner(1);
+        assert_eq!(mix.corners[1], [1, 2, 3], "and back again");
+    }
+
+    /// A cell stays lit only while the brush has its colour, so a changed
+    /// corner, grid or brush puts it out.
+    #[test]
+    fn the_picked_cell_is_lit_while_the_brush_has_its_colour() {
+        let mut mix = ColorMix::default();
+        let rgb = mix.pick(5, 5);
+        assert_eq!(mix.lit(rgb), Some((5, 5)));
+        assert_eq!(mix.lit([1, 2, 3]), None);
+        mix.cols = 3;
+        assert_eq!(mix.lit(rgb), None, "a cell the grid no longer has");
     }
 
     #[test]

@@ -38,7 +38,7 @@ use eframe::CreationContext;
 use egui::{Color32, ColorImage, TextureHandle, TextureOptions};
 
 use crate::brush_library::BrushLibrary;
-use crate::color::{Harmony, HarmonySet};
+use crate::color::{ColorFormat, ColorMix, Harmony, HarmonySet};
 use crate::doc::camera::{CamGrab, Camera, Ease};
 use crate::doc::canvas::{par_rows, Canvas, DirtyRect};
 use crate::doc::layer::{CellId, TrackSample};
@@ -584,6 +584,13 @@ struct UiPrefs {
     autosave_minutes: u32,
     /// The Settings tab last open, by [`SettingsTab::key`].
     settings_tab: String,
+    /// How colours are written, by [`ColorFormat::key`].
+    color_format: String,
+    /// The Color mix panel's corners and grid, and whether the panel is open:
+    /// it starts closed, and `hidden_panels` can't say so (see
+    /// [`PanelId::Mix`]).
+    color_mix: ColorMix,
+    color_mix_shown: bool,
 }
 
 /// Opacity multipliers for the layers around the active one while "fade other
@@ -729,6 +736,9 @@ impl Default for UiPrefs {
             custom_colors: BaseColors::default(),
             autosave_minutes: autosave::DEFAULT_AUTOSAVE_MINUTES,
             settings_tab: SettingsTab::default().key().to_string(),
+            color_format: ColorFormat::default().key().to_string(),
+            color_mix: ColorMix::default(),
+            color_mix_shown: false,
         }
     }
 }
@@ -1154,6 +1164,10 @@ pub enum PanelId {
     Xsheet,
     Timeline,
     Camera,
+    /// The grid of colours between four corners. Kept out of the prefs'
+    /// `hidden_panels`, whose other names older builds read: one they don't
+    /// know would fail the prefs and reset every other one.
+    Mix,
     /// Retired: its wheel and harmonies moved into the Brush panel. Kept so
     /// prefs that hid it still read; [`PanelId::ALL`] leaves it out, so it
     /// is never drawn or listed.
@@ -1163,9 +1177,10 @@ pub enum PanelId {
 impl PanelId {
     /// Every panel, in the order the Panels menu lists them: the left
     /// column, the right column, then the timeline along the bottom.
-    pub const ALL: [PanelId; 7] = [
+    pub const ALL: [PanelId; 8] = [
         PanelId::Tools,
         PanelId::Brush,
+        PanelId::Mix,
         PanelId::Layers,
         PanelId::Onion,
         PanelId::Camera,
@@ -1391,6 +1406,11 @@ pub struct AppState {
     /// The Color panel's harmony set. Its scheme is a workspace preference;
     /// the base follows the brush colour.
     pub harmony: HarmonySet,
+    /// The Color mix panel's corners and grid. A workspace preference, like
+    /// `palette`.
+    pub color_mix: ColorMix,
+    /// How colours are written across the app. Settings > Appearance.
+    pub color_format: ColorFormat,
     /// Saved New project presets. Like `palette`, a new project keeps them.
     pub project_presets: Vec<ProjectPreset>,
     /// Drawing clipboard: one cell's pixels, cut or copied from a slot. Held
@@ -2056,6 +2076,8 @@ impl AppState {
                 let c = first_brush.color;
                 HarmonySet::new(prefs.harmony, [c[0], c[1], c[2]])
             },
+            color_mix: prefs.color_mix.clamped(),
+            color_format: ColorFormat::from_key(&prefs.color_format),
             project_presets: prefs.project_presets,
             cell_clip: None,
             track_sel: BTreeSet::new(),
@@ -2205,7 +2227,12 @@ impl AppState {
             show_brush_settings: false,
             show_grid_settings: false,
             show_panels: prefs.show_panels,
-            hidden_panels: prefs.hidden_panels.into_iter().filter(|&p| p != PanelId::Color).collect(),
+            hidden_panels: prefs
+                .hidden_panels
+                .into_iter()
+                .filter(|&p| p != PanelId::Color && p != PanelId::Mix)
+                .chain((!prefs.color_mix_shown).then_some(PanelId::Mix))
+                .collect(),
             panel_layout_gen: prefs.panel_layout_gen,
             panel_padding: prefs.panel_padding,
             panel_padding_laid: prefs.panel_padding,
@@ -8042,6 +8069,11 @@ impl AppState {
     /// How long a "saved" toast stays up.
     const TOAST_TTL: Duration = Duration::from_millis(2200);
 
+    /// Say `msg` in the toast for as long as a save does.
+    pub fn toast(&mut self, msg: String) {
+        self.save_toast = Some((msg, Instant::now() + Self::TOAST_TTL));
+    }
+
     /// Save shortcut: overwrite the remembered file, or ask when there isn't
     /// one yet.
     pub fn save_project(&mut self) {
@@ -8519,13 +8551,16 @@ impl eframe::App for AppState {
                 bg_opacity: self.bg_opacity,
                 harmony: self.harmony.scheme,
                 last_camera_size: self.last_camera_size,
-                hidden_panels: self.hidden_panels.clone(),
+                hidden_panels: self.hidden_panels.iter().copied().filter(|&p| p != PanelId::Mix).collect(),
                 panel_layout_gen: self.panel_layout_gen,
                 panel_padding: self.panel_padding,
                 color_scheme: self.color_scheme,
                 custom_colors: self.custom_colors,
                 autosave_minutes: self.autosave.minutes,
                 settings_tab: self.settings_tab.key().to_string(),
+                color_format: self.color_format.key().to_string(),
+                color_mix: self.color_mix.clone(),
+                color_mix_shown: self.panel_shown(PanelId::Mix),
             },
         );
     }
@@ -12133,6 +12168,8 @@ mod tests {
         assert_eq!(prefs.autosave_minutes, autosave::DEFAULT_AUTOSAVE_MINUTES, "autosave on, as for everyone");
         assert!(prefs.hidden_panels.is_empty() && prefs.panel_layout_gen == 0, "every panel where it was");
         assert_eq!(prefs.color_scheme, Scheme::Graphite);
+        assert_eq!(ColorFormat::from_key(&prefs.color_format), ColorFormat::Hsl);
+        assert!(!prefs.color_mix_shown && prefs.color_mix == ColorMix::default());
         // The onion sliders it saved (Prev 1, Next 1, Max α 0.75) become the
         // strip: one lit each way, at 75%.
         assert_eq!((prefs.onion.prev_shown, prefs.onion.next_shown), (0b1, 0b1));
@@ -12277,6 +12314,37 @@ mod tests {
         let back = AppState::with_prefs(prefs, 8192, None);
         assert_eq!(back.hidden_panels, vec![PanelId::Onion]);
         assert_eq!(back.panel_layout_gen, 1);
+    }
+
+    /// The colour format and the Color mix panel outlast a restart: its
+    /// corners, its grid, and whether it was open. `hidden_panels` never
+    /// names it, which an older build couldn't read.
+    #[test]
+    fn the_color_format_and_the_mix_outlast_a_restart() {
+        use eframe::App as _;
+        let mut st = AppState::for_test();
+        assert_eq!(st.color_format, ColorFormat::Hsl, "what the app always showed");
+        assert!(!st.panel_shown(PanelId::Mix));
+        for open in [true, false] {
+            st.set_panel_shown(PanelId::Mix, open);
+            st.color_format = ColorFormat::Hex;
+            st.color_mix.set_corner(2, [9, 8, 7]);
+            (st.color_mix.cols, st.color_mix.rows) = (31, 4);
+            let mut storage = MemStorage::default();
+            st.save(&mut storage);
+            let prefs: UiPrefs = eframe::get_value(&storage, UI_PREFS_KEY).unwrap();
+            assert!(!prefs.hidden_panels.contains(&PanelId::Mix));
+            let back = AppState::with_prefs(prefs, 8192, None);
+            assert_eq!(back.panel_shown(PanelId::Mix), open);
+            assert_eq!(back.color_format, ColorFormat::Hex);
+            assert_eq!(back.color_mix.corners, st.color_mix.corners);
+            assert_eq!((back.color_mix.cols, back.color_mix.rows), (31, 4));
+        }
+        let mut odd = UiPrefs { color_format: "lab".into(), ..UiPrefs::default() };
+        (odd.color_mix.cols, odd.color_mix.rows) = (0, 9000);
+        let back = AppState::with_prefs(odd, 8192, None);
+        assert_eq!((back.color_mix.cols, back.color_mix.rows), (2, 40), "held to what the grid takes");
+        assert_eq!(back.color_format, ColorFormat::Hsl);
     }
 
     #[test]

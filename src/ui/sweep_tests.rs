@@ -19,9 +19,10 @@ type Shapes = Vec<egui::epaint::ClippedShape>;
 
 const SCREEN: Rect = Rect::from_min_max(Pos2::ZERO, pos2(1600.0, 1000.0));
 
-const PANELS: [PanelId; 7] = [
+const PANELS: [PanelId; 8] = [
     PanelId::Tools,
     PanelId::Brush,
+    PanelId::Mix,
     PanelId::Layers,
     PanelId::Onion,
     PanelId::Camera,
@@ -131,6 +132,7 @@ fn panel_width(id: PanelId) -> f32 {
         PanelId::Brush | PanelId::Color => 200.0,
         PanelId::Tools => 232.0,
         PanelId::Timeline => 640.0,
+        PanelId::Mix => crate::ui::color_mix::OPEN_W,
         _ => 252.0,
     }
 }
@@ -138,7 +140,9 @@ fn panel_width(id: PanelId) -> f32 {
 impl Win {
     fn open(self, state: &mut AppState) {
         match self {
-            Win::Panel(_) | Win::Menu => {}
+            // Color mix starts closed.
+            Win::Panel(id) => state.set_panel_shown(id, true),
+            Win::Menu => {}
             Win::ToolPanel(t) => {
                 state.set_tool(t);
                 // Grain on, so the sweeps see every row the Fill tool can show.
@@ -1258,6 +1262,21 @@ fn snapshots() {
     rig.state.set_wheel_pinned(false);
     rig.drag_right_edge(-400.0);
     snapshot(&mut rig, 2.0).save(dir.join("brush_narrowest.png")).unwrap();
+    // The Color mix panel with a cell picked, and the Brush panel with it
+    // open, in the other colour formats.
+    use crate::color::{set_color_format, ColorFormat};
+    for f in ColorFormat::ALL {
+        set_color_format(f);
+        let mut rig = Rig::new(Win::Panel(PanelId::Mix));
+        let rgb = rig.state.color_mix.pick(4, 3);
+        rig.state.set_brush_color(rgb);
+        snapshot(&mut rig, 2.0).save(dir.join(format!("mix_{}.png", f.key()))).unwrap();
+        let mut rig = Rig::new(Win::Panel(PanelId::Brush));
+        rig.state.set_panel_shown(PanelId::Mix, true);
+        rig.state.set_brush_color(rgb);
+        snapshot(&mut rig, 2.0).save(dir.join(format!("brush_{}.png", f.key()))).unwrap();
+    }
+    set_color_format(ColorFormat::default());
     for tab in SettingsTab::ALL {
         let mut rig = Rig::new(Win::Settings(tab));
         snapshot(&mut rig, 1.5).save(dir.join(format!("settings_{}.png", tab.key()))).unwrap();

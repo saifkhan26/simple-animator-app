@@ -2,6 +2,7 @@
 
 pub mod brush_picker;
 pub mod canvas_gpu;
+pub mod color_mix;
 pub mod color_wheel;
 pub mod curve_editor;
 pub mod expr;
