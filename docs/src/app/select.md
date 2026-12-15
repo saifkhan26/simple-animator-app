@@ -1,6 +1,6 @@
 # `src/app/select.rs` — the selection: mask, gestures and floating pixels
 
-> **Source:** [src/app/select.rs](../../../src/app/select.rs) · **Module:** `crate::app::select` · **Size:** 3129 lines · Line links as of commit `105fb23`
+> **Source:** [src/app/select.rs](../../../src/app/select.rs) · **Module:** `crate::app::select` · **Size:** 3129 lines · Line links as of commit `88f969c`
 
 ## What this file is for
 

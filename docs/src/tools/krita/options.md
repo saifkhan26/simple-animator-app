@@ -1,6 +1,6 @@
 # `src/tools/krita/options.rs` — the list of curve options a Krita brush reads
 
-> **Source:** [src/tools/krita/options.rs](../../../../src/tools/krita/options.rs) · **Module:** `crate::tools::krita::options` · **Size:** 40 lines · Line links as of commit `105fb23`
+> **Source:** [src/tools/krita/options.rs](../../../../src/tools/krita/options.rs) · **Module:** `crate::tools::krita::options` · **Size:** 40 lines · Line links as of commit `88f969c`
 
 ## What this file is for
 

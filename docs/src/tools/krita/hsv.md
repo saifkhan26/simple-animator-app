@@ -1,6 +1,6 @@
 # `src/tools/krita/hsv.rs` — colour jitter: a brush's colour varying dab by dab
 
-> **Source:** [src/tools/krita/hsv.rs](../../../../src/tools/krita/hsv.rs) · **Module:** `crate::tools::krita::hsv` · **Size:** 211 lines · Line links as of commit `105fb23`
+> **Source:** [src/tools/krita/hsv.rs](../../../../src/tools/krita/hsv.rs) · **Module:** `crate::tools::krita::hsv` · **Size:** 211 lines · Line links as of commit `88f969c`
 
 ## What this file is for
 
