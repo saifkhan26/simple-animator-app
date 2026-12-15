@@ -1598,8 +1598,9 @@ pub struct AppState {
     grid_sync_last: Option<usize>,
     /// Every project file's grids but the open one's live copy.
     grid_files: Vec<grids::GridFile>,
-    /// The grids from before grids were kept per file, for files the app
-    /// has none kept for.
+    /// The grids from before grids were kept per file. No file takes them
+    /// any more; they are written back as they came, because builds from
+    /// before grids were kept per file read them as their own.
     grid_seed: Vec<perspective::PerspectiveGrid>,
     /// How the last guide export or import went, shown under the guide list
     /// until the next one. Session-only.
@@ -2153,11 +2154,9 @@ impl AppState {
             move_key: MidKey::default(),
             centre_key: MidKey::default(),
             shape_pointer_doc: None,
-            perspective: {
-                let mut cfg = prefs.perspective.clone();
-                cfg.ensure_ids();
-                cfg
-            },
+            // The untitled project the app opens on has no grids; the
+            // prefs' own are only the seed older builds read.
+            perspective: PerspectiveConfig { grids: Vec::new(), active: 0, ..prefs.perspective.clone() },
             grid_drag: None,
             grid_drag_before: None,
             grid_sync_last: None,
@@ -11214,10 +11213,13 @@ mod tests {
         let a = PathBuf::from("C:/shots/a.anim");
         let b = PathBuf::from("C:/shots/b.anim");
         state.load_project(Project::new(1280, 720, 24.0), Some(a.clone()));
+        assert!(state.perspective.grids.is_empty(), "a file kept none for starts with none");
+        state.ensure_perspective_grid();
         state.perspective.grids[0].translate([0.1, 0.0]);
         let a_grids = state.perspective.grids.clone();
         state.load_project(Project::new(1280, 720, 24.0), Some(b.clone()));
-        assert_ne!(state.perspective.grids, a_grids, "b has its own");
+        assert!(state.perspective.grids.is_empty(), "b has its own: none yet");
+        state.ensure_perspective_grid();
         state.perspective.grids[0].rows = 9;
         state.load_project(Project::new(1280, 720, 24.0), Some(a.clone()));
         assert_eq!(state.perspective.grids, a_grids);
@@ -11232,11 +11234,9 @@ mod tests {
         assert_eq!(state.perspective.grids[0].cols, 2);
         state.load_project(Project::new(1280, 720, 24.0), Some(b));
         assert_eq!(state.perspective.grids[0].rows, 9);
-        // A new project starts with one plain grid.
+        // A new project starts with none.
         state.reset_with(640, 480, 24.0);
-        assert_eq!(state.perspective.grids.len(), 1);
-        let fresh = perspective::PerspectiveGrid::default();
-        assert_eq!(state.perspective.grids[0].corners, fresh.corners);
+        assert!(state.perspective.grids.is_empty());
         // And the store survives a trip through the preferences.
         assert!(state.grid_files_for_prefs().len() >= 3);
     }
@@ -12060,10 +12060,30 @@ mod tests {
         state.pointer_up();
     }
 
+    /// The app opens on no grid, even from prefs that carry the grids from
+    /// before they were kept per file, which still go back out for the
+    /// builds that read them. Picking the perspective tool brings one in.
+    #[test]
+    fn the_app_opens_on_no_grid() {
+        use eframe::App as _;
+        assert!(AppState::for_test().perspective.grids.is_empty(), "a fresh install");
+        let mut prefs = UiPrefs::default();
+        prefs.perspective.grids = vec![perspective::PerspectiveGrid::default()];
+        let seed = prefs.perspective.grids.clone();
+        let mut st = AppState::with_prefs(prefs, 8192, None);
+        assert!(st.perspective.grids.is_empty(), "prefs from before per-file grids");
+        let mut storage = MemStorage::default();
+        st.save(&mut storage);
+        let saved: UiPrefs = eframe::get_value(&storage, UI_PREFS_KEY).unwrap();
+        assert_eq!(saved.perspective.grids, seed, "written back as they came");
+        st.set_tool(ActiveTool::Perspective);
+        assert_eq!(st.perspective.grids.len(), 1, "the tool brings one in");
+    }
+
     #[test]
     fn next_grid_cycles_the_visible_grids_and_wraps() {
         let mut state = AppState::for_test();
-        let g = state.perspective.grids[0].clone();
+        let g = perspective::PerspectiveGrid::default();
         state.perspective.grids = vec![g.clone(), g.clone(), g.clone(), g];
         state.perspective.grids[2].visible = false;
         state.perspective.active = 0;

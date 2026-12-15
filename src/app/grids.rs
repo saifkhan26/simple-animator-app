@@ -3,8 +3,9 @@
 //!
 //! Grids are never written to the `.anim` file. The app keeps one set per
 //! project file, remembered by path in the workspace preferences: opening a
-//! file brings its grids back, a new file starts with one default grid, and
-//! Save As takes the grids along to the new path.
+//! file brings its grids back, a new file (or one the app has kept none for)
+//! starts with none, and Save As takes the grids along to the new path.
+//! Picking the perspective tool with none brings a default one in.
 //!
 //! A child of `app` so it can work on `AppState`'s private state directly;
 //! split out only because `app.rs` is long enough already.
@@ -18,7 +19,7 @@ use crate::doc::transform::Transform;
 use crate::tools::axis_lock;
 use crate::tools::guides;
 use crate::tools::perspective::{
-    self, Follow, GridGrab, GridKind, PerspectiveConfig, PerspectiveGrid, Space, P,
+    self, Follow, GridGrab, GridKind, PerspectiveGrid, Space, P,
 };
 use crate::undo;
 
@@ -193,16 +194,13 @@ impl AppState {
         }
     }
 
-    /// Make `path`'s grids the live ones: those it had, or — for a file the
-    /// app has never kept grids for — the grids from before they were kept
-    /// per file, so nothing set up then goes missing. A new, unsaved project
-    /// (`None`) starts with one default grid.
+    /// Make `path`'s grids the live ones: those it had, or none for a file
+    /// the app has kept none for and for a new, unsaved project (`None`).
     pub(super) fn unstash_grids(&mut self, path: Option<&Path>) {
         let kept = path.and_then(|p| self.grid_files.iter().find(|f| same_path(&f.path, p)));
-        let (grids, active) = match (kept, path) {
-            (Some(f), _) => (f.grids.clone(), f.active),
-            (None, Some(_)) => (self.grid_seed.clone(), 0),
-            (None, None) => (PerspectiveConfig::default().grids, 0),
+        let (grids, active) = match kept {
+            Some(f) => (f.grids.clone(), f.active),
+            None => (Vec::new(), 0),
         };
         self.perspective.grids = grids;
         self.perspective.active = active.min(self.perspective.grids.len().saturating_sub(1));
