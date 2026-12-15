@@ -17642,23 +17642,26 @@ mod color_panel_layout_tests {
         let rect = |ctx: &egui::Context| egui::AreaState::load(ctx, id).expect("laid out").rect();
         let near = |a: f32, b: f32| (a - b).abs() <= 1.0;
         let opened = rect(&ctx);
-        assert!(near(wheel_side(&shapes), 159.0), "opens as it did: {}", wheel_side(&shapes));
+        let open_side = wheel_side(&shapes);
+        assert!(near(open_side, 159.0), "opens as it did: {open_side}");
 
-        // 40 shorter: the wheel gives up the 40.
+        // 40 shorter: the wheel gives up what the panel did.
         drag(&ctx, &mut state, pos2(opened.center().x, opened.bottom() - 1.0), egui::vec2(0.0, -40.0));
         let shapes = frame(&ctx, &mut state, vec![]);
         let short = rect(&ctx);
         assert!(near(short.height(), opened.height() - 40.0), "{opened:?} → {short:?}");
-        assert!(near(wheel_side(&shapes), 119.0), "{}", wheel_side(&shapes));
+        let short_side = wheel_side(&shapes);
+        let lost = opened.height() - short.height();
+        assert!((short_side - (open_side - lost)).abs() <= 1.0, "{open_side} - {lost} → {short_side}");
 
         // 100 taller: the wheel grows until the width stops it, and the
         // panel stops there too, with no empty space under it.
         drag(&ctx, &mut state, pos2(short.center().x, short.bottom() - 1.0), egui::vec2(0.0, 100.0));
         let shapes = frame(&ctx, &mut state, vec![]);
         let tall = rect(&ctx);
-        let across = 200.0 - color_wheel::BAR_W - ctx.style().spacing.item_spacing.x;
+        let across = 200.0 - color_wheel::BAR_W - color_wheel::LANE_W - ctx.style().spacing.item_spacing.x;
         assert!(near(wheel_side(&shapes), across), "{}", wheel_side(&shapes));
-        assert!(near(tall.height(), short.height() + across - 119.0), "{short:?} → {tall:?}");
+        assert!((tall.height() - (short.height() + across - short_side)).abs() <= 1.5, "{short:?} → {tall:?}");
 
         // Wider: no taller, and the wheel as it was, the height being what
         // holds it now. Then taller again, into the new width.

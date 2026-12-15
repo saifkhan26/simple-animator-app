@@ -3,7 +3,7 @@
 //! set, and the compact picker behind every other colour button in the app.
 
 use egui::epaint::Mesh;
-use egui::{pos2, vec2, Color32, Frame, Id, Pos2, Response, Sense, Shape, Stroke, Ui, Vec2};
+use egui::{pos2, vec2, Color32, Frame, Id, Pos2, Rect, Response, Sense, Shape, Stroke, Ui, Vec2};
 
 use crate::app::{AppState, PanelId};
 use crate::color::{color_format, fmt_rgb, parse_color, wrap_hue, ColorFormat, Harmony, Hsl, BASE, POINTS};
@@ -15,6 +15,10 @@ pub(crate) const SEGMENTS: usize = 72;
 pub(crate) const RINGS: usize = 8;
 /// Width of the lightness bar.
 pub const BAR_W: f32 = 16.0;
+/// Room to the right of the lightness bar for its ticks' labels.
+pub const LANE_W: f32 = 13.0;
+/// How far apart, at the least, the labels' centres sit in that lane.
+const LABEL_H: f32 = 12.0;
 /// The + that adds the set to the pinned swatches, at the end of its row.
 const SET_ADD_W: f32 = 22.0;
 
@@ -202,6 +206,37 @@ pub struct Tick {
     pub index: usize,
     pub l: f32,
     pub active: bool,
+    /// Written in a lane beside the bar; empty for none, and with none the
+    /// bar has no lane.
+    pub label: &'static str,
+}
+
+/// Where labels wanting to sit at heights `want` go so that no two are
+/// closer than `gap`, each as near its own height as the others let it,
+/// between `lo` and `hi` while there is room. Ties go in the order given.
+fn spread(want: &[f32], gap: f32, lo: f32, hi: f32) -> Vec<f32> {
+    let n = want.len();
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by(|&a, &b| want[a].total_cmp(&want[b]).then(a.cmp(&b)));
+    let mut y: Vec<f32> = order.iter().map(|&i| want[i].clamp(lo, hi)).collect();
+    // Down from the top, then back up from the bottom, then down again
+    // from the top so the first one stays on the bar even with no room.
+    for k in 1..n {
+        y[k] = y[k].max(y[k - 1] + gap);
+    }
+    for k in (0..n).rev() {
+        let cap = if k + 1 < n { y[k + 1] - gap } else { hi };
+        y[k] = y[k].min(cap);
+    }
+    for k in 0..n {
+        let floor = if k > 0 { y[k - 1] + gap } else { lo };
+        y[k] = y[k].max(floor);
+    }
+    let mut out = vec![0.0; n];
+    for (k, &i) in order.iter().enumerate() {
+        out[i] = y[k];
+    }
+    out
 }
 
 /// A vertical lightness bar for hue `h`, saturation `s` — white at the top,
@@ -209,9 +244,32 @@ pub struct Tick {
 /// tick (the active one when stacked) and drags it; one beyond reach of
 /// every tick jumps the active one (else the nearest) to the pointer.
 /// Returns the tick's index and its new lightness.
+///
+/// Labelled ticks get a lane to the right with each label level with its
+/// tick, or pushed clear of the others with a line back to it; a press on
+/// a label takes its tick, however many share its height.
 pub fn l_bar(ui: &mut Ui, height: f32, h: f32, s: f32, ticks: &[Tick]) -> Option<(usize, f32)> {
-    let (rect, resp) = ui.allocate_exact_size(vec2(BAR_W, height), Sense::click_and_drag());
+    let lane = if ticks.iter().any(|t| !t.label.is_empty()) { LANE_W } else { 0.0 };
+    let (whole, resp) = ui.allocate_exact_size(vec2(BAR_W + lane, height), Sense::click_and_drag());
+    let rect = Rect::from_min_size(whole.min, vec2(BAR_W, height));
     let y_of = |l: f32| rect.bottom() - l * rect.height();
+    // Where each label goes: (tick, its label's centre).
+    let labels: Vec<(&Tick, Pos2)> = if lane > 0.0 {
+        let want: Vec<f32> = ticks.iter().map(|t| y_of(t.l)).collect();
+        let half = LABEL_H / 2.0;
+        let ys = spread(&want, LABEL_H, rect.top() + half, rect.bottom() - half);
+        let x = rect.right() + lane / 2.0 + 1.0;
+        ticks.iter().zip(ys).map(|(t, y)| (t, pos2(x, y))).collect()
+    } else {
+        Vec::new()
+    };
+    let label_at = |p: Pos2| {
+        labels
+            .iter()
+            .filter(|(_, at)| p.x > rect.right() && (p.y - at.y).abs() <= LABEL_H / 2.0)
+            .min_by(|a, b| (p.y - a.1.y).abs().total_cmp(&(p.y - b.1.y).abs()))
+            .map(|(t, _)| *t)
+    };
 
     if ui.is_rect_visible(rect) {
         const STEPS: usize = 24;
@@ -227,9 +285,18 @@ pub fn l_bar(ui: &mut Ui, height: f32, h: f32, s: f32, ticks: &[Tick]) -> Option
                 mesh.add_triangle(k - 1, k + 1, k);
             }
         }
-        let painter = ui.painter_at(rect.expand(4.0));
+        let painter = ui.painter_at(whole.expand(4.0));
         painter.add(Shape::mesh(mesh));
         painter.rect_stroke(rect, 0.0, Stroke::new(1.0, theme::stroke_thin()));
+        for &(t, at) in &labels {
+            let y = y_of(t.l);
+            if (at.y - y).abs() > 0.5 {
+                let line = [pos2(rect.right() + 1.0, y), pos2(at.x - 4.0, at.y)];
+                painter.line_segment(line, Stroke::new(1.0, theme::text_muted().gamma_multiply(0.6)));
+            }
+            let color = if t.active { theme::accent() } else { theme::text_muted() };
+            painter.text(at, egui::Align2::CENTER_CENTER, t.label, egui::FontId::proportional(9.5), color);
+        }
         for t in ticks.iter().filter(|t| !t.active).chain(ticks.iter().filter(|t| t.active)) {
             let y = y_of(t.l);
             let line = [pos2(rect.left() - 3.0, y), pos2(rect.right() + 3.0, y)];
@@ -250,6 +317,11 @@ pub fn l_bar(ui: &mut Ui, height: f32, h: f32, s: f32, ticks: &[Tick]) -> Option
     }
     let p = resp.interact_pointer_pos()?;
     let grab = ui.data(|d| d.get_temp::<Grab>(grab_id)).unwrap_or_else(|| {
+        if let Some(t) = label_at(p) {
+            let g = Grab { index: Some(t.index), offset: vec2(0.0, y_of(t.l) - p.y) };
+            ui.data_mut(|d| d.insert_temp(grab_id, g));
+            return g;
+        }
         let nearest = ticks
             .iter()
             .map(|t| {
@@ -421,7 +493,7 @@ fn compact_picker(ui: &mut Ui, c: &mut Hsl) -> bool {
             c.s = d.s;
             changed = true;
         }
-        let tick = [Tick { index: 0, l: c.l, active: true }];
+        let tick = [Tick { index: 0, l: c.l, active: true, label: "" }];
         if let Some((_, l)) = l_bar(ui, POPUP_DISC, c.h, c.s, &tick) {
             c.l = l;
             changed = true;
@@ -615,7 +687,7 @@ pub fn color_panel_fit(state: &mut AppState, ui: &mut Ui, fit: Option<WheelFit>)
     let ticks: Vec<Tick> = members
         .iter()
         .enumerate()
-        .map(|(i, m)| Tick { index: i, l: m.l, active: lit && i == active })
+        .map(|(i, m)| Tick { index: i, l: m.l, active: lit && i == active, label: POINT_LABELS[i] })
         .collect();
 
     ui.add_space(4.0);
@@ -624,14 +696,14 @@ pub fn color_panel_fit(state: &mut AppState, ui: &mut Ui, fit: Option<WheelFit>)
     // leaves: widening the panel never makes it taller. Centred when there
     // is room to spare across.
     let room = ui.available_width();
-    let across = (room - BAR_W - gap).floor();
+    let across = (room - BAR_W - LANE_W - gap).floor();
     let side = match fit {
         Some(f) => across.min((ui.available_height() - f.below - f.shortfall).floor()),
         None => across.min(DISC_MAX),
     }
     .max(DISC_MIN);
     let row = ui.horizontal(|ui| {
-        ui.add_space(((room - side - gap - BAR_W) / 2.0).floor().max(0.0));
+        ui.add_space(((room - side - gap - BAR_W - LANE_W) / 2.0).floor().max(0.0));
         let cur = members[active];
         if let Some(d) = disc(ui, side, cur.l, &markers) {
             // Bare disc moves the base, so what you press on is what you
@@ -987,8 +1059,8 @@ mod tests {
         let count = |out: &egui::FullOutput, s: &str| {
             out.shapes.iter().filter(|c| matches!(&c.shape, Shape::Text(t) if t.galley.text() == s)).count()
         };
-        assert_eq!(count(&out, "4"), 1, "on its swatch only: one dot, the base's");
-        assert_eq!(count(&out, egui_phosphor::regular::STAR), 2, "the base's dot and swatch");
+        assert_eq!(count(&out, "4"), 2, "on its swatch and by its tick: one dot, the base's");
+        assert_eq!(count(&out, egui_phosphor::regular::STAR), 3, "the base's dot, swatch and tick");
         assert_eq!(count(&out, egui_phosphor::regular::LOCK_SIMPLE_OPEN), 0, "no locks on a ladder");
 
         let (c, r) = disc_geom(&out);
@@ -1005,6 +1077,57 @@ mod tests {
         let ls: Vec<f32> = state.harmony.members().iter().map(|m| (m.l * 100.0).round()).collect();
         assert_eq!(ls, [10.0, 30.0, 50.0, 70.0, 90.0], "a step of 20");
         assert_eq!(state.harmony.active, 4);
+    }
+
+    /// Labels keep to their ticks where there is room, and push apart where
+    /// there isn't, staying on the bar.
+    #[test]
+    fn labels_spread_apart_only_as_far_as_they_must() {
+        assert_eq!(spread(&[10.0, 50.0, 90.0], 12.0, 0.0, 100.0), [10.0, 50.0, 90.0]);
+        assert_eq!(spread(&[50.0, 50.0, 50.0], 12.0, 0.0, 100.0), [50.0, 62.0, 74.0], "a stack goes down");
+        assert_eq!(spread(&[98.0, 98.0, 98.0], 12.0, 6.0, 94.0), [70.0, 82.0, 94.0], "and up off the end");
+        assert_eq!(spread(&[60.0, 20.0, 55.0], 12.0, 0.0, 100.0), [67.0, 20.0, 55.0], "whatever the order");
+    }
+
+    /// Ticks stacked together (a near-black brush puts every point at the
+    /// bottom) are told apart by their labels, which don't overlap; pressing
+    /// one drags its own tick.
+    #[test]
+    fn a_tick_s_label_picks_it_out_of_a_stack() {
+        let ctx = themed_ctx();
+        let mut state = state_on(Harmony::Analogous, [20, 20, 20]);
+        themed(&ctx, &mut state, vec![]);
+        let out = themed(&ctx, &mut state, vec![]);
+        let (c, r) = disc_geom(&out);
+        let bar_right = c.x + r + 1.0 + ctx.style().spacing.item_spacing.x + BAR_W;
+        let lane: Vec<(String, Pos2)> = out
+            .shapes
+            .iter()
+            .filter_map(|cs| match &cs.shape {
+                Shape::Text(t) if t.pos.x > bar_right && POINT_LABELS.contains(&t.galley.text()) => {
+                    Some((t.galley.text().to_owned(), t.pos + t.galley.size() / 2.0))
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(lane.len(), POINTS, "a label for each tick: {lane:?}");
+        for (i, a) in lane.iter().enumerate() {
+            for b in &lane[i + 1..] {
+                assert!((a.1.y - b.1.y).abs() >= LABEL_H - 0.5, "{a:?} on {b:?}");
+            }
+        }
+        let four = lane.iter().find(|(t, _)| t == "4").expect("4's label").1;
+        let to = four - vec2(0.0, 60.0);
+        themed(&ctx, &mut state, vec![egui::Event::PointerMoved(four)]);
+        themed(&ctx, &mut state, press(four));
+        for i in 1..=4 {
+            themed(&ctx, &mut state, vec![egui::Event::PointerMoved(four + (to - four) * (i as f32 / 4.0))]);
+        }
+        themed(&ctx, &mut state, release(to));
+        // Point 4 is the fourth of five: index 3.
+        assert_eq!(state.harmony.active, 3, "the label's own tick");
+        assert!(state.harmony.member(3).l > 0.3, "{:?}", state.harmony.member(3));
+        assert!(state.harmony.member(4).l < 0.1, "the rest stay");
     }
 
     #[test]
@@ -1026,7 +1149,7 @@ mod tests {
         let out = themed(&ctx, &mut state, vec![]);
         for label in POINT_LABELS {
             let n = out.shapes.iter().filter(|c| matches!(&c.shape, Shape::Text(t) if t.galley.text() == label)).count();
-            assert_eq!(n, 2, "{label:?} on its dot and its swatch");
+            assert_eq!(n, 3, "{label:?} on its dot, its swatch and its tick");
         }
     }
 
