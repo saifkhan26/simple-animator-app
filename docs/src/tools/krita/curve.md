@@ -1,6 +1,6 @@
 # `src/tools/krita/curve.rs` — Krita's sensor curves (cubic splines)
 
-> **Source:** [src/tools/krita/curve.rs](../../../../src/tools/krita/curve.rs) · **Module:** `crate::tools::krita::curve` · **Size:** 292 lines · Line links as of commit `4b3b6f8`
+> **Source:** [src/tools/krita/curve.rs](../../../../src/tools/krita/curve.rs) · **Module:** `crate::tools::krita::curve` · **Size:** 292 lines · Line links as of commit `6c838e8`
 
 ## What this file is for
 

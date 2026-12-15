@@ -1,6 +1,6 @@
 # `src/ui/mod.rs` — the ui folder
 
-> **Source:** [src/ui/mod.rs](../../../src/ui/mod.rs) · **Module:** `crate::ui` · **Size:** 15 lines · Line links as of commit `4b3b6f8`
+> **Source:** [src/ui/mod.rs](../../../src/ui/mod.rs) · **Module:** `crate::ui` · **Size:** 15 lines · Line links as of commit `6c838e8`
 
 ## What this file is for
 

@@ -1,6 +1,6 @@
 # `src/color.rs` — HSL colours and colour harmonies
 
-> **Source:** [src/color.rs](../../src/color.rs) · **Module:** `crate::color` · **Size:** 997 lines · Line links as of commit `4b3b6f8`
+> **Source:** [src/color.rs](../../src/color.rs) · **Module:** `crate::color` · **Size:** 997 lines · Line links as of commit `6c838e8`
 
 ## What this file is for
 
@@ -11,7 +11,8 @@ that's what the GPU and file formats want; this file converts between the two.
 
 It also builds **colour harmonies** for the Brush panel's wheel: given a base colour, a scheme such as
 *Complementary* or *Triad* lays out five related colours (points 1, 2, the base, 4 and 5) around the
-wheel, and you can paint with any of them. After that every point moves on its own: each one stores
+wheel, and you can paint with any of them. After that every point moves on its own (on the wheel, a point
+other than the base slides only along its own line from the centre, see [ui/color_wheel.rs](ui/color_wheel.md)): each one stores
 where it sits *relative to the base* (hue, saturation and lightness offsets), so moving the base carries
 the whole set along with its shape, while moving any other point changes only that point. A locked point
 stores its colour outright instead and stays put.

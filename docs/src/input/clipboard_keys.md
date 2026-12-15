@@ -1,6 +1,6 @@
 # `src/input/clipboard_keys.rs` — making Ctrl+C / Ctrl+X / Ctrl+V usable as shortcuts
 
-> **Source:** [src/input/clipboard_keys.rs](../../../src/input/clipboard_keys.rs) · **Module:** `crate::input::clipboard_keys` · **Size:** 148 lines · Line links as of commit `4b3b6f8`
+> **Source:** [src/input/clipboard_keys.rs](../../../src/input/clipboard_keys.rs) · **Module:** `crate::input::clipboard_keys` · **Size:** 148 lines · Line links as of commit `6c838e8`
 
 ## What this file is for
 

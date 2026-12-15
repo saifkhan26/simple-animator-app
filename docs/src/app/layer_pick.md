@@ -1,6 +1,6 @@
 # `src/app/layer_pick.rs` — picking a layer by clicking it on the canvas
 
-> **Source:** [src/app/layer_pick.rs](../../../src/app/layer_pick.rs) · **Module:** `crate::app::layer_pick` · **Size:** 287 lines · Line links as of commit `4b3b6f8`
+> **Source:** [src/app/layer_pick.rs](../../../src/app/layer_pick.rs) · **Module:** `crate::app::layer_pick` · **Size:** 287 lines · Line links as of commit `6c838e8`
 
 ## What this file is for
 

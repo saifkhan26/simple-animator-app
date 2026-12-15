@@ -1,6 +1,6 @@
 # `src/input/screen_pixel.rs` — read the OS cursor position and grab screen pixels
 
-> **Source:** [src/input/screen_pixel.rs](../../../src/input/screen_pixel.rs) · **Module:** `crate::input::screen_pixel` · **Size:** 152 lines · Line links as of commit `4b3b6f8`
+> **Source:** [src/input/screen_pixel.rs](../../../src/input/screen_pixel.rs) · **Module:** `crate::input::screen_pixel` · **Size:** 152 lines · Line links as of commit `6c838e8`
 
 ## What this file is for
 

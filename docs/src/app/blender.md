@@ -1,6 +1,6 @@
 # `src/app/blender.rs` — File ▸ Blender on the app's side
 
-> **Source:** [src/app/blender.rs](../../../src/app/blender.rs) · **Module:** `crate::app::blender` · **Size:** 1107 lines · Line links as of commit `4b3b6f8`
+> **Source:** [src/app/blender.rs](../../../src/app/blender.rs) · **Module:** `crate::app::blender` · **Size:** 1107 lines · Line links as of commit `6c838e8`
 
 ## What this file is for
 
