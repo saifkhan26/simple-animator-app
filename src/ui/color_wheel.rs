@@ -127,6 +127,13 @@ pub fn disc(ui: &mut Ui, diameter: f32, l: f32, markers: &[Marker]) -> Option<Di
         painter.add(Shape::mesh(mesh));
         painter.circle_stroke(center, r, Stroke::new(1.0, theme::stroke_thin()));
 
+        // The dot being dragged shows the line it moves along, out to the
+        // rim: a point at the centre has no spoke to show it.
+        let held = ui.data(|d| d.get_temp::<Grab>(resp.id.with("grab"))).and_then(|g| g.index);
+        if let Some(m) = markers.iter().find(|m| Some(m.index) == held).filter(|_| markers.len() > 1) {
+            let rim = disc_pos(center, r, m.hsl.h, 1.0);
+            painter.line_segment([center, rim], Stroke::new(1.0, theme::white_alpha(45)));
+        }
         // Spokes first, so the dots sit on top of every line.
         if markers.len() > 1 {
             for m in markers {
@@ -597,9 +604,18 @@ pub fn color_panel(state: &mut AppState, ui: &mut Ui) {
         let cur = members[active];
         if let Some(d) = disc(ui, side, cur.l, &markers) {
             // Bare disc moves the base, so what you press on is what you
-            // paint with. A dot only pressed is picked, and stays put.
+            // paint with. A dot only pressed is picked, and stays put. The
+            // base goes anywhere, turning the set; any other point slides
+            // along its own line from the centre, the pointer read as how
+            // far along that line it is, so a drag off to one side still
+            // moves it smoothly.
             match d.index {
                 Some(i) if !d.moved => set.pick(i),
+                Some(i) if i != BASE => {
+                    let h = set.member(i).h;
+                    let s = d.s * (d.h - h).to_radians().cos();
+                    set.move_member(i, h, s.max(0.0));
+                }
                 i => set.move_member(i.unwrap_or(BASE), d.h, d.s),
             }
             changed = true;
@@ -901,22 +917,27 @@ mod tests {
         assert_eq!(brush_rgb(&state), m1.to_rgb());
     }
 
-    /// A point other than the base goes where it is dragged, round the disc
-    /// and in towards the centre, and nothing else moves.
+    /// A point other than the base slides along its own line: dragged out
+    /// it keeps its hue, and a drag off to one side moves it as far as the
+    /// pointer is along that line. Nothing else moves.
     #[test]
-    fn dragging_a_dot_moves_only_it() {
+    fn dragging_a_dot_slides_it_along_its_line() {
         let mut state = state_on(Harmony::Analogous, Hsl::new(100.0, 0.8, 0.5).to_rgb());
         let set = state.harmony.members();
-        let h = state.harmony.base.h;
         let m3 = set[3];
-        drag_panel(&mut state, |c, r| disc_pos(c, r, m3.h, m3.s), |c, r| disc_pos(c, r, h + 60.0, 0.3));
+        drag_panel(&mut state, |c, r| disc_pos(c, r, m3.h, m3.s), |c, r| disc_pos(c, r, m3.h, 0.3));
         let now = state.harmony.members();
-        assert!((now[3].h - (h + 60.0)).abs() < 1.5 && (now[3].s - 0.3).abs() < 0.03, "{:?}", now[3]);
+        assert!((now[3].h - m3.h).abs() < 0.01 && (now[3].s - 0.3).abs() < 0.03, "{:?}", now[3]);
         for i in [0, 1, 2, 4] {
             assert_eq!(now[i], set[i], "{i} stays");
         }
         assert_eq!(state.harmony.active, 3);
         assert_eq!(brush_rgb(&state), now[3].to_rgb());
+
+        // Off to the side, 60° round: half as far out as the pointer.
+        drag_panel(&mut state, |c, r| disc_pos(c, r, m3.h, 0.3), |c, r| disc_pos(c, r, m3.h + 60.0, 0.6));
+        let now = state.harmony.member(3);
+        assert!((now.h - m3.h).abs() < 0.01 && (now.s - 0.3).abs() < 0.03, "{now:?}");
     }
 
     #[test]
