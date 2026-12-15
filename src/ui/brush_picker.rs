@@ -131,15 +131,148 @@ pub fn brush_grid(state: &mut AppState, ui: &mut egui::Ui) {
     let needle = state.brush_search.trim().to_lowercase();
     let current = krita_id(&state.brush);
     let mut picked = None;
+    let mut asked = None;
     // Its own scroll area, so the controls below stay in view.
     egui::ScrollArea::vertical()
         .id_salt("brush-grid")
         .max_height(260.0)
         .auto_shrink([false, true])
-        .show(ui, |ui| groups(state, ui, &needle, current.as_deref(), &mut picked));
+        .show(ui, |ui| groups(state, ui, &needle, current.as_deref(), &mut picked, Some(&mut asked)));
     if let Some(id) = picked {
         pick(state, &id);
     }
+    delete_confirm(state, ui, asked);
+}
+
+/// Deleting a brush, once asked: a row under the grid naming it, to say
+/// yes or no. Deleted, its folder is gone for good, and anything that
+/// painted with it falls back to the built-in Pencil-5 (see
+/// [`forget_brush`]).
+fn delete_confirm(state: &mut AppState, ui: &mut egui::Ui, asked: Option<String>) {
+    let key = egui::Id::new("brush-delete-asked");
+    let error_id = egui::Id::new("brush-delete-error");
+    if let Some(id) = asked {
+        ui.data_mut(|d| {
+            d.insert_temp(key, id);
+            d.remove::<String>(error_id);
+        });
+    }
+    if let Some(e) = ui.data(|d| d.get_temp::<String>(error_id)) {
+        ui.label(RichText::new(e).small().color(theme::accent_hover()));
+    }
+    let Some(id) = ui.data(|d| d.get_temp::<String>(key)) else { return };
+    let Some(name) = state.brush_library.entry(&id).map(|e| e.name.clone()) else {
+        ui.data_mut(|d| d.remove::<String>(key));
+        return;
+    };
+    let mut answer = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.label(format!("Delete \"{name}\" for good?"));
+        if ui.small_button("Delete").clicked() {
+            answer = Some(true);
+        }
+        if ui.small_button("Keep").clicked() {
+            answer = Some(false);
+        }
+    });
+    match answer {
+        Some(true) => {
+            ui.data_mut(|d| d.remove::<String>(key));
+            match state.brush_library.delete(&id) {
+                Ok(()) => {
+                    forget_brush(state, &id);
+                    state.forget_user_brush_thumbs();
+                }
+                Err(e) => ui.data_mut(|d| d.insert_temp(error_id, format!("Couldn't delete it: {e:#}"))),
+            }
+        }
+        Some(false) => ui.data_mut(|d| d.remove::<String>(key)),
+        None => {}
+    }
+}
+
+/// Every brush that painted with library brush `id` (the one in hand, the
+/// pen slots', the other tools') stops naming it: it paints the built-in
+/// Pencil-5, as one whose brush has gone missing would anyway.
+pub fn forget_brush(state: &mut AppState, id: &str) {
+    let named = |b: &BrushSettings| b.krita_id.as_deref() == Some(id);
+    let forget = |b: &mut BrushSettings| {
+        b.krita_id = None;
+        b.krita_overrides.clear();
+    };
+    if named(&state.brush) {
+        forget(&mut state.brush);
+    }
+    for p in state.pens.iter_mut().filter(|p| named(&p.brush)) {
+        forget(&mut p.brush);
+    }
+    for b in state.tool_brushes.iter_mut().filter(|b| named(b)) {
+        forget(b);
+    }
+}
+
+/// A menu button making a brush whose tip is a picture or the selection: a
+/// new Krita preset under Imported that turns its tip to the stroke's
+/// direction (see `BrushLibrary::new_brush`), picked at once so the editor
+/// shows it. One button, so it shares a row with Import.
+pub fn new_brush_menu(state: &mut AppState, ui: &mut egui::Ui) {
+    let error_id = egui::Id::new("new-brush-error");
+    let mut made: Option<anyhow::Result<String>> = None;
+    // A small button, like Import's beside it, so the row keeps its height.
+    let button = egui::Button::new(theme::icon_text(egui_phosphor::regular::PLUS, "New brush")).small();
+    egui::menu::menu_custom_button(ui, button, |ui| {
+        if ui
+            .button("From picture…")
+            .on_hover_text("A brush whose tip is a picture: its dark marks, or on a clear picture whatever is there")
+            .clicked()
+        {
+            ui.close_menu();
+            let file = rfd::FileDialog::new()
+                .set_title("Brush tip picture")
+                .add_filter("Pictures", &["png", "jpg", "jpeg", "webp", "bmp"])
+                .pick_file();
+            if let Some(path) = file {
+                made = Some(brush_from_picture(state, &path));
+            }
+        }
+        if ui
+            .add_enabled(state.has_selection(), egui::Button::new("From selection"))
+            .on_hover_text("A brush whose tip is what is selected on this layer")
+            .on_disabled_hover_text("Select something on this layer first")
+            .clicked()
+        {
+            ui.close_menu();
+            made = Some(brush_from_selection(state));
+        }
+    });
+    match made {
+        Some(Ok(id)) => {
+            state.forget_user_brush_thumbs();
+            pick(state, &id);
+            ui.data_mut(|d| d.remove::<String>(error_id));
+        }
+        Some(Err(e)) => ui.data_mut(|d| d.insert_temp(error_id, format!("Couldn't make the brush: {e:#}"))),
+        None => {}
+    }
+    if let Some(e) = ui.data(|d| d.get_temp::<String>(error_id)) {
+        ui.label(RichText::new(e).small().color(theme::accent_hover()));
+    }
+}
+
+fn brush_from_picture(state: &mut AppState, path: &std::path::Path) -> anyhow::Result<String> {
+    let img = image::open(path)?;
+    let coverage = crate::brush_library::tips::coverage_of_picture(&img);
+    let name = path.file_stem().map_or_else(|| "Picture".to_owned(), |s| s.to_string_lossy().into_owned());
+    let tip = state.brush_library.add_tip(&name, &coverage)?;
+    state.brush_library.new_brush(&name, &tip)
+}
+
+fn brush_from_selection(state: &mut AppState) -> anyhow::Result<String> {
+    let coverage = state
+        .selection_coverage()
+        .ok_or_else(|| anyhow::anyhow!("nothing is selected on this layer"))?;
+    let tip = state.brush_library.add_tip("Selection", &coverage)?;
+    state.brush_library.new_brush("From selection", &tip)
 }
 
 /// The grid in a pen slot's right-click menu: the same brushes, picked into
@@ -154,7 +287,7 @@ pub fn pen_brush_grid(state: &mut AppState, ui: &mut egui::Ui, slot: usize) {
         .id_salt("pen-brush-grid")
         .max_height(260.0)
         .auto_shrink([false, true])
-        .show(ui, |ui| groups(state, ui, &needle, current.as_deref(), &mut picked));
+        .show(ui, |ui| groups(state, ui, &needle, current.as_deref(), &mut picked, None));
     if let Some(id) = picked {
         pick_for_pen(state, slot, &id);
     }
@@ -169,8 +302,18 @@ fn search_box(ui: &mut egui::Ui, text: &mut String) {
 
 /// The library's groups of tiles, `current` marked: the Krita preset the
 /// brush being picked for paints with.
-fn groups(state: &AppState, ui: &mut egui::Ui, needle: &str, current: Option<&str>, picked: &mut Option<String>) {
-    for group in [Group::App, Group::Krita, Group::Imported] {
+///
+/// With `delete`, a brush of the user's own offers Delete on a right-click,
+/// which asks there (see [`delete_confirm`]).
+fn groups(
+    state: &AppState,
+    ui: &mut egui::Ui,
+    needle: &str,
+    current: Option<&str>,
+    picked: &mut Option<String>,
+    mut delete: Option<&mut Option<String>>,
+) {
+    for group in Group::ALL {
         let entries: Vec<_> = state
             .brush_library
             .entries
@@ -200,6 +343,14 @@ Not available: {why}", e.tooltip)),
                         };
                         if ready && r.clicked() {
                             *picked = Some(e.id.clone());
+                        }
+                        if let Some(asked) = delete.as_deref_mut().filter(|_| group.deletable()) {
+                            r.context_menu(|ui| {
+                                if ui.button(theme::icon_text(egui_phosphor::regular::TRASH, "Delete brush…")).clicked() {
+                                    *asked = Some(e.id.clone());
+                                    ui.close_menu();
+                                }
+                            });
                         }
                     }
                 });
@@ -248,6 +399,12 @@ pub fn describe(b: &PixelBrush) -> Vec<String> {
     }
     if b.texture.is_some() {
         lines.push("Paper texture".to_owned());
+    }
+    if b.mirror.checked && (b.mirror_axes.0 || b.mirror_axes.1) {
+        lines.push("Flips its tip".to_owned());
+    }
+    if b.hue.checked || b.saturation.checked || b.value.checked {
+        lines.push("Colour varies dab by dab".to_owned());
     }
     lines.push(if b.wash {
         "Wash: the stroke builds up once, not dab by dab".to_owned()

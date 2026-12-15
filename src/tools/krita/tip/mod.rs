@@ -262,6 +262,105 @@ pub struct PngTip {
     /// left, top, right, bottom (exclusive). Krita outlines the tip by where
     /// its mask is non-zero.
     footprint: (i32, i32, i32, i32),
+    /// Outlines round the tip's visible ink, coarse to fine (see
+    /// [`ink_outlines`]). Empty where the ink is a block, which is
+    /// outlined by `footprint` as before.
+    outlines: Vec<OutlineLevel>,
+}
+
+/// One level of a tip's outline: loops round its visible ink, traced on a
+/// grid of `cell`-pixel squares, in tip pixels.
+struct OutlineLevel {
+    cell: f32,
+    loops: Vec<Vec<(f32, f32)>>,
+}
+
+/// A loop's area, in its own units squared.
+fn loop_area(l: &[(f32, f32)]) -> f32 {
+    let mut a = 0.0f32;
+    for (i, &(x0, y0)) in l.iter().enumerate() {
+        let (x1, y1) = l[(i + 1) % l.len()];
+        a += x0 * y1 - x1 * y0;
+    }
+    (a / 2.0).abs()
+}
+
+/// The tip on a grid of `k`-pixel cells: each cell's mean ink against the
+/// darkest, 255 where it is as dark, a cell past the tip's edge counting
+/// as paper. Returns the grid's size and its cells.
+fn ink_grid(w: u32, h: u32, values: &[u8], peak: u64, k: u32) -> (u32, u32, Vec<u8>) {
+    let (gw, gh) = (w.div_ceil(k), h.div_ceil(k));
+    let mut sum = vec![0u64; (gw * gh) as usize];
+    for (i, &v) in values.iter().enumerate() {
+        let (x, y) = (i as u32 % w, i as u32 / w);
+        sum[((y / k) * gw + x / k) as usize] += (255 - v) as u64;
+    }
+    let full = (k * k) as u64 * peak;
+    (gw, gh, sum.iter().map(|&s| ((s * 255 + full / 2) / full).min(255) as u8).collect())
+}
+
+/// Whether the visible ink is a block: it fills 85% of its own box or
+/// more. Pencil-5's bar is, and keeps the box it has always shown (round
+/// every marked pixel, where Krita's `KisBoundary` puts it); a shape, or
+/// grain, is outlined instead, faint haze about it or not.
+fn ink_is_a_block(w: u32, h: u32, values: &[u8], peak: u64) -> bool {
+    let k = w.max(h).div_ceil(96).max(1);
+    let (gw, _, cells) = ink_grid(w, h, values, peak, k);
+    let (mut x0, mut y0, mut x1, mut y1, mut n) = (u32::MAX, u32::MAX, 0, 0, 0u64);
+    for (i, &c) in cells.iter().enumerate() {
+        if c >= crate::tools::select_mask::THRESHOLD {
+            let (x, y) = (i as u32 % gw, i as u32 / gw);
+            (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x + 1), y1.max(y + 1));
+            n += 1;
+        }
+    }
+    n > 0 && n as f64 >= 0.85 * ((x1 - x0) as u64 * (y1 - y0) as u64) as f64
+}
+
+/// The tip's visible ink outlined, as Moko's cursor shows a tip: loops
+/// where the ink is at least half its darkest, every island its own, on
+/// grids from a dozen cells a side up to a pixel a cell. The cursor picks
+/// the finest whose cells still show a few screen pixels across, so a
+/// small brush reads as one simple shape and a big one shows its grain.
+/// Specks under a cell or so are left out. Empty for ink that is a block
+/// (see [`ink_is_a_block`]).
+fn ink_outlines(w: u32, h: u32, values: &[u8]) -> Vec<OutlineLevel> {
+    let peak = values.iter().map(|&v| 255 - v).max().unwrap_or(0) as u64;
+    if w == 0 || h == 0 || peak == 0 || ink_is_a_block(w, h, values, peak) {
+        return Vec::new();
+    }
+    let side = w.max(h);
+    let mut levels = Vec::new();
+    let mut last_k = 0;
+    for grid in [12u32, 24, 48, 96, 192] {
+        let k = side.div_ceil(grid).max(1);
+        if k == last_k {
+            continue;
+        }
+        last_k = k;
+        let (gw, gh, cov) = ink_grid(w, h, values, peak, k);
+        let kf = k as f32;
+        let loops: Vec<Vec<(f32, f32)>> = crate::tools::select_mask::SelectionMask {
+            x: 0,
+            y: 0,
+            w: gw,
+            h: gh,
+            cov,
+            outside: 0,
+        }
+        .contours()
+        .into_iter()
+        .filter(|l| l.len() >= 3 && loop_area(l) >= 1.0)
+        .map(|l| l.into_iter().map(|(x, y)| ((x * kf).clamp(0.0, w as f32), (y * kf).clamp(0.0, h as f32))).collect())
+        .collect();
+        if !loops.is_empty() {
+            levels.push(OutlineLevel { cell: kf, loops });
+        }
+        if k == 1 {
+            break;
+        }
+    }
+    levels
 }
 
 impl PngTip {
@@ -303,16 +402,18 @@ impl PngTip {
             // smoothScaled and convertToFormat(ARGB32) both see it.
             gray.px[i] = 0xff00_0000 | ((r as u32) * 0x0001_0101);
         }
+        let footprint = if footprint.0 == i32::MAX {
+            (0, 0, w as i32, h as i32)
+        } else {
+            footprint
+        };
         Self {
             pyramid: Pyramid::new(&gray),
             width: w as i32,
             height: h as i32,
             angle,
-            footprint: if footprint.0 == i32::MAX {
-                (0, 0, w as i32, h as i32)
-            } else {
-                footprint
-            },
+            footprint,
+            outlines: ink_outlines(w, h, values),
         }
     }
 
@@ -330,20 +431,40 @@ impl PngTip {
         (self.width, self.height)
     }
 
-    /// The corners of the tip's footprint as a dab of `shape` lays it down,
-    /// relative to the dab's centre, in canvas pixels. Turned the way the
-    /// tip is drawn: by minus the dab's rotation plus the brush's angle.
-    pub fn outline(&self, brush_scale: f64, shape: DabShape) -> [(f64, f64); 4] {
+    /// The tip's outline as a dab of `shape` lays it down, relative to the
+    /// dab's centre, in canvas pixels, as closed loops: round its visible ink
+    /// with `shaped` (detail picked for `screen_scale` screen pixels per
+    /// canvas pixel, see [`ink_outlines`]), else the corners of its
+    /// footprint. Turned the way the tip is drawn: by minus the dab's
+    /// rotation plus the brush's angle.
+    pub fn outline(&self, brush_scale: f64, shape: DabShape, shaped: bool, screen_scale: f64) -> Vec<Vec<(f64, f64)>> {
         let s = shape.scale * brush_scale;
         let theta = -normalize_angle(shape.rotation + self.angle);
         let (sin, cos) = theta.sin_cos();
         let (cx, cy) = (self.width as f64 / 2.0, self.height as f64 / 2.0);
-        let (l, t, r, b) = self.footprint;
-        [(l, t), (r, t), (r, b), (l, b)].map(|(x, y)| {
-            let (x, y) = ((x as f64 - cx) * s, (y as f64 - cy) * s);
+        let place = |(x, y): (f64, f64)| {
+            let (x, y) = ((x - cx) * s, (y - cy) * s);
             // QTransform::rotateRadians: (x cos - y sin, x sin + y cos).
             (x * cos - y * sin, x * sin + y * cos)
-        })
+        };
+        if shaped && !self.outlines.is_empty() {
+            // The finest level whose cells are still four screen pixels
+            // across; on a dab smaller than that, the coarsest.
+            let on_screen = |l: &OutlineLevel| l.cell as f64 * s * screen_scale;
+            let level = self
+                .outlines
+                .iter()
+                .rev()
+                .find(|l| on_screen(l) >= 4.0)
+                .unwrap_or(&self.outlines[0]);
+            return level
+                .loops
+                .iter()
+                .map(|l| l.iter().map(|&(x, y)| place((x as f64, y as f64))).collect())
+                .collect();
+        }
+        let (l, t, r, b) = self.footprint;
+        vec![[(l, t), (r, t), (r, b), (l, b)].iter().map(|&(x, y)| place((x as f64, y as f64))).collect()]
     }
 
     // `brush_scale` below is `KisBrush::scale`: dab pixels per tip pixel at
@@ -463,6 +584,84 @@ mod tests {
         let (b, w2, _) = t.mask(SCALE, turned, 0.25, 0.5);
         let (vx, vy) = ink(&b, w2);
         assert!(vx > 4.0 * vy, "turned bar should be wide: var x {vx}, y {vy}");
+    }
+
+    /// A bar the ink fills keeps its box for a cursor, as before; a
+    /// triangle is outlined round its ink, inside its box.
+    #[test]
+    fn a_tip_is_outlined_round_its_ink_unless_it_fills_its_box() {
+        let upright = DabShape {
+            scale: 1.0,
+            ratio: 1.0,
+            rotation: 0.0,
+        };
+        assert!(tip().outlines.is_empty(), "Pencil-5's bar is its box");
+        let boxed = tip().outline(SCALE, upright, true, 1.0);
+        assert_eq!((boxed.len(), boxed[0].len()), (1, 4));
+
+        // A triangle, point up, in a 200 px square.
+        let (w, h) = (200u32, 200u32);
+        let values: Vec<u8> = (0..w * h)
+            .map(|i| {
+                let (x, y) = ((i % w) as f32, (i / w) as f32);
+                let half = (y - 10.0).max(0.0) * 0.45;
+                if (10.0..190.0).contains(&y) && (x - 100.0).abs() <= half {
+                    0
+                } else {
+                    255
+                }
+            })
+            .collect();
+        let t = PngTip::from_gray(w, h, &values, 0.0);
+        assert!(!t.outlines.is_empty(), "a triangle is not its box");
+        let loops = t.outline(1.0, upright, true, 1.0);
+        assert_eq!(loops.len(), 1, "one shape");
+        let pts = &loops[0];
+        assert!(pts.len() >= 3 && pts.len() < 400, "{} points", pts.len());
+        let top = pts.iter().map(|p| p.1).fold(f64::MAX, f64::min);
+        let bottom = pts.iter().map(|p| p.1).fold(f64::MIN, f64::max);
+        // Narrow at the top, wide at the bottom.
+        let width_near = |y: f64| {
+            let xs: Vec<f64> = pts.iter().filter(|p| (p.1 - y).abs() < 12.0).map(|p| p.0).collect();
+            xs.iter().copied().fold(f64::MIN, f64::max) - xs.iter().copied().fold(f64::MAX, f64::min)
+        };
+        assert!(width_near(top) < 20.0 && width_near(bottom) > 120.0, "{} / {}", width_near(top), width_near(bottom));
+        assert_eq!(t.outline(1.0, upright, false, 1.0)[0].len(), 4, "the box on request");
+    }
+
+    /// Grain in a faint haze: big on screen, every blob of ink is its own
+    /// loop and the haze is not outlined; small, it reads as a few shapes.
+    #[test]
+    fn a_grainy_tip_shows_its_islands_big_and_a_simple_shape_small() {
+        let (w, h) = (240u32, 120u32);
+        let values: Vec<u8> = (0..w * h)
+            .map(|i| {
+                let (x, y) = (i % w, i / w);
+                let blob = (20..220).contains(&x) && (20..100).contains(&y) && (x - 20) % 40 < 24 && (y - 20) % 40 < 24;
+                let haze = (10..230).contains(&x) && (10..110).contains(&y);
+                if blob {
+                    0
+                } else if haze {
+                    215
+                } else {
+                    255
+                }
+            })
+            .collect();
+        let t = PngTip::from_gray(w, h, &values, 0.0);
+        let upright = DabShape {
+            scale: 1.0,
+            ratio: 1.0,
+            rotation: 0.0,
+        };
+        // 240 tip pixels at four screen pixels each: every blob shows.
+        let big = t.outline(1.0, upright, true, 4.0);
+        assert_eq!(big.len(), 10, "five by two blobs");
+        let left = big.iter().flatten().map(|p| p.0).fold(f64::MAX, f64::min);
+        assert!(left > -102.0, "the haze edge (-110) is not outlined: {left}");
+        // 24 screen pixels across: the coarsest, fewer shapes.
+        let small = t.outline(0.1, upright, true, 1.0);
+        assert!(!small.is_empty() && small.len() < big.len(), "{} vs {}", small.len(), big.len());
     }
 
     #[test]

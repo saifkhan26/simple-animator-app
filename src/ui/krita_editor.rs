@@ -79,13 +79,15 @@ pub fn krita_editor(state: &mut AppState, ui: &mut egui::Ui) {
     }
 
     let wash = painting(ui, &base, &cur, &mut o);
-    let auto = tip(ui, &base, &cur, &mut o, &tips, state.brush.radius as f64 * 2.0);
+    let diameter = state.brush.radius as f64 * 2.0;
+    let auto = tip(state, ui, &base, &cur, &mut o, &tips, diameter);
+    follow_stroke(ui, &base, &cur, &mut o);
     let textured = texture(ui, &base, &cur, &mut o);
     egui::CollapsingHeader::new(RichText::new("Response").strong())
         .id_salt("krita-response")
         .default_open(true)
         .show(ui, |ui| {
-            let list: [(OptionSpec, &str, bool, bool); 8] = [
+            let list: [(OptionSpec, &str, bool, bool); 9] = [
                 (options::SIZE, "Size", true, true),
                 // Strength is the app's Opacity slider.
                 (options::OPACITY, "Opacity", false, true),
@@ -96,11 +98,20 @@ pub fn krita_editor(state: &mut AppState, ui: &mut egui::Ui) {
                 (options::SOFTNESS, "Softness", true, auto),
                 (options::SCATTER, "Scatter", true, true),
                 (options::TEXTURE_STRENGTH, "Texture strength", true, textured),
+                // Flips where its sensors read half or more.
+                (options::MIRROR, "Flip", true, true),
             ];
             for (spec, label, strength, shown) in list {
                 if shown {
                     option(ui, &base, &cur, &mut o, &spec, label, strength);
+                    if spec == options::MIRROR {
+                        flip_axes(ui, &base, &cur, &mut o);
+                    }
                 }
+            }
+            // Wash pools one colour, so colour jitter is build-up's.
+            if !wash {
+                colour_options(ui, &base, &cur, &mut o);
             }
         });
 
@@ -202,7 +213,15 @@ fn painting(ui: &mut egui::Ui, base: &Preset, cur: &Preset, o: &mut Vec<(String,
 
 /// The tip: which, its shape if generated, angle and spacing. Returns
 /// whether it is generated.
-fn tip(ui: &mut egui::Ui, base: &Preset, cur: &Preset, o: &mut Vec<(String, String)>, tips: &[String], diameter: f64) -> bool {
+fn tip(
+    state: &mut AppState,
+    ui: &mut egui::Ui,
+    base: &Preset,
+    cur: &Preset,
+    o: &mut Vec<(String, String)>,
+    tips: &[String],
+    diameter: f64,
+) -> bool {
     let def = cur.string("brush_definition").unwrap_or_default();
     let get = |el: &str, k: &str, d: &str| edit::attr(&def, el, k).unwrap_or_else(|| d.to_owned());
     let auto = get("Brush", "type", "") == "auto_brush";
@@ -213,23 +232,56 @@ fn tip(ui: &mut egui::Ui, base: &Preset, cur: &Preset, o: &mut Vec<(String, Stri
     let num = |el: &str, k: &str, d: f64| edit::attr(&def, el, k).and_then(|v| v.trim().parse::<f64>().ok()).unwrap_or(d);
     let mut new_def: Option<String> = None;
     let mut new_file: Option<String> = None;
+    let mut added: Option<anyhow::Result<TipChange>> = None;
     egui::CollapsingHeader::new(RichText::new("Tip").strong())
         .id_salt("krita-tip")
         .default_open(true)
         .show(ui, |ui| {
             let shown = if auto { "Generated".to_owned() } else { file.clone() };
-            egui::ComboBox::from_id_salt("krita-tip-file").selected_text(shown).show_ui(ui, |ui| {
-                if ui.selectable_label(auto, "Generated").clicked() && !auto {
-                    new_def = Some(edit::auto_tip_definition(diameter, &spacing, &use_auto, &coeff));
-                    new_file = Some(String::new());
-                }
-                for t in tips {
-                    if ui.selectable_label(!auto && *t == file, t).clicked() && (auto || *t != file) {
-                        new_def = Some(edit::bitmap_tip_definition(t, &spacing, &use_auto, &coeff));
-                        new_file = Some(t.clone());
+            // The list and its "+" on one row no taller than the list.
+            let row = egui::Layout::left_to_right(egui::Align::Center);
+            ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 0.0), row, |ui| {
+                egui::ComboBox::from_id_salt("krita-tip-file").selected_text(shown).show_ui(ui, |ui| {
+                    if ui.selectable_label(auto, "Generated").clicked() && !auto {
+                        new_def = Some(edit::auto_tip_definition(diameter, &spacing, &use_auto, &coeff));
+                        new_file = Some(String::new());
                     }
-                }
+                    for t in tips {
+                        if ui.selectable_label(!auto && *t == file, t).clicked() && (auto || *t != file) {
+                            new_def = Some(edit::bitmap_tip_definition(t, &spacing, &use_auto, &coeff));
+                            new_file = Some(t.clone());
+                        }
+                    }
+                });
+                added = add_tip_menu(state, ui);
             });
+            let error_id = egui::Id::new("krita-tip-error");
+            match added.take() {
+                Some(Ok(TipChange::Added(t))) => {
+                    new_def = Some(edit::bitmap_tip_definition(&t, &spacing, &use_auto, &coeff));
+                    new_file = Some(t);
+                    ui.data_mut(|d| d.remove::<String>(error_id));
+                }
+                // Edits that name a tip follow it to its new name, or let
+                // go of it once it is gone (back to their preset's own).
+                Some(Ok(TipChange::Renamed(from, to))) => {
+                    retip(o, &from, Some(&to));
+                    retip_others(state, &from, Some(&to));
+                    ui.data_mut(|d| d.remove::<String>(error_id));
+                }
+                Some(Ok(TipChange::Deleted(files))) => {
+                    for f in &files {
+                        retip(o, f, None);
+                        retip_others(state, f, None);
+                    }
+                    ui.data_mut(|d| d.remove::<String>(error_id));
+                }
+                Some(Err(e)) => ui.data_mut(|d| d.insert_temp(error_id, format!("Couldn't change the tips: {e:#}"))),
+                None => {}
+            }
+            if let Some(e) = ui.data(|d| d.get_temp::<String>(error_id)) {
+                ui.label(RichText::new(e).small().color(theme::accent_hover()));
+            }
             let mut set = |el: &str, k: &str, v: String| {
                 let d = new_def.clone().unwrap_or_else(|| def.clone());
                 new_def = Some(edit::set_attr(&d, el, k, &v));
@@ -399,14 +451,264 @@ fn option(ui: &mut egui::Ui, base: &Preset, cur: &Preset, o: &mut Vec<(String, S
             ui.add_enabled_ui(!spec.checkable || d.checked, |ui| option_body(ui, &mut d, spec, strength));
         });
     if d != before {
-        let written = d.write(spec);
-        let keys: Vec<String> = written.iter().map(|(k, _)| k.clone()).collect();
-        edit::set_all(base, o, written);
-        // Back where the preset had it: no overrides needed.
-        if base.option_data(spec).ok().as_ref() == Some(&d) {
-            o.retain(|(k, _)| !keys.contains(k));
-        }
+        write_option(base, o, spec, &d);
     }
+}
+
+/// Keep an option's changed data as overrides.
+fn write_option(base: &Preset, o: &mut Vec<(String, String)>, spec: &OptionSpec, d: &OptionData) {
+    let written = d.write(spec);
+    let keys: Vec<String> = written.iter().map(|(k, _)| k.clone()).collect();
+    edit::set_all(base, o, written);
+    // Back where the preset had it: no overrides needed.
+    if base.option_data(spec).ok().as_ref() == Some(d) {
+        o.retain(|(k, _)| !keys.contains(k));
+    }
+}
+
+/// What the tip menu did to the user's tips.
+enum TipChange {
+    /// Made, and to be picked.
+    Added(String),
+    Renamed(String, String),
+    Deleted(Vec<String>),
+}
+
+/// The "+" beside the tip list: a tip of your own, from a picture or from
+/// what is selected (it joins the tips every brush can pick), and My tips,
+/// where the ones made so far are renamed or deleted.
+fn add_tip_menu(state: &mut AppState, ui: &mut egui::Ui) -> Option<anyhow::Result<TipChange>> {
+    let mut changed = None;
+    let button = egui::Button::new(egui_phosphor::regular::PLUS).small();
+    egui::menu::menu_custom_button(ui, button, |ui| {
+        if ui
+            .button("Picture…")
+            .on_hover_text("Its dark marks paint; on a clear picture, whatever is there")
+            .clicked()
+        {
+            ui.close_menu();
+            let file = rfd::FileDialog::new()
+                .set_title("Brush tip picture")
+                .add_filter("Pictures", &["png", "jpg", "jpeg", "webp", "bmp"])
+                .pick_file();
+            if let Some(path) = file {
+                let hint = path.file_stem().map_or_else(|| "Picture".to_owned(), |s| s.to_string_lossy().into_owned());
+                changed = Some(
+                    image::open(&path)
+                        .map_err(anyhow::Error::from)
+                        .and_then(|img| {
+                            let coverage = crate::brush_library::tips::coverage_of_picture(&img);
+                            state.brush_library.add_tip(&hint, &coverage)
+                        })
+                        .map(TipChange::Added),
+                );
+            }
+        }
+        if ui
+            .add_enabled(state.has_selection(), egui::Button::new("From selection"))
+            .on_hover_text("What is selected on this layer: the more opaque, the more it paints")
+            .on_disabled_hover_text("Select something on this layer first")
+            .clicked()
+        {
+            ui.close_menu();
+            changed = Some(match state.selection_coverage() {
+                Some(c) => state.brush_library.add_tip("Selection", &c).map(TipChange::Added),
+                None => Err(anyhow::anyhow!("nothing is selected on this layer")),
+            });
+        }
+        ui.separator();
+        let mine = state.brush_library.user_tip_files();
+        ui.add_enabled_ui(!mine.is_empty(), |ui| {
+            ui.menu_button(format!("My tips ({})", mine.len()), |ui| {
+                if let Some(c) = my_tips(state, ui, &mine) {
+                    changed = Some(c);
+                }
+            });
+        });
+    })
+    .response
+    .on_hover_text("A tip of your own");
+    changed
+}
+
+/// The tips the user made, each with its name to edit and a delete, and
+/// Delete all, asked first. Brushes already saved keep their own copy of a
+/// tip, so they paint on whatever happens here.
+fn my_tips(state: &mut AppState, ui: &mut egui::Ui, mine: &[String]) -> Option<anyhow::Result<TipChange>> {
+    let mut changed = None;
+    egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+        for f in mine {
+            let stem = f.trim_end_matches(".png");
+            ui.horizontal(|ui| {
+                let key = egui::Id::new(("my-tip-name", f.as_str()));
+                let mut name: String = ui.data(|d| d.get_temp(key)).unwrap_or_else(|| stem.to_owned());
+                let r = ui.add(egui::TextEdit::singleline(&mut name).desired_width(140.0));
+                let differs = !name.trim().is_empty() && name.trim() != stem;
+                let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                let rename = ui
+                    .add_enabled(differs, egui::Button::new("Rename").small())
+                    .on_hover_text("Type a new name, then Rename or Enter")
+                    .clicked();
+                if differs && (rename || enter) {
+                    changed = Some(state.brush_library.rename_tip(f, &name).map(|to| TipChange::Renamed(f.clone(), to)));
+                    ui.data_mut(|d| d.remove::<String>(key));
+                } else {
+                    ui.data_mut(|d| d.insert_temp(key, name));
+                }
+                if ui
+                    .small_button(egui_phosphor::regular::TRASH)
+                    .on_hover_text("Delete this tip for good")
+                    .clicked()
+                {
+                    changed = Some(state.brush_library.delete_tip(f).map(|_| TipChange::Deleted(vec![f.clone()])));
+                }
+            });
+        }
+    });
+    ui.separator();
+    let ask = egui::Id::new("my-tips-delete-all");
+    if !ui.data(|d| d.get_temp::<bool>(ask)).unwrap_or(false) {
+        if ui.button(theme::icon_text(egui_phosphor::regular::TRASH, "Delete all my tips…")).clicked() {
+            ui.data_mut(|d| d.insert_temp(ask, true));
+        }
+    } else {
+        ui.horizontal(|ui| {
+            ui.label(format!("Delete all {} for good?", mine.len()));
+            if ui.small_button("Delete").clicked() {
+                let gone: anyhow::Result<Vec<String>> =
+                    mine.iter().map(|f| state.brush_library.delete_tip(f).map(|_| f.clone())).collect();
+                changed = Some(gone.map(TipChange::Deleted));
+                ui.data_mut(|d| d.remove::<bool>(ask));
+            }
+            if ui.small_button("Keep").clicked() {
+                ui.data_mut(|d| d.remove::<bool>(ask));
+            }
+        });
+    }
+    changed
+}
+
+/// Overrides `o` that name tip `from` follow it to `to`, or, with `None`,
+/// are dropped, so the brush goes back to its preset's own tip.
+fn retip(o: &mut Vec<(String, String)>, from: &str, to: Option<&str>) {
+    let names_it = |k: &str, v: &str| match k {
+        "brush_definition" => edit::attr(v, "Brush", "filename").as_deref() == Some(from),
+        "requiredBrushFile" | "requiredBrushFilesList" => v == from,
+        _ => false,
+    };
+    match to {
+        Some(to) => {
+            for (k, v) in o.iter_mut() {
+                if names_it(k, v) {
+                    *v = if k == "brush_definition" { edit::set_attr(v, "Brush", "filename", to) } else { to.to_owned() };
+                }
+            }
+        }
+        None => o.retain(|(k, v)| !names_it(k, v)),
+    }
+}
+
+/// [`retip`] for the pen slots' and other tools' brushes; the brush in
+/// hand is the editor's to write back.
+fn retip_others(state: &mut AppState, from: &str, to: Option<&str>) {
+    for p in &mut state.pens {
+        retip(&mut p.brush.krita_overrides, from, to);
+    }
+    for b in &mut state.tool_brushes {
+        retip(&mut b.krita_overrides, from, to);
+    }
+}
+
+/// Hue, Saturation and Value under one fold: the colour varying dab by
+/// dab, about the paint colour.
+fn colour_options(ui: &mut egui::Ui, base: &Preset, cur: &Preset, o: &mut Vec<(String, String)>) {
+    let specs = [(options::HUE, "Hue"), (options::SATURATION, "Saturation"), (options::VALUE, "Value")];
+    let on = specs.iter().filter(|(s, _)| cur.bool(&format!("Pressure{}", s.id), false)).count();
+    let header = if on == 0 { "Colour: off".to_owned() } else { format!("Colour: {on} of 3 on") };
+    egui::CollapsingHeader::new(header)
+        .id_salt("krita-colour")
+        .default_open(false)
+        .show(ui, |ui| {
+            ui.label(
+                RichText::new("Random at a low strength varies it a little either way")
+                    .small()
+                    .color(theme::text_muted()),
+            );
+            for (spec, label) in specs {
+                option(ui, base, cur, o, &spec, label, true);
+            }
+        });
+}
+
+/// Whether Rotation follows the stroke's direction.
+fn follows_stroke(d: &OptionData) -> bool {
+    d.checked && d.use_curve && d.slots.iter().any(|s| s.id == "drawingangle" && s.active)
+}
+
+/// The tip turned to the way the stroke goes, like a chisel or a stick of
+/// charcoal: Rotation following Direction, without digging into Response.
+fn follow_stroke(ui: &mut egui::Ui, base: &Preset, cur: &Preset, o: &mut Vec<(String, String)>) {
+    let Ok(mut d) = cur.option_data(&options::ROTATION) else { return };
+    let before = d.clone();
+    let mut on = follows_stroke(&d);
+    ui.horizontal(|ui| {
+        if ui
+            .checkbox(&mut on, "Turn with the stroke")
+            .on_hover_text("The tip points the way the stroke goes")
+            .changed()
+        {
+            if on {
+                d.checked = true;
+                d.use_curve = true;
+                for s in &mut d.slots {
+                    s.active = s.id == "drawingangle";
+                }
+            } else {
+                for s in d.slots.iter_mut().filter(|s| s.id == "drawingangle") {
+                    s.active = false;
+                }
+                if !d.slots.iter().any(|s| s.active) {
+                    d.checked = false;
+                    // One sensor always stays on, as in Krita.
+                    if let Some(p) = d.slots.iter_mut().find(|s| s.id == "pressure") {
+                        p.active = true;
+                    }
+                }
+            }
+        }
+        if follows_stroke(&d) {
+            if let Some(s) = d.slots.iter_mut().find(|s| s.id == "drawingangle") {
+                ui.add(egui::DragValue::new(&mut s.angle_offset).range(0..=359).suffix("°"))
+                    .on_hover_text("How far the tip is turned from the stroke's way");
+            }
+        }
+    });
+    if d != before {
+        write_option(base, o, &options::ROTATION, &d);
+    }
+}
+
+/// Which ways Flip turns the tip over, under its option. On with neither
+/// picked would flip nothing, so left/right is picked for it.
+fn flip_axes(ui: &mut egui::Ui, base: &Preset, cur: &Preset, o: &mut Vec<(String, String)>) {
+    if !cur.bool("PressureMirror", false) {
+        return;
+    }
+    let mut h = cur.bool("HorizontalMirrorEnabled", false);
+    let mut v = cur.bool("VerticalMirrorEnabled", false);
+    if !h && !v {
+        h = true;
+        edit::set(base, o, "HorizontalMirrorEnabled", "true".into());
+    }
+    ui.horizontal(|ui| {
+        ui.label("Flip");
+        if ui.checkbox(&mut h, "Left/right").changed() {
+            edit::set(base, o, "HorizontalMirrorEnabled", h.to_string());
+        }
+        if ui.checkbox(&mut v, "Up/down").changed() {
+            edit::set(base, o, "VerticalMirrorEnabled", v.to_string());
+        }
+    });
 }
 
 fn option_body(ui: &mut egui::Ui, d: &mut OptionData, spec: &OptionSpec, strength: bool) {
@@ -484,5 +786,30 @@ fn option_body(ui: &mut egui::Ui, d: &mut OptionData, spec: &OptionSpec, strengt
             ui.add(egui::DragValue::new(&mut s.length).range(1..=10000).prefix("Fade over ").suffix(" px"));
             ui.checkbox(&mut s.periodic, "Repeat");
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An edit naming a tip follows it to its new name, and lets go of it
+    /// once the tip is deleted; other overrides stay.
+    #[test]
+    fn edits_follow_a_renamed_tip_and_drop_a_deleted_one() {
+        let def = edit::bitmap_tip_definition("Selection.png", "0.08", "0", "1");
+        let mut o = vec![
+            ("brush_definition".to_owned(), def),
+            ("requiredBrushFile".to_owned(), "Selection.png".to_owned()),
+            ("PaintOpAction".to_owned(), "1".to_owned()),
+        ];
+        retip(&mut o, "Other.png", Some("Else.png"));
+        assert_eq!(o[1].1, "Selection.png", "another tip's rename changes nothing");
+        retip(&mut o, "Selection.png", Some("Owl.png"));
+        assert_eq!(edit::attr(&o[0].1, "Brush", "filename").as_deref(), Some("Owl.png"));
+        assert_eq!(edit::attr(&o[0].1, "Brush", "spacing").as_deref(), Some("0.08"), "the rest of the tip kept");
+        assert_eq!(o[1].1, "Owl.png");
+        retip(&mut o, "Owl.png", None);
+        assert_eq!(o, vec![("PaintOpAction".to_owned(), "1".to_owned())]);
     }
 }

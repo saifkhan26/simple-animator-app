@@ -29,3 +29,11 @@ pub const SOFTNESS: OptionSpec = spec("Softness", true, 0.1, 1.0);
 /// Scatter's strength is a multiple of the dab's diameter, up to five.
 pub const SCATTER: OptionSpec = spec("Scatter", true, 0.0, 5.0);
 pub const TEXTURE_STRENGTH: OptionSpec = spec("Texture/Strength/", true, 0.0, 1.0);
+/// `KisMirrorOptionData`: whether a dab is flipped. Which ways is
+/// `HorizontalMirrorEnabled` / `VerticalMirrorEnabled`, beside it.
+pub const MIRROR: OptionSpec = spec("Mirror", true, 0.0, 1.0);
+/// `KisHueOptionData`, `KisSaturationOptionData`, `KisValueOptionData`:
+/// the paint colour nudged per dab.
+pub const HUE: OptionSpec = spec("h", true, 0.0, 1.0);
+pub const SATURATION: OptionSpec = spec("s", true, 0.0, 1.0);
+pub const VALUE: OptionSpec = spec("v", true, 0.0, 1.0);

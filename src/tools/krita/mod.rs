@@ -29,6 +29,7 @@ pub mod curve;
 pub mod defaults;
 pub mod distance;
 pub mod edit;
+pub mod hsv;
 pub mod kpp;
 pub mod kpp_write;
 pub mod options;
@@ -195,6 +196,14 @@ pub struct PixelBrush {
     pub scatter_axes: (bool, bool),
     pub texture_strength: CurveOption,
     pub texture: Option<TextureMask>,
+    /// The Mirror option: when its sensors read half or more, the dab is
+    /// flipped on the axes `mirror_axes` turns on (horizontal, vertical).
+    pub mirror: CurveOption,
+    pub mirror_axes: (bool, bool),
+    /// Colour jitter: the Hue, Saturation and Value options ([`hsv`]).
+    pub hue: CurveOption,
+    pub saturation: CurveOption,
+    pub value: CurveOption,
     spacing: f64,
     auto_spacing: Option<f64>,
     isotropic_spacing: bool,
@@ -211,13 +220,9 @@ pub struct PixelBrush {
 /// Settings a preset may carry only switched off: each is a Krita feature
 /// this port does not paint.
 const MUST_BE_OFF: &[&str] = &[
-    "PressureMirror",
     "PressureSharpness",
     "PressureDarken",
     "PressureMix",
-    "Pressureh",
-    "Pressures",
-    "Pressurev",
     "PressureSpacing",
     "PressureRate",
     "PressureLightnessStrength",
@@ -401,11 +406,32 @@ impl PixelBrush {
         let scatter = p.curve_option(&options::SCATTER)?;
         let scatter_axes = (p.bool("Scattering/AxisX", true), p.bool("Scattering/AxisY", true));
         let texture_strength = p.curve_option(&options::TEXTURE_STRENGTH)?;
+        // Options this port painted without, read only when on: a preset
+        // that leaves them off loads exactly as it did before, whatever
+        // sensors it parks on them.
+        let optional = |spec: &options::OptionSpec| -> Result<CurveOption> {
+            if p.bool(&format!("Pressure{}", spec.id), false) {
+                p.curve_option(spec)
+            } else {
+                Ok(off_option(spec))
+            }
+        };
+        let mirror = optional(&options::MIRROR)?;
+        // KisMirrorOptionData, unprefixed.
+        let mirror_axes = (p.bool("HorizontalMirrorEnabled", false), p.bool("VerticalMirrorEnabled", false));
+        let hue = optional(&options::HUE)?;
+        let saturation = optional(&options::SATURATION)?;
+        let value = optional(&options::VALUE)?;
+        if wash && (hue.checked || saturation.checked || value.checked) {
+            // Wash pools dabs in a one-colour buffer here; Krita's is a
+            // whole layer, which this port does not keep.
+            bail!("`{}` varies its colour dab by dab in wash mode, which is not supported yet", p.name);
+        }
         let precision = PrecisionOption {
             level: p.int("KisPrecisionOption/precisionLevel", 5).clamp(1, 5),
             auto: p.bool("KisPrecisionOption/AutoPrecisionEnabled", false),
             // KisBrushOp and KisBrushBasedPaintOp's imprecise options.
-            imprecise: scatter.checked || rotation.checked || texture.is_some(),
+            imprecise: scatter.checked || rotation.checked || texture.is_some() || mirror.checked,
         };
         Ok(Self {
             tip,
@@ -420,6 +446,11 @@ impl PixelBrush {
             scatter_axes,
             texture_strength,
             texture,
+            mirror,
+            mirror_axes,
+            hue,
+            saturation,
+            value,
             spacing,
             auto_spacing,
             isotropic_spacing: p.bool("Spacing/Isotropic", false),
@@ -463,10 +494,17 @@ impl PixelBrush {
         }
     }
 
-    /// The brush outline for the pen as it is now: the tip's footprint,
-    /// sized and turned by the same sensors a dab would be, as corners
-    /// around the pointer in canvas pixels. Krita's cursor does the same
+    /// The brush outline for the pen as it is now: the tip's footprint, or
+    /// a picture tip's visible ink, sized and turned by the same sensors a
+    /// dab would be, around the pointer in canvas pixels. Krita's cursor does the same
     /// (`KisCurrentOutlineFetcher`), so leaning the pen turns and grows it.
+    ///
+    /// `drawing_angle` is the way the pointer is moving, radians in the
+    /// cell's pixels, for a tip that turns with the stroke (Krita reads it
+    /// off the hover path the same way). `screen_scale`, screen pixels per
+    /// cell pixel, sets how much of a picture tip's grain the outline shows.
+    /// Closed loops: a grainy tip has several.
+    #[allow(clippy::too_many_arguments)]
     pub fn outline(
         &self,
         diameter: f64,
@@ -474,11 +512,14 @@ impl PixelBrush {
         tilt: (f32, f32),
         rotation_deg: f64,
         mirrored: (bool, bool),
-    ) -> Vec<(f64, f64)> {
+        drawing_angle: f64,
+        screen_scale: f64,
+    ) -> Vec<Vec<(f64, f64)>> {
         let info = PaintInfo {
             pressure: pressure.clamp(0.0, 1.0) as f64,
             x_tilt: qt_tilt(tilt.0) as f64,
             y_tilt: qt_tilt(tilt.1) as f64,
+            drawing_angle,
             canvas_rotation: rotation_deg,
             canvas_mirrored_h: mirrored.0,
             canvas_mirrored_v: mirrored.1,
@@ -491,10 +532,26 @@ impl PixelBrush {
             rotation: sensors::rotation(&self.rotation, &info),
         };
         match &self.tip {
-            Tip::Png(t) => t.outline(self.brush_scale(diameter), shape).to_vec(),
-            Tip::Pipe { cells, .. } => cells[0].outline(self.brush_scale(diameter), shape).to_vec(),
-            Tip::Auto(d) => AutoTip::new(d, diameter, RandomSource::new(0)).outline(shape),
+            // A picture tip is outlined round its ink; a pipe's cells come
+            // and go, so its box stands for them all.
+            Tip::Png(t) => t.outline(self.brush_scale(diameter), shape, true, screen_scale),
+            Tip::Pipe { cells, .. } => cells[0].outline(self.brush_scale(diameter), shape, false, screen_scale),
+            Tip::Auto(d) => vec![AutoTip::new(d, diameter, RandomSource::new(0)).outline(shape)],
         }
+    }
+}
+
+/// A checkable option the preset leaves off.
+fn off_option(spec: &options::OptionSpec) -> CurveOption {
+    CurveOption {
+        checked: false,
+        use_curve: true,
+        curve_mode: 0,
+        strength: spec.max,
+        min: spec.min,
+        max: spec.max,
+        sensors: Vec::new(),
+        fan_corners: None,
     }
 }
 
@@ -537,11 +594,26 @@ struct DabRequest {
     /// The Softness option's factor for an auto tip's fade.
     softness: f64,
     texture_strength: f64,
+    /// The Mirror option's verdict for this dab.
+    mirror: MirrorProps,
+    /// The paint colour, after colour jitter.
+    color: [u8; 3],
+}
+
+/// `MirrorProperties`: flip the dab this way and that, and whether that
+/// turns its coordinate system over (one axis, not both).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct MirrorProps {
+    horizontal: bool,
+    vertical: bool,
+    flipped: bool,
 }
 
 /// `SavedDabParameters`: what decides whether the last mask can be reused.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct DabParams {
+    /// The paint colour: a new one makes a new dab.
+    color: [u8; 3],
     angle: f64,
     w: i32,
     h: i32,
@@ -551,11 +623,14 @@ struct DabParams {
     ratio: f64,
     /// A pipe tip's cell.
     index: i32,
+    mirror_h: bool,
+    mirror_v: bool,
 }
 
 impl DabParams {
     fn matches(&self, last: &DabParams, prec: &Precision) -> bool {
-        (self.angle - last.angle).abs() <= prec.angle
+        self.color == last.color
+            && (self.angle - last.angle).abs() <= prec.angle
             && (self.w - last.w).abs() <= (prec.size_frac * self.w as f64) as i32
             && (self.h - last.h).abs() <= (prec.size_frac * self.h as f64) as i32
             && (self.sub_x - last.sub_x).abs() <= prec.sub_pixel
@@ -563,6 +638,8 @@ impl DabParams {
             && (self.softness - last.softness).abs() <= prec.softness
             && (self.ratio - last.ratio).abs() <= prec.ratio
             && self.index == last.index
+            && self.mirror_h == last.mirror_h
+            && self.mirror_v == last.mirror_v
     }
 }
 
@@ -651,6 +728,21 @@ pub fn qt_tilt(t: f32) -> f32 {
 fn split(c: f64) -> (i32, f64) {
     let i = c.floor() as i32;
     (i, c - i as f64)
+}
+
+/// `KisFixedPaintDevice::mirror`: flip a `w`×`h` mask in place.
+fn mirror_mask(alpha: &mut [u8], w: usize, h: usize, horizontal: bool, vertical: bool) {
+    if horizontal {
+        for row in alpha.chunks_exact_mut(w.max(1)).take(h) {
+            row.reverse();
+        }
+    }
+    if vertical {
+        for y in 0..h / 2 {
+            let (top, bottom) = alpha.split_at_mut((h - 1 - y) * w);
+            top[y * w..(y + 1) * w].swap_with_slice(&mut bottom[..w]);
+        }
+    }
 }
 
 impl KritaStroke {
@@ -903,6 +995,44 @@ impl KritaStroke {
         }
     }
 
+    /// `KisMirrorOption::apply`: flip the dab when the option's sensors read
+    /// half or more. Krita also flips every dab on a mirrored canvas; this
+    /// port never has (the canvas's mirroring only turns the rotation), so
+    /// only the option's own flip is here.
+    fn mirror(&self, info: &PaintInfo) -> MirrorProps {
+        let b = &self.brush;
+        let (h, v) = b.mirror_axes;
+        if !b.mirror.checked || !(h || v) {
+            return MirrorProps::default();
+        }
+        let result = b.mirror.size_like(info, true) >= 0.5;
+        MirrorProps {
+            horizontal: result && h,
+            vertical: result && v,
+            flipped: result && h != v,
+        }
+    }
+
+    /// The dab's paint colour: the stroke's, recoloured by whichever of the
+    /// Hue, Saturation and Value options are on, in that order.
+    fn dab_color(&self, info: &PaintInfo) -> [u8; 3] {
+        let b = &self.brush;
+        if !(b.hue.checked || b.saturation.checked || b.value.checked) {
+            return self.color;
+        }
+        let mut adjust = hsv::Adjust::default();
+        if b.hue.checked {
+            adjust.h = hsv::hue_param(&b.hue, info);
+        }
+        if b.saturation.checked {
+            adjust.s = hsv::size_param(&b.saturation, info);
+        }
+        if b.value.checked {
+            adjust.v = hsv::size_param(&b.value, info);
+        }
+        hsv::transform(self.color, &adjust)
+    }
+
     fn dab_at(&mut self, s: &PointerSample, info: PaintInfo) {
         let b = self.brush.clone();
         let scale = b.size.apply(&info);
@@ -930,8 +1060,12 @@ impl KritaStroke {
         let flow = b.flow.apply(&info);
         let softness = b.softness.apply(&info);
         let texture_strength = b.texture_strength.apply(&info);
-        // KisDabRenderingQueue::addDab → prepareForSeqNo: a pipe picks the
-        // dab's cell, after every option has had its say.
+        // KisDabRenderingQueue::addDab → KisBrushOpResources::
+        // syncResourcesToSeqNo: the colour first, jittered by the HSV
+        // options ...
+        let color = self.dab_color(&info);
+        // ... then prepareForSeqNo: a pipe picks the dab's cell, after every
+        // option has had its say.
         let seq = self.queued;
         self.queued += 1;
         if let Tip::Pipe { cells, parasite } = &b.tip {
@@ -946,6 +1080,9 @@ impl KritaStroke {
             let mut draw = |lo: i32, hi: i32| random.borrow_mut().generate_range(lo, hi);
             self.pipe.prepare(parasite, cells.len(), &input, seq, &mut draw);
         }
+        // getDabType → fetchDabGenerationInfo: the Mirror option, once for
+        // the dab ...
+        let mirror = self.mirror(&info);
         self.pending.push(DabRequest {
             x: s.x as f64 + dx,
             y: s.y as f64 + dy,
@@ -955,6 +1092,8 @@ impl KritaStroke {
             cell: self.pipe.current,
             softness,
             texture_strength,
+            mirror,
+            color,
         });
 
         // effectiveSpacing: the dab's size unrotated; the rotation turns
@@ -964,14 +1103,15 @@ impl KritaStroke {
             ratio: 1.0,
             rotation: 0.0,
         });
-        // `flipped` is the Mirror option's, which this brush has off; the
-        // canvas's own mirroring does not enter.
+        // ... and again for the spacing, as KisBrushBasedPaintOp asks it
+        // afresh: a random sensor can come out the other way this time.
+        let spaced = self.mirror(&info);
         let spacing = effective_spacing(
             cw,
             ch,
             b.isotropic_spacing,
             rotation,
-            false,
+            spaced.horizontal != spaced.vertical,
             b.spacing,
             b.auto_spacing.is_some(),
             b.auto_spacing.unwrap_or(1.0),
@@ -1037,26 +1177,47 @@ impl KritaStroke {
         let b = self.brush.clone();
         // The cell this dab picked; geometry and mask come from it.
         self.pipe.current = req.cell;
-        // calculateDabRect.
-        let (hx, hy) = self.hot_spot(req.shape);
-        let (x, sub_x) = split(req.x - hx);
-        let (y, sub_y) = split(req.y - hy);
-        let (w, h) = self.mask_size(req.shape, sub_x, sub_y);
+        // calculateDabRect. A dab flipped on one axis is turned the other
+        // way round, so the flip and the turn together keep its heading.
+        let mut shape = req.shape;
+        if req.mirror.flipped {
+            shape.rotation = 2.0 * std::f64::consts::PI - shape.rotation;
+        }
+        let (hx, hy) = self.hot_spot(shape);
+        let (mut x, mut sub_x) = split(req.x - hx);
+        let (mut y, mut sub_y) = split(req.y - hy);
+        let (mut w, mut h) = self.mask_size(shape, sub_x, sub_y);
+        // A flipped dab's sub-pixel offset is measured from the other edge.
+        if req.mirror.horizontal {
+            sub_x = split(-(req.x + hx)).1;
+            w = self.mask_size(shape, sub_x, sub_y).0;
+            x = qround(req.x + sub_x + hx) - w;
+        }
+        if req.mirror.vertical {
+            sub_y = split(-(req.y + hy)).1;
+            h = self.mask_size(shape, sub_x, sub_y).1;
+            y = qround(req.y + sub_y + hy) - h;
+        }
         let params = DabParams {
-            angle: req.shape.rotation,
+            color: req.color,
+            angle: shape.rotation,
             w,
             h,
             sub_x,
             sub_y,
             softness: req.softness,
-            ratio: req.shape.ratio,
+            ratio: shape.ratio,
             index: req.cell as i32,
+            mirror_h: req.mirror.horizontal,
+            mirror_v: req.mirror.vertical,
         };
         let precision = b.precision.for_dab(w.min(h));
         let held = if slot == 0 { &self.cache } else { &self.copy_caches[slot - 1] };
         let reuse = self.supports_caching() && held.as_ref().is_some_and(|c| params.matches(&c.params, precision));
         if !reuse {
-            let (alpha, mw, mh) = self.tip_mask(req.shape, sub_x, sub_y, req.softness);
+            let (mut alpha, mw, mh) = self.tip_mask(shape, sub_x, sub_y, req.softness);
+            // generateDab: the mask is mirrored once made, and kept so.
+            mirror_mask(&mut alpha, mw, mh, req.mirror.horizontal, req.mirror.vertical);
             let made = Some(CachedDab {
                 params,
                 alpha,
@@ -1187,6 +1348,7 @@ impl KritaStroke {
             return None;
         }
         let opacity = req.opacity as f32;
+        let color = req.color;
         for py in y0..y1 {
             for px in x0..x1 {
                 let a = alpha[(py - oy) as usize * dw + (px - ox) as usize];
@@ -1204,7 +1366,7 @@ impl KritaStroke {
                         // shows either way, and ours stay clean.
                         continue;
                     }
-                    composite::over(dst, self.color, a, opacity, mask, alpha_lock);
+                    composite::over(dst, color, a, opacity, mask, alpha_lock);
                 }
             }
         }
@@ -1285,8 +1447,8 @@ mod tests {
             let d = |p: (f64, f64), q: (f64, f64)| (p.0 - q.0).hypot(p.1 - q.1);
             (d(c[0], c[1]), d(c[1], c[2]))
         };
-        let upright = b.outline(40.0, 1.0, (0.0, 0.0), 0.0, (false, false));
-        let flat = b.outline(40.0, 1.0, (60.0, 0.0), 0.0, (false, false));
+        let upright = b.outline(40.0, 1.0, (0.0, 0.0), 0.0, (false, false), 0.0, 1.0).remove(0);
+        let flat = b.outline(40.0, 1.0, (60.0, 0.0), 0.0, (false, false), 0.0, 1.0).remove(0);
         let (uw, uh) = sides(&upright);
         let (fw, fh) = sides(&flat);
         assert!(uh > 4.0 * uw, "a thin bar: {uw} x {uh}");
@@ -1300,8 +1462,32 @@ mod tests {
             e.1.atan2(e.0).rem_euclid(std::f64::consts::PI)
         };
         let ax = long_axis(&flat);
-        let ay = long_axis(&b.outline(40.0, 1.0, (0.0, 60.0), 0.0, (false, false)));
+        let ay = long_axis(&b.outline(40.0, 1.0, (0.0, 60.0), 0.0, (false, false), 0.0, 1.0).remove(0));
         let d = (ax - ay).abs();
+        assert!((d - std::f64::consts::FRAC_PI_2).abs() < 1e-6, "{}", d.to_degrees());
+    }
+
+    /// With its rotation on the Direction sensor, the cursor turns the way
+    /// the pointer moves: a quarter turn of travel, a quarter turn of tip.
+    #[test]
+    fn a_direction_brush_s_outline_turns_with_the_pointer() {
+        let mut b = PixelBrush::load(PENCIL5_KPP, &[("gradient.png", GRADIENT_PNG)]).unwrap();
+        b.rotation = CurveOption {
+            checked: true,
+            use_curve: true,
+            sensors: vec![sensors::Sensor::new(
+                sensors::SensorKind::DrawingAngle { offset: 0 },
+                &curve::CubicCurve::parse("0,0;1,1;").unwrap(),
+            )],
+            ..off_option(&options::ROTATION)
+        };
+        let long_axis = |c: &[(f64, f64)]| {
+            let e = (c[2].0 - c[1].0, c[2].1 - c[1].1);
+            e.1.atan2(e.0).rem_euclid(std::f64::consts::PI)
+        };
+        let right = long_axis(&b.outline(40.0, 1.0, (0.0, 0.0), 0.0, (false, false), 0.0, 1.0).remove(0));
+        let down = long_axis(&b.outline(40.0, 1.0, (0.0, 0.0), 0.0, (false, false), std::f64::consts::FRAC_PI_2, 1.0).remove(0));
+        let d = (right - down).abs();
         assert!((d - std::f64::consts::FRAC_PI_2).abs() < 1e-6, "{}", d.to_degrees());
     }
 
@@ -1362,13 +1548,134 @@ mod tests {
         let err = PixelBrush::load(&kpp_with(&multiply), tips).err().unwrap();
         assert!(err.to_string().contains("multiply"), "{err}");
 
-        let mirror = xml.replace(r#"name="PressureMirror">false<"#, r#"name="PressureMirror">true<"#);
-        assert!(mirror != xml, "the preset names its mirror option");
-        let err = PixelBrush::load(&kpp_with(&mirror), tips).err().unwrap();
-        assert!(err.to_string().contains("PressureMirror"), "{err}");
+        let darken = xml.replace(r#"name="PressureDarken">false<"#, r#"name="PressureDarken">true<"#);
+        assert!(darken != xml, "the preset names its darken option");
+        let err = PixelBrush::load(&kpp_with(&darken), tips).err().unwrap();
+        assert!(err.to_string().contains("PressureDarken"), "{err}");
 
         let err = PixelBrush::load(&kpp_with(&xml), &[]).err().unwrap();
         assert!(err.to_string().contains("gradient.png"), "{err}");
+    }
+
+    /// Mirror and the three colour options paint now: switched on, they
+    /// load; switched off, the preset is as it was.
+    #[test]
+    fn mirror_and_colour_jitter_load() {
+        let xml = kpp::preset_xml(PENCIL5_KPP).unwrap();
+        let tips: &[(&str, &[u8])] = &[("gradient.png", GRADIENT_PNG)];
+        let plain = PixelBrush::load(&kpp_with(&xml), tips).unwrap();
+        assert!(!plain.mirror.checked && !plain.hue.checked && !plain.saturation.checked && !plain.value.checked);
+        let mut on = xml.replace(r#"name="PressureMirror">false<"#, r#"name="PressureMirror">true<"#);
+        for k in ["h", "s", "v"] {
+            on = on.replace(&format!(r#"name="Pressure{k}">false<"#), &format!(r#"name="Pressure{k}">true<"#));
+        }
+        assert!(on.contains(r#"name="PressureMirror">true<"#) && on.contains(r#"name="Pressureh">true<"#));
+        let b = PixelBrush::load(&kpp_with(&on), tips).unwrap();
+        assert!(b.mirror.checked && b.hue.checked && b.saturation.checked && b.value.checked);
+        // Wash pools dabs in one colour here, so jitter there is refused.
+        let wash = on.replace(r#"name="PaintOpAction">1<"#, r#"name="PaintOpAction">2<"#);
+        let err = PixelBrush::load(&kpp_with(&wash), tips).err().unwrap();
+        assert!(err.to_string().contains("colour"), "{err}");
+    }
+
+    /// A request for the dab at `(x, y)`, upright, at the preset's size.
+    fn request_at(x: f64, y: f64, mirror: MirrorProps) -> DabRequest {
+        DabRequest {
+            x,
+            y,
+            shape: DabShape {
+                scale: 1.0,
+                ratio: 1.0,
+                rotation: 0.0,
+            },
+            opacity: 1.0,
+            flow: 1.0,
+            cell: 0,
+            softness: 1.0,
+            texture_strength: 1.0,
+            mirror,
+            color: [0, 0, 0],
+        }
+    }
+
+    /// A mirrored dab is the plain dab turned over about the pen. Pencil-5's
+    /// bar carries its graphite at one end, so a vertical flip moves the ink
+    /// to the other side of the pen by as much.
+    #[test]
+    fn a_mirrored_dab_is_the_dab_flipped() {
+        let b = PixelBrush::load(PENCIL5_KPP, &[("gradient.png", GRADIENT_PNG)]).unwrap();
+        let mut k = KritaStroke::new(Arc::new(b), 40.0, [0, 0, 0, 255], 1.0, false, 0.0, (false, false));
+        // The ink's centre, relative to the pen at (100.3, 100.6).
+        let mut centre = |m: MirrorProps| {
+            let (a, x0, y0, w, _) = k.dab(&request_at(100.3, 100.6, m), 0).unwrap();
+            let (mut sx, mut sy, mut n) = (0.0, 0.0, 0.0);
+            for (i, &v) in a.iter().enumerate() {
+                let v = v as f64;
+                sx += ((i % w) as f64 + 0.5 + x0 as f64) * v;
+                sy += ((i / w) as f64 + 0.5 + y0 as f64) * v;
+                n += v;
+            }
+            (sx / n - 100.3, sy / n - 100.6)
+        };
+        let (px, py) = centre(MirrorProps::default());
+        assert!(py.abs() > 5.0, "the bar's ink sits off-centre: {py}");
+        let v = MirrorProps {
+            horizontal: false,
+            vertical: true,
+            flipped: true,
+        };
+        let (fx, fy) = centre(v);
+        assert!((fy + py).abs() < 1.0, "flipped about the pen: {py} → {fy}");
+        assert!((fx - px).abs() < 1.0, "and not moved across: {px} → {fx}");
+    }
+
+    #[test]
+    fn mirror_mask_flips_rows_and_columns() {
+        let mut m = vec![1, 2, 3, 4, 5, 6];
+        mirror_mask(&mut m, 3, 2, true, false);
+        assert_eq!(m, [3, 2, 1, 6, 5, 4]);
+        mirror_mask(&mut m, 3, 2, false, true);
+        assert_eq!(m, [6, 5, 4, 3, 2, 1]);
+        let mut odd = vec![1, 2, 3];
+        mirror_mask(&mut odd, 1, 3, false, true);
+        assert_eq!(odd, [3, 2, 1]);
+    }
+
+    /// The Value option at full strength with no sensor lifts every dab's
+    /// colour all the way to white; off, the stroke's colour paints.
+    #[test]
+    fn colour_jitter_recolours_each_dab() {
+        let paint = |value_on: bool| {
+            let mut b = PixelBrush::load(PENCIL5_KPP, &[("gradient.png", GRADIENT_PNG)]).unwrap();
+            if value_on {
+                b.value = CurveOption {
+                    checked: true,
+                    use_curve: false,
+                    ..off_option(&options::VALUE)
+                };
+            }
+            let mut k = KritaStroke::new(Arc::new(b), 30.0, [200, 30, 40, 255], 1.0, false, 0.0, (false, false));
+            k.seed(3);
+            let mut c = Canvas::new(120, 60);
+            let mut ws = StrokeWorkspace::new();
+            let pre = c.pixels().into_owned();
+            k.start(&PointerSample::at(20.0, 30.0, 1.0));
+            for i in 0..=20 {
+                let s = PointerSample::at(20.0 + i as f32 * 4.0, 30.0, 1.0);
+                k.paint_at(&s);
+            }
+            let mut acc = [None];
+            k.drain_into(&mut c, &mut ws, &pre, &mut acc);
+            c
+        };
+        let colours = |c: &Canvas| -> std::collections::HashSet<[u8; 3]> {
+            c.pixels().chunks_exact(4).filter(|p| p[3] > 0).map(|p| [p[0], p[1], p[2]]).collect()
+        };
+        let plain = colours(&paint(false));
+        assert_eq!(plain, [[200, 30, 40]].into_iter().collect(), "build-up paints the stroke's colour");
+        let lifted = colours(&paint(true));
+        assert!(!lifted.is_empty());
+        assert!(lifted.iter().all(|c| c[0] > 240 && c[1] > 240 && c[2] > 240), "{lifted:?}");
     }
 
     // --- Wash mode, on the shipped presets ---
@@ -1530,7 +1837,7 @@ mod tests {
     #[test]
     fn an_auto_tip_outline_is_its_ellipse() {
         let b = defaults::brush("b)_Basic-5_Size_default.kpp").unwrap();
-        let pts = b.outline(30.0, 1.0, (0.0, 0.0), 0.0, (false, false));
+        let pts = b.outline(30.0, 1.0, (0.0, 0.0), 0.0, (false, false), 0.0, 1.0).remove(0);
         assert!(pts.len() > 8, "a round outline");
         for (x, y) in &pts {
             let r = x.hypot(*y);

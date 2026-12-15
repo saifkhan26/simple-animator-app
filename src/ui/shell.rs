@@ -5704,13 +5704,19 @@ fn brush_settings_window(state: &mut AppState, ctx: &egui::Context) {
                 .show(ui, |ui| {
                     theme::section_header(ui, ic::PEN_NIB, "Preset");
                     crate::ui::brush_picker::brush_grid(state, ui);
-                    if ui
-                        .small_button(theme::icon_text(ic::DOWNLOAD_SIMPLE, "Import from Krita…"))
-                        .on_hover_text("Copy brushes from your Krita into this app")
-                        .clicked()
-                    {
-                        state.open_krita_import();
-                    }
+                    // A row no taller than its small buttons, so the
+                    // window's contents sit where they always have.
+                    let row = egui::Layout::left_to_right(egui::Align::Center);
+                    ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 0.0), row, |ui| {
+                        if ui
+                            .small_button(theme::icon_text(ic::DOWNLOAD_SIMPLE, "Import from Krita…"))
+                            .on_hover_text("Copy brushes from your Krita into this app")
+                            .clicked()
+                        {
+                            state.open_krita_import();
+                        }
+                        crate::ui::brush_picker::new_brush_menu(state, ui);
+                    });
 
                     ui.add_space(6.0);
                     theme::section_header(ui, ic::SLIDERS, "Dynamics");
@@ -10371,30 +10377,43 @@ fn pie_wedge(
     painter.add(egui::Shape::closed_line(edge, stroke));
 }
 
-/// A Krita preset's cursor: its tip's outline, as Krita draws it. For
-/// Pencil-5 that is the bar, turned by the way the pen leans and grown as it
-/// tilts, exactly as the next dab would be. Hovering reads as full pressure,
-/// as in Krita; mid-stroke it is the pen's own.
+/// A Krita preset's cursor: its tip's outline. For Pencil-5 that is the
+/// bar, turned by the way the pen leans and grown as it tilts, exactly as the
+/// next dab would be; for a picture tip, its visible ink, in as much detail
+/// as its size on screen shows. Mid-stroke it is at the pen's own pressure.
+/// Hovering, it is at the pressure the last stroke was drawn with, on
+/// average, so it shows the size the pen has been painting at; before any
+/// stroke, full pressure, as Krita draws it.
 fn draw_krita_outline(state: &AppState, painter: &egui::Painter, canvas_rect: Rect, pos: egui::Pos2) {
     let xf = Xform::new(state, canvas_rect);
     let packet = state.pen.last_packet().filter(|_| state.pen.pen_active());
     let tilt = packet.map_or((0.0, 0.0), |p| (p.tilt_x, p.tilt_y));
+    // (sum and count of this stroke's pressures, the last stroke's mean)
+    let pressure_id = egui::Id::new("krita-outline-pressure");
+    let (mut sum, mut count, mut typical): (f64, u32, f32) =
+        painter.ctx().data(|d| d.get_temp(pressure_id)).unwrap_or((0.0, 0, 1.0));
     let pressure = match (state.stroke.is_some(), packet) {
-        (true, Some(p)) => p.pressure,
-        _ => 1.0,
+        (true, Some(p)) => {
+            // The pen's lightest touches at either end are not what it
+            // paints at.
+            if p.pressure > 0.05 {
+                sum += p.pressure as f64;
+                count += 1;
+                typical = (sum / count as f64) as f32;
+            }
+            p.pressure
+        }
+        _ => {
+            (sum, count) = (0.0, 0);
+            typical
+        }
     };
+    painter.ctx().data_mut(|d| d.insert_temp(pressure_id, (sum, count, typical)));
     let (rotation, mirrored) = state.cell_screen_orientation();
-    let corners = state.krita_brush().outline(
-        state.effective_radius() as f64 * 2.0,
-        pressure,
-        tilt,
-        rotation,
-        mirrored,
-    );
 
-    // The corners sit around the pointer in the cell's pixels: find the cell
-    // point under it, then map each corner back out through the layer and
-    // the view, so zoom, rotation and flips all come along.
+    // The outline sits around the pointer in the cell's pixels: find the
+    // cell point under it, then map each point back out through the layer
+    // and the view, so zoom, rotation and flips all come along.
     let li = state.project.current_layer;
     let f = state.project.current_frame;
     let t = state.display_transform(li, f);
@@ -10403,19 +10422,50 @@ fn draw_krita_outline(state: &AppState, painter: &egui::Painter, canvas_rect: Re
     let (pw, ph) = (state.project.width as f32, state.project.height as f32);
     let doc = xf.screen_to_doc(pos);
     let (u, v) = t.doc_to_cell(doc.0, doc.1, cw, ch, pw, ph);
-    let outline: Vec<egui::Pos2> = corners
-        .iter()
-        .map(|&(dx, dy)| {
-            let (x, y) = t.cell_to_doc(u + dx as f32, v + dy as f32, cw, ch, pw, ph);
-            xf.doc_to_screen(x, y)
-        })
-        .collect();
+    let to_screen = |dx: f32, dy: f32| {
+        let (x, y) = t.cell_to_doc(u + dx, v + dy, cw, ch, pw, ph);
+        xf.doc_to_screen(x, y)
+    };
+    // Screen pixels per cell pixel, for how much detail the outline shows.
+    let screen_scale = to_screen(0.0, 0.0).distance(to_screen(1.0, 0.0)) as f64;
 
-    // Black under white, so it shows on any drawing.
+    // Which way the pointer is going, in the cell's pixels, for a tip that
+    // turns with the stroke: taken once it has moved a few screen pixels
+    // from where the last reading was, and held while it rests.
+    let way_id = egui::Id::new("krita-outline-way");
+    let (from, from_screen, mut way): ((f32, f32), egui::Pos2, f64) =
+        painter.ctx().data(|d| d.get_temp(way_id)).unwrap_or(((u, v), pos, 0.0));
+    let mut anchor = (from, from_screen);
+    if from_screen.distance(pos) >= 4.0 {
+        way = ((v - from.1) as f64).atan2((u - from.0) as f64);
+        anchor = ((u, v), pos);
+    }
+    painter.ctx().data_mut(|d| d.insert_temp(way_id, (anchor.0, anchor.1, way)));
+
+    let loops = state.krita_brush().outline(
+        state.effective_radius() as f64 * 2.0,
+        pressure,
+        tilt,
+        rotation,
+        mirrored,
+        way,
+        screen_scale,
+    );
+
+    // Black under white, so it shows on any drawing: every loop's black
+    // first, so one island's never covers another's white.
     let white = theme::white_alpha(220);
     let black = theme::premul(0, 0, 0, 180);
-    painter.add(egui::Shape::closed_line(outline.clone(), Stroke::new(2.5, black)));
-    painter.add(egui::Shape::closed_line(outline, Stroke::new(1.0, white)));
+    let outlines: Vec<Vec<egui::Pos2>> = loops
+        .iter()
+        .map(|l| l.iter().map(|&(dx, dy)| to_screen(dx as f32, dy as f32)).collect())
+        .collect();
+    for o in &outlines {
+        painter.add(egui::Shape::closed_line(o.clone(), Stroke::new(2.5, black)));
+    }
+    for o in outlines {
+        painter.add(egui::Shape::closed_line(o, Stroke::new(1.0, white)));
+    }
     painter.circle_filled(pos, 1.2, white);
     painter.circle_stroke(pos, 1.2, Stroke::new(0.6, black));
 }
@@ -17477,7 +17527,162 @@ mod krita_brush_tests {
         assert!(root.join("Pencil-5 Tilted edited").join("Pencil-5 Tilted edited.kpp").is_file());
         settle_library(&mut state);
         let entry = state.brush_library.entry("user/Pencil-5 Tilted edited").expect("it joins the picker");
-        assert_eq!(entry.group, crate::brush_library::Group::Imported);
+        assert_eq!(entry.group, crate::brush_library::Group::Mine, "made here, so with the user's own");
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// The brush maker: a new brush from the selection turns with the
+    /// stroke; the editor's Turn-with-the-stroke, Flip and colour options
+    /// write their overrides and the stroke paints them.
+    #[test]
+    fn a_brush_is_made_from_the_selection_and_edited() {
+        let (ctx, mut state) = picker_state();
+        let root = crate::brush_library::import::tests::tmp("maker");
+        state.brush_library = crate::brush_library::BrushLibrary::new(Some(root.clone()));
+        settle_library(&mut state);
+        state.brush_search = "nothing matches this".into();
+        let new_brush = theme::icon_text(ic::PLUS, "New brush");
+        assert!(text_at(&ctx, &mut state, &new_brush).is_some(), "beside Import");
+
+        // A blob of ink on the drawing, selected.
+        let id = state.project.ensure_active_cell();
+        {
+            let c = state.project.cell_mut(id).unwrap();
+            let w = c.width as usize;
+            let px = c.pixels_mut();
+            for y in 100..160 {
+                for x in 100..130 + (y - 100) {
+                    px[(y * w + x) * 4 + 3] = 255;
+                }
+            }
+            c.mark_dirty(100, 100, 100, 60);
+        }
+        state.dispatch(Action::SelectAll);
+        run(&ctx, &mut state, vec![]);
+        click_text(&ctx, &mut state, &new_brush);
+        click_text(&ctx, &mut state, "From selection");
+        let made = state.brush.krita_id.clone().expect("the new brush is picked");
+        assert!(made.starts_with("user/From selection"), "{made}");
+        let b = state.krita_brush();
+        assert!(b.rotation.checked && !b.wash, "it turns with the stroke");
+        assert!(root.join(".tips").join("Selection.png").is_file());
+
+        // Off and on again from the editor.
+        grow_brush_settings(&ctx, &mut state);
+        click_text(&ctx, &mut state, "Turn with the stroke");
+        assert!(!state.krita_brush().rotation.checked, "{:?}", state.brush.krita_overrides);
+        click_text(&ctx, &mut state, "Turn with the stroke");
+        assert!(state.krita_brush().rotation.checked);
+
+        // Flip on: it picks left/right for itself, and the brush flips.
+        let t = run(&ctx, &mut state, vec![]);
+        assert!(t.iter().any(|s| s == "Flip: off") && t.iter().any(|s| s == "Colour: off"), "{t:?}");
+        click_text(&ctx, &mut state, "Flip: off");
+        for _ in 0..30 {
+            run(&ctx, &mut state, vec![]);
+        }
+        let on_at = text_at(&ctx, &mut state, "On").expect("Flip's On");
+        run(&ctx, &mut state, vec![egui::Event::PointerMoved(on_at), button(on_at, true)]);
+        run(&ctx, &mut state, vec![button(on_at, false)]);
+        run(&ctx, &mut state, vec![]);
+        let b = state.krita_brush();
+        assert!(b.mirror.checked && b.mirror_axes == (true, false), "{:?}", state.brush.krita_overrides);
+        // Folded again, the axes show under it.
+        click_text(&ctx, &mut state, &format!("Flip {} Pressure", ic::ARROW_LEFT));
+        for _ in 0..30 {
+            run(&ctx, &mut state, vec![]);
+        }
+        let t = run(&ctx, &mut state, vec![]);
+        assert!(t.iter().any(|s| s == "Left/right") && t.iter().any(|s| s == "Up/down"), "{t:?}");
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// A brush of the user's own deletes from the picker on a right-click,
+    /// once confirmed: its folder goes, and the brush in hand that painted
+    /// with it stops naming it. Keep leaves one alone.
+    #[test]
+    fn a_brush_deletes_from_the_picker_once_confirmed() {
+        let (ctx, mut state) = picker_state();
+        let root = crate::brush_library::import::tests::tmp("picker-delete");
+        state.brush_library = crate::brush_library::BrushLibrary::new(Some(root.clone()));
+        let full = image::GrayImage::from_pixel(20, 20, image::Luma([255]));
+        let tip = state.brush_library.add_tip("dot", &full).unwrap();
+        let dot = state.brush_library.new_brush("Dot", &tip).unwrap();
+        let blob = state.brush_library.new_brush("Blob", &tip).unwrap();
+        settle_library(&mut state);
+        crate::ui::brush_picker::pick(&mut state, &dot);
+        assert_eq!(state.brush.krita_id.as_deref(), Some(dot.as_str()));
+
+        let right_click = |ctx: &egui::Context, state: &mut AppState, label: &str| {
+            let at = text_at(ctx, state, label).unwrap_or_else(|| panic!("no `{label}` drawn"));
+            let press = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Secondary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            run(ctx, state, vec![egui::Event::PointerMoved(at), press(true)]);
+            run(ctx, state, vec![press(false)]);
+            run(ctx, state, vec![]);
+        };
+        let delete = theme::icon_text(ic::TRASH, "Delete brush…");
+
+        // Asked, then kept.
+        state.brush_search = "blob".into();
+        right_click(&ctx, &mut state, "Blob");
+        click_text(&ctx, &mut state, &delete);
+        let t = run(&ctx, &mut state, vec![]);
+        assert!(t.iter().any(|s| s == "Delete \"Blob\" for good?"), "{t:?}");
+        click_text(&ctx, &mut state, "Keep");
+        assert!(state.brush_library.entry(&blob).is_some());
+        assert!(!run(&ctx, &mut state, vec![]).iter().any(|s| s.starts_with("Delete \"")));
+
+        // Asked, then deleted: the brush in hand lets go of it.
+        state.brush_search = "dot".into();
+        right_click(&ctx, &mut state, "Dot");
+        click_text(&ctx, &mut state, &delete);
+        click_text(&ctx, &mut state, "Delete");
+        assert!(state.brush_library.entry(&dot).is_none());
+        assert!(!root.join("Dot").exists());
+        assert_eq!(state.brush.krita_id, None, "it paints the built-in Pencil-5 now");
+        assert!(state.brush_library.entry(&blob).is_some());
+
+        // The app's own offer no Delete.
+        state.brush_search = "tilted".into();
+        right_click(&ctx, &mut state, "Pencil-5 Tilted");
+        assert!(text_at(&ctx, &mut state, &delete).is_none());
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// My tips, under the tip list's "+": the user's tips by name, and
+    /// Delete all, asked first, after which none are left and the brush made
+    /// from one still paints.
+    #[test]
+    fn my_tips_list_and_delete_all_from_the_editor() {
+        let (ctx, mut state) = picker_state();
+        let root = crate::brush_library::import::tests::tmp("my-tips");
+        state.brush_library = crate::brush_library::BrushLibrary::new(Some(root.clone()));
+        let ink = image::GrayImage::from_pixel(12, 12, image::Luma([255]));
+        let tip = state.brush_library.add_tip("Selection", &ink).unwrap();
+        state.brush_library.add_tip("Smudge", &ink).unwrap();
+        let id = state.brush_library.new_brush("Owl", &tip).unwrap();
+        settle_library(&mut state);
+        crate::ui::brush_picker::pick(&mut state, &id);
+        state.brush_search = "nothing matches this".into();
+        run(&ctx, &mut state, vec![]);
+        grow_brush_settings(&ctx, &mut state);
+
+        click_text(&ctx, &mut state, ic::PLUS);
+        click_text(&ctx, &mut state, "My tips (2)");
+        let t = run(&ctx, &mut state, vec![]);
+        assert!(t.iter().any(|s| s == "Selection") && t.iter().any(|s| s == "Smudge"), "{t:?}");
+        click_text(&ctx, &mut state, &theme::icon_text(ic::TRASH, "Delete all my tips…"));
+        let t = run(&ctx, &mut state, vec![]);
+        assert!(t.iter().any(|s| s == "Delete all 2 for good?"), "{t:?}");
+        click_text(&ctx, &mut state, "Delete");
+        assert!(state.brush_library.user_tip_files().is_empty());
+        assert_eq!(state.brush.krita_id.as_deref(), Some(id.as_str()));
+        assert!(!state.krita_brush().wash, "the brush still builds from its own copy");
         std::fs::remove_dir_all(&root).ok();
     }
 

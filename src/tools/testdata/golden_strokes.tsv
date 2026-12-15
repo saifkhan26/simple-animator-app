@@ -522,3 +522,19 @@ Grainy airbrush/eraser/s/ink	portable	cdd9404ad0435f3c
 Grainy airbrush/eraser/s/sel	portable	49a53bde644bc01a
 Grainy airbrush/eraser/s/lock	portable	7fa24a236290a325
 Grainy airbrush/pencil/line+s/reused-workspace	portable	7c243caab83872d7
+krita-mirror/Pencil-5/s/clear	rcp-f4cab8f2d8aef205	b881714c82bd6b33
+krita-mirror/Pencil-5/line/stripes	rcp-f4cab8f2d8aef205	efa426d359935c54
+krita-hsv/Pencil-5/s/clear	rcp-f4cab8f2d8aef205	c7fd199136887d4a
+krita-hsv/Pencil-5/line/stripes	rcp-f4cab8f2d8aef205	cd08ee011a9dda78
+krita-mirror/Ink-1/s/clear	rcp-f4cab8f2d8aef205	84747836cd428ebc
+krita-mirror/Ink-1/line/stripes	rcp-f4cab8f2d8aef205	ab1d6477b0896508
+krita-hsv/Ink-1/s/clear	rcp-f4cab8f2d8aef205	6a107e7a25358134
+krita-hsv/Ink-1/line/stripes	rcp-f4cab8f2d8aef205	56aa5940cddec7d1
+krita-mirror/Pencil-5/s/clear	exact	b881714c82bd6b33
+krita-mirror/Pencil-5/line/stripes	exact	efa426d359935c54
+krita-hsv/Pencil-5/s/clear	exact	a4851a3453d27529
+krita-hsv/Pencil-5/line/stripes	exact	c2dfc31dcb77b032
+krita-mirror/Ink-1/s/clear	exact	84747836cd428ebc
+krita-mirror/Ink-1/line/stripes	exact	ab1d6477b0896508
+krita-hsv/Ink-1/s/clear	exact	447556dc525dbfab
+krita-hsv/Ink-1/line/stripes	exact	fee07fb05f9d2fba

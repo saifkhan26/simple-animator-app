@@ -1,6 +1,8 @@
-//! The brushes the brush picker offers, in three groups: the app's own
-//! presets, the Krita presets the app ships, and Krita presets the user has
-//! imported (copied into `<config>/brushes/<name>/`).
+//! The brushes the brush picker offers, in four groups: the app's own
+//! presets, the Krita presets the app ships, the brushes the user made here
+//! (a new brush, or an edit saved as new), and Krita presets the user has
+//! imported. The last two each live in a folder of their own under
+//! `<config>/brushes/`, and only they can be deleted.
 //!
 //! Loading a Krita preset decodes its tip and texture, which is too slow to
 //! do for a whole group in one frame, so a background thread loads every
@@ -18,6 +20,7 @@ use crate::tools::krita::{defaults, PixelBrush, Resources};
 use crate::tools::BrushSettings;
 
 pub mod import;
+pub mod tips;
 
 /// Thumbnails are this many pixels on their long side.
 pub const THUMB: u32 = 64;
@@ -26,14 +29,26 @@ pub const THUMB: u32 = 64;
 pub enum Group {
     App,
     Krita,
+    /// Made in this app: a new brush, or an edit saved as new.
+    Mine,
     Imported,
 }
 
 impl Group {
+    /// The order the picker shows them in: what comes with the app, then
+    /// what the user made, then what they brought from Krita.
+    pub const ALL: [Group; 4] = [Group::App, Group::Krita, Group::Mine, Group::Imported];
+
+    /// Whether the user's own, so theirs to delete.
+    pub fn deletable(self) -> bool {
+        matches!(self, Group::Mine | Group::Imported)
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Group::App => "App",
             Group::Krita => "Krita",
+            Group::Mine => "My brushes",
             Group::Imported => "Imported",
         }
     }
@@ -122,23 +137,30 @@ impl Resources for Chain<'_> {
     }
 }
 
-/// Build `preset` with the tips `source` can reach, and the shipped ones
-/// (an edit may switch to one of those).
-fn build_edited(source: &Source, preset: &Preset) -> Result<PixelBrush, String> {
-    let r = match source {
-        Source::Folder(dir, _) => PixelBrush::from_preset(preset, &Chain(&FolderTips(dir), &defaults::DefaultTips)),
-        _ => PixelBrush::from_preset(preset, &defaults::DefaultTips),
+/// The tips an edit of `source` can use: those beside its preset, then the
+/// user's own (`user`, see [`BrushLibrary::add_tip`]), then the shipped
+/// ones.
+fn edit_tips<T>(source: &Source, user: Option<&Path>, f: impl FnOnce(&dyn Resources) -> T) -> T {
+    let shipped: &dyn Resources = &defaults::DefaultTips;
+    let user_tips = user.map(FolderTips);
+    let after: Chain = match &user_tips {
+        Some(u) => Chain(u, shipped),
+        None => Chain(shipped, shipped),
     };
-    r.map_err(|e| format!("{e:#}"))
+    match source {
+        Source::Folder(dir, _) => f(&Chain(&FolderTips(dir), &after)),
+        _ => f(&after),
+    }
 }
 
-/// A tip `source` can reach, or a shipped one.
-fn source_tip(source: &Source, file: &str) -> Option<Vec<u8>> {
-    let found = match source {
-        Source::Folder(dir, _) => Chain(&FolderTips(dir), &defaults::DefaultTips).tip(file).map(|c| c.into_owned()),
-        _ => defaults::DefaultTips.tip(file).map(|c| c.into_owned()),
-    };
-    found
+/// Build `preset` with the tips an edit of `source` can reach.
+fn build_edited(source: &Source, user: Option<&Path>, preset: &Preset) -> Result<PixelBrush, String> {
+    edit_tips(source, user, |r| PixelBrush::from_preset(preset, r)).map_err(|e| format!("{e:#}"))
+}
+
+/// A tip an edit of `source` can reach.
+fn source_tip(source: &Source, user: Option<&Path>, file: &str) -> Option<Vec<u8>> {
+    edit_tips(source, user, |r| r.tip(file).map(|c| c.into_owned()))
 }
 
 /// A Krita brush's S-stroke on paper: a saved preset's picture.
@@ -182,6 +204,22 @@ fn krita_picture(brush: Arc<PixelBrush>, size: u32) -> image::RgbaImage {
 
 /// Tip files that sit beside an imported preset.
 const TIP_EXTENSIONS: [&str; 3] = ["png", "gbr", "gih"];
+
+/// The shipped preset a new brush starts from: build-up, a bitmap tip. Its
+/// own settings are all set over (see [`BrushLibrary::new_brush`]); only
+/// what a brush maker leaves alone, like precision, comes from it.
+const NEW_BRUSH_BASE: &str = "krita/c)_Pencil-5_Tilted";
+
+/// `source.toml`'s origin for a brush made here: an edit saved as new, or a
+/// new brush on a tip.
+const EDITED_FROM: &str = "edited from ";
+const MADE_FROM: &str = "made from the tip ";
+
+/// A new brush's size, in pixels.
+const NEW_BRUSH_SIZE: f64 = 48.0;
+
+/// Krita's straight-line sensor curve.
+const IDENTITY_CURVE: &str = "0,0;1,1;";
 
 fn load_source(source: &Source) -> Result<PixelBrush, String> {
     match source {
@@ -266,11 +304,25 @@ fn scan_imported(root: &Path) -> Vec<Entry> {
             .find(|n| n.to_ascii_lowercase().ends_with(".kpp"));
         let Some(kpp) = kpp else { continue };
         let folder = dir.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        // Where it came from, as `source.toml` beside it says. A folder put
+        // there by hand has none, and counts as imported.
+        let origin = std::fs::read_to_string(dir.join("source.toml"))
+            .ok()
+            .and_then(|t| toml::from_str::<import::SourceInfo>(&t).ok())
+            .map(|i| i.origin)
+            .unwrap_or_default();
+        let (group, tooltip) = if let Some(from) = origin.strip_prefix(MADE_FROM) {
+            (Group::Mine, format!("Made here from the tip {from}"))
+        } else if let Some(from) = origin.strip_prefix(EDITED_FROM) {
+            (Group::Mine, format!("Edited here from {from}"))
+        } else {
+            (Group::Imported, format!("Imported from Krita: {kpp}"))
+        };
         out.push(Entry {
             id: format!("user/{folder}"),
             name: display_name(&kpp),
-            group: Group::Imported,
-            tooltip: format!("Imported from Krita: {kpp}"),
+            group,
+            tooltip,
             source: Source::Folder(dir, kpp),
             status: Status::Loading,
         });
@@ -417,7 +469,7 @@ impl BrushLibrary {
             return b.clone();
         }
         let built = match (self.entry(id), self.preset(id)) {
-            (Some(e), Some(p)) => build_edited(&e.source, &p.with_overrides(overrides)).map(Arc::new),
+            (Some(e), Some(p)) => build_edited(&e.source, self.user_tips().as_deref(), &p.with_overrides(overrides)).map(Arc::new),
             _ => Err(format!("no brush `{id}`")),
         };
         let mut edited = self.edited.borrow_mut();
@@ -445,6 +497,11 @@ impl BrushLibrary {
     /// Save entry `id` with `overrides` as a new imported preset called
     /// `name`, carrying its tip, and return the new entry's id.
     pub fn save_as_new(&mut self, id: &str, overrides: &[(String, String)], name: &str) -> anyhow::Result<String> {
+        self.save_new(id, overrides, name, format!("{EDITED_FROM}{id}"))
+    }
+
+    /// [`save_as_new`](Self::save_as_new), noting `origin` beside it.
+    fn save_new(&mut self, id: &str, overrides: &[(String, String)], name: &str, origin: String) -> anyhow::Result<String> {
         use crate::tools::krita::{edit, kpp_write};
         let root = self.root.clone().ok_or_else(|| anyhow::anyhow!("there is no brushes folder to save into"))?;
         let source = self.entry(id).ok_or_else(|| anyhow::anyhow!("no brush `{id}`"))?.source.clone();
@@ -453,15 +510,16 @@ impl BrushLibrary {
         let def = p.string("brush_definition").unwrap_or_default();
         if let Some(file) = edit::attr(&def, "Brush", "filename").filter(|f| !f.is_empty()) {
             if !p.resources.iter().any(|r| r.kind == "brushes" && r.filename == file) {
-                let data = source_tip(&source, &file).ok_or_else(|| anyhow::anyhow!("the tip `{file}` is missing"))?;
+                let data = source_tip(&source, self.user_tips().as_deref(), &file)
+                    .ok_or_else(|| anyhow::anyhow!("the tip `{file}` is missing"))?;
                 kpp_write::embed_tip(&mut p, &file, data);
             }
         }
-        let brush = build_edited(&source, &p).map_err(|e| anyhow::anyhow!(e))?;
+        let brush = build_edited(&source, self.user_tips().as_deref(), &p).map_err(|e| anyhow::anyhow!(e))?;
         let kpp = kpp_write::write(&p, &krita_picture(Arc::new(brush), 128))?;
         let file = format!("{}.kpp", import::folder_name(&p.name));
         let info = import::SourceInfo {
-            origin: format!("edited from {id}"),
+            origin,
             file: file.clone(),
             hash: format!("{:016x}", import::hash(&kpp)),
         };
@@ -474,7 +532,11 @@ impl BrushLibrary {
     /// ones, and any beside an imported preset.
     pub fn tips_for(&self, id: &str) -> Vec<String> {
         let mut tips: Vec<String> = defaults::TIPS.iter().map(|s| s.to_string()).collect();
-        if let Some(Entry { source: Source::Folder(dir, _), .. }) = self.entry(id) {
+        let beside = match self.entry(id) {
+            Some(Entry { source: Source::Folder(dir, _), .. }) => Some(dir.clone()),
+            _ => None,
+        };
+        for dir in beside.into_iter().chain(self.user_tips()) {
             for f in std::fs::read_dir(dir).into_iter().flatten().flatten() {
                 let name = f.file_name().to_string_lossy().into_owned();
                 let ext = name.rsplit('.').next().unwrap_or_default().to_ascii_lowercase();
@@ -486,13 +548,135 @@ impl BrushLibrary {
         tips
     }
 
+    /// Where the tips the user makes are kept: `<brushes>/.tips/`, which
+    /// the scan for imported presets skips.
+    fn user_tips(&self) -> Option<PathBuf> {
+        self.root.as_ref().map(|r| r.join(".tips"))
+    }
+
+    /// Keep `coverage` (255 paints) as a tip any brush can be edited to
+    /// use, named after `hint`. Returns its file name.
+    pub fn add_tip(&mut self, hint: &str, coverage: &image::GrayImage) -> anyhow::Result<String> {
+        let dir = self.user_tips().ok_or_else(|| anyhow::anyhow!("there is no brushes folder to keep tips in"))?;
+        let tip = tips::tip_from_coverage(coverage).ok_or_else(|| anyhow::anyhow!("there is nothing in it to make a tip of"))?;
+        let png = tips::tip_png(&tip)?;
+        std::fs::create_dir_all(&dir)?;
+        // Not over a tip that is there, nor one a shipped preset names.
+        let name = tips::tip_file_name(hint, |n| dir.join(n).exists() || defaults::TIPS.contains(&n));
+        let part = dir.join(format!(".{name}.part"));
+        std::fs::write(&part, png)?;
+        std::fs::rename(&part, dir.join(&name))?;
+        Ok(name)
+    }
+
+    /// The tips the user made, by file name, sorted.
+    pub fn user_tip_files(&self) -> Vec<String> {
+        let Some(dir) = self.user_tips() else { return Vec::new() };
+        let mut out: Vec<String> = std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|f| f.file_name().to_string_lossy().into_owned())
+            .filter(|n| !n.starts_with('.') && n.to_ascii_lowercase().ends_with(".png"))
+            .collect();
+        out.sort_by_key(|n| n.to_lowercase());
+        out
+    }
+
+    /// A tip of the user's by file name, as a path, refusing anything that
+    /// would reach outside their tips folder.
+    fn user_tip_path(&self, file: &str) -> anyhow::Result<PathBuf> {
+        let dir = self.user_tips().ok_or_else(|| anyhow::anyhow!("there is no brushes folder"))?;
+        let name = Path::new(file).file_name().filter(|n| n.to_string_lossy() == file && !file.starts_with('.'));
+        name.map(|n| dir.join(n)).ok_or_else(|| anyhow::anyhow!("`{file}` is not one of your tips"))
+    }
+
+    /// Give tip `file` the name `name` (tidied, `.png` added). Brushes
+    /// already saved keep their own copy of it, under the old name. Returns
+    /// the new file name.
+    pub fn rename_tip(&mut self, file: &str, name: &str) -> anyhow::Result<String> {
+        let from = self.user_tip_path(file)?;
+        if !from.is_file() {
+            anyhow::bail!("there is no tip `{file}`");
+        }
+        let dir = from.parent().map(Path::to_path_buf).unwrap_or_default();
+        let wanted = tips::tip_file_name(name.trim().trim_end_matches(".png"), |_| false);
+        if wanted == file {
+            return Ok(wanted);
+        }
+        if dir.join(&wanted).exists() || defaults::TIPS.contains(&wanted.as_str()) {
+            anyhow::bail!("a tip called `{wanted}` is there already");
+        }
+        std::fs::rename(&from, dir.join(&wanted))?;
+        Ok(wanted)
+    }
+
+    /// Delete the user's tip `file`, for good. Brushes already saved keep
+    /// their own copy.
+    pub fn delete_tip(&mut self, file: &str) -> anyhow::Result<()> {
+        std::fs::remove_file(self.user_tip_path(file)?)?;
+        Ok(())
+    }
+
+    /// A new brush called `name` painting with tip file `tip`: build-up,
+    /// size and opacity from pressure, the tip turned to the stroke's
+    /// direction, close spacing. Saved like any edited brush, so it is a
+    /// Krita preset of its own under Imported. Returns its id.
+    pub fn new_brush(&mut self, name: &str, tip: &str) -> anyhow::Result<String> {
+        use crate::tools::krita::{edit, options};
+        let base_id = NEW_BRUSH_BASE;
+        let base = self.preset(base_id).ok_or_else(|| anyhow::anyhow!("no preset `{base_id}`"))?;
+        let mut o = Vec::new();
+        // At NEW_BRUSH_SIZE across to start with, whatever the picture's
+        // size: the size slider takes it from there.
+        let dir = self.user_tips().ok_or_else(|| anyhow::anyhow!("there is no brushes folder"))?;
+        let (w, h) = image::image_dimensions(dir.join(tip))?;
+        let scale = NEW_BRUSH_SIZE / w.max(h).max(1) as f64;
+        let def = edit::bitmap_tip_definition(tip, "0.08", "0", "1");
+        let def = edit::set_attr(&def, "Brush", "scale", &edit::num(scale));
+        edit::set(&base, &mut o, "brush_definition", def);
+        edit::set(&base, &mut o, "requiredBrushFile", tip.to_owned());
+        edit::set(&base, &mut o, "requiredBrushFilesList", tip.to_owned());
+        edit::set(&base, &mut o, "PaintOpAction", "1".into());
+        edit::set(&base, &mut o, "Texture/Pattern/Enabled", "false".into());
+        // (option, sensor it follows, or off)
+        let plan = [
+            (options::SIZE, Some("pressure")),
+            (options::OPACITY, Some("pressure")),
+            (options::ROTATION, Some("drawingangle")),
+            (options::RATIO, None),
+            (options::SCATTER, None),
+            (options::MIRROR, None),
+            (options::HUE, None),
+            (options::SATURATION, None),
+            (options::VALUE, None),
+        ];
+        for (spec, follows) in plan {
+            let mut d = base.option_data(&spec)?;
+            d.checked = follows.is_some();
+            d.use_curve = true;
+            d.use_same_curve = false;
+            d.curve_mode = 0;
+            d.strength = spec.max;
+            for s in &mut d.slots {
+                s.active = Some(s.id) == follows || (follows.is_none() && s.id == "pressure");
+                s.curve = IDENTITY_CURVE.to_owned();
+                s.angle_offset = 0;
+                s.fan_corners_enabled = false;
+                s.locked_angle_mode = false;
+            }
+            edit::set_all(&base, &mut o, d.write(&spec));
+        }
+        self.save_new(base_id, &o, name, format!("{MADE_FROM}{tip}"))
+    }
+
     pub fn thumbnail(&self, id: &str) -> Option<&egui::ColorImage> {
         self.thumbs.get(id)
     }
 
     /// Re-read the imported folder, after an import.
     pub fn rescan(&mut self) {
-        self.entries.retain(|e| e.group != Group::Imported);
+        self.entries.retain(|e| !e.group.deletable());
         self.brushes.borrow_mut().retain(|id, _| !id.starts_with("user/"));
         self.presets.borrow_mut().retain(|id, _| !id.starts_with("user/"));
         self.edited.borrow_mut().retain(|(id, _, _)| !id.starts_with("user/"));
@@ -502,6 +686,26 @@ impl BrushLibrary {
             self.entries.extend(scan_imported(root));
         }
         self.start_loading();
+    }
+
+    /// Delete a brush the user made or imported: its folder goes, preset
+    /// and all, for good. What comes with the app can't be deleted.
+    pub fn delete(&mut self, id: &str) -> anyhow::Result<()> {
+        let e = self.entry(id).ok_or_else(|| anyhow::anyhow!("no brush `{id}`"))?;
+        if !e.group.deletable() {
+            anyhow::bail!("`{}` comes with the app and can't be deleted", e.name);
+        }
+        let Source::Folder(dir, _) = &e.source else {
+            anyhow::bail!("`{}` has no folder of its own", e.name);
+        };
+        // Only ever a folder straight inside the brushes folder.
+        let root = self.root.as_deref().ok_or_else(|| anyhow::anyhow!("there is no brushes folder"))?;
+        if dir.parent() != Some(root) || dir.file_name().map_or(true, |n| n.to_string_lossy().starts_with('.')) {
+            anyhow::bail!("`{}` is not a brush folder", dir.display());
+        }
+        std::fs::remove_dir_all(dir)?;
+        self.rescan();
+        Ok(())
     }
 
     /// Where imported presets live.
@@ -586,10 +790,125 @@ pub(crate) mod tests {
         assert!(!dir.join("gradient.png").exists(), "the tip travels inside the preset");
         settle(&mut lib);
         assert_eq!(lib.entry(&new_id).unwrap().status, Status::Ready);
+        assert_eq!(lib.entry(&new_id).unwrap().group, Group::Mine, "an edit saved here is the user's own");
         let saved = lib.brush(&new_id).unwrap();
         assert!(saved.wash);
         assert_eq!(saved.diameter(), b.diameter());
         assert!(lib.thumbnail(&new_id).is_some(), "its picture is the engine's stroke");
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// A picture becomes a tip any edit can pick, and a new brush on it
+    /// paints: build-up, turned to the stroke's direction, at the new-brush
+    /// size, with the tip inside its own preset.
+    #[test]
+    fn a_new_brush_is_made_from_a_tip() {
+        use crate::tools::krita::sensors::SensorKind;
+        let root = crate::brush_library::import::tests::tmp("new-brush");
+        let mut lib = BrushLibrary::new(Some(root.clone()));
+        let mut cov = image::GrayImage::new(300, 120);
+        for y in 20..100 {
+            for x in 10..290 {
+                cov.put_pixel(x, y, image::Luma([(x * 255 / 300) as u8 + 1]));
+            }
+        }
+        let tip = lib.add_tip("char coal", &cov).unwrap();
+        assert_eq!(tip, "char_coal.png");
+        assert_eq!(lib.add_tip("char coal", &cov).unwrap(), "char_coal-2.png", "never over a tip that is there");
+        assert!(lib.tips_for("krita/c)_Pencil-5_Tilted").contains(&tip), "any brush can switch to it");
+        assert!(lib.add_tip("empty", &image::GrayImage::new(4, 4)).is_err());
+
+        let id = lib.new_brush("Charcoal", &tip).unwrap();
+        assert_eq!(id, "user/Charcoal");
+        let b = lib.brush(&id).unwrap();
+        assert!(!b.wash && !b.erase);
+        assert!((b.diameter() - NEW_BRUSH_SIZE).abs() < 0.5, "{}", b.diameter());
+        assert!(b.rotation.checked);
+        let follows: Vec<SensorKind> = b.rotation.sensors.iter().map(|s| s.kind).collect();
+        assert_eq!(follows, vec![SensorKind::DrawingAngle { offset: 0 }]);
+        assert!(b.size.checked && b.size.sensors.iter().all(|s| s.kind == SensorKind::Pressure));
+        assert!(b.texture.is_none() && !b.scatter.checked && !b.mirror.checked && !b.hue.checked);
+
+        // The tip travels inside the preset: it loads without the tips.
+        std::fs::remove_dir_all(root.join(".tips")).unwrap();
+        lib.rescan();
+        settle(&mut lib);
+        assert_eq!(lib.entry(&id).unwrap().status, Status::Ready);
+        assert!(lib.entries.iter().all(|e| !e.id.contains(".tips")), "the tips folder is not a brush");
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// What the user made sits in My brushes, what they brought from Krita
+    /// in Imported; either can be deleted, folder and all, and nothing that
+    /// comes with the app can.
+    #[test]
+    fn made_and_imported_brushes_group_apart_and_delete() {
+        let root = crate::brush_library::import::tests::tmp("delete");
+        // An import, as the Krita importer leaves one.
+        let dir = root.join("Basic");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("b)_Basic-2_Opacity.kpp"), defaults::kpp("b)_Basic-2_Opacity.kpp").unwrap()).unwrap();
+        let info = import::SourceInfo {
+            origin: "C:/Users/x/AppData/Roaming/krita/paintoppresets".into(),
+            file: "b)_Basic-2_Opacity.kpp".into(),
+            hash: "0".into(),
+        };
+        std::fs::write(dir.join("source.toml"), toml::to_string(&info).unwrap()).unwrap();
+        let mut lib = BrushLibrary::new(Some(root.clone()));
+        let tip = lib.add_tip("dot", &image::GrayImage::from_pixel(20, 20, image::Luma([255]))).unwrap();
+        let made = lib.new_brush("Dot", &tip).unwrap();
+        let edited = lib.save_as_new("krita/c)_Pencil-5_Tilted", &[], "Pencil copy").unwrap();
+        settle(&mut lib);
+        assert_eq!(lib.entry("user/Basic").unwrap().group, Group::Imported);
+        assert_eq!(lib.entry(&made).unwrap().group, Group::Mine);
+        assert_eq!(lib.entry(&edited).unwrap().group, Group::Mine);
+        assert!(lib.entry(&made).unwrap().tooltip.contains("dot.png"), "{}", lib.entry(&made).unwrap().tooltip);
+        assert_eq!(Group::ALL, [Group::App, Group::Krita, Group::Mine, Group::Imported], "the user's own after the app's, before Krita's");
+
+        // The app's own stay.
+        assert!(lib.delete("app/Pencil").is_err());
+        assert!(lib.delete("krita/c)_Pencil-5_Tilted").is_err());
+        assert!(lib.entry("krita/c)_Pencil-5_Tilted").is_some());
+
+        lib.delete(&made).unwrap();
+        lib.delete("user/Basic").unwrap();
+        assert!(lib.entry(&made).is_none() && lib.entry("user/Basic").is_none());
+        assert!(!dir.exists() && !root.join("Dot").exists());
+        assert!(lib.brush(&made).is_none(), "nothing cached paints it");
+        assert!(lib.entry(&edited).is_some(), "only what was asked goes");
+        assert!(root.join(".tips").join(&tip).is_file(), "its tip stays for other brushes");
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// The user's tips list by name; one renames (never over another, never
+    /// out of the folder), one deletes, and nothing outside the tips folder
+    /// can be reached that way.
+    #[test]
+    fn user_tips_rename_and_delete() {
+        let root = crate::brush_library::import::tests::tmp("tips");
+        let mut lib = BrushLibrary::new(Some(root.clone()));
+        let ink = image::GrayImage::from_pixel(10, 10, image::Luma([255]));
+        let a = lib.add_tip("Selection", &ink).unwrap();
+        let b = lib.add_tip("Selection", &ink).unwrap();
+        std::fs::write(root.join(".tips").join(".half.png.part"), b"x").unwrap();
+        assert_eq!(lib.user_tip_files(), vec![b.clone(), a.clone()], "by name; the unfinished file is not a tip");
+
+        let c = lib.rename_tip(&b, "  Owl grain ").unwrap();
+        assert_eq!(c, "Owl_grain.png");
+        assert!(root.join(".tips").join(&c).is_file() && !root.join(".tips").join(&b).exists());
+        assert!(lib.rename_tip(&a, "Owl grain").is_err(), "not over another");
+        assert!(lib.rename_tip(&a, "gradient").is_err(), "not over a shipped tip's name");
+        assert_eq!(lib.rename_tip(&a, "../../x").unwrap(), "x.png", "a name, not a path");
+
+        // A brush made on a tip keeps it after the tip is gone.
+        let id = lib.new_brush("Owl", &c).unwrap();
+        lib.delete_tip(&c).unwrap();
+        assert!(lib.delete_tip("../Owl/Owl.kpp").is_err());
+        assert!(lib.delete_tip(".tips").is_err());
+        assert_eq!(lib.user_tip_files(), vec!["x.png".to_owned()]);
+        lib.rescan();
+        settle(&mut lib);
+        assert_eq!(lib.entry(&id).unwrap().status, Status::Ready, "its own copy paints");
         std::fs::remove_dir_all(&root).ok();
     }
 

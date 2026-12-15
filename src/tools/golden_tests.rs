@@ -431,6 +431,69 @@ fn cases() -> Vec<Case> {
         }
     }
 
+    // Mirror and colour jitter (added with the brush maker), on Pencil-5's
+    // bitmap tip and Ink-1 Precision, both build-up, each driven by a random sensor
+    // so the seeded draws are pinned too.
+    for (short, name) in [("Pencil-5", "c)_Pencil-5_Tilted.kpp"), ("Ink-1", "d)_Ink-1_Precision.kpp")] {
+        use crate::tools::krita::curve::CubicCurve;
+        use crate::tools::krita::sensors::{CurveOption, Sensor, SensorKind};
+        use crate::tools::krita::{defaults, PixelBrush};
+        let fuzzy = |strength: f64| CurveOption {
+            checked: true,
+            use_curve: true,
+            curve_mode: 0,
+            strength,
+            min: 0.0,
+            max: 1.0,
+            sensors: vec![Sensor::new(SensorKind::FuzzyPerDab, &CubicCurve::parse("0,0;1,1;").unwrap())],
+            fan_corners: None,
+        };
+        let load = || PixelBrush::load(&defaults::kpp(name).unwrap(), &defaults::DefaultTips).unwrap();
+        let mut mirrored = load();
+        assert!(!mirrored.wash, "{name}: colour jitter paints in build-up only");
+        mirrored.mirror = fuzzy(1.0);
+        mirrored.mirror_axes = (true, false);
+        let mut jittered = load();
+        jittered.hue = fuzzy(0.3);
+        jittered.saturation = fuzzy(0.8);
+        jittered.value = fuzzy(0.6);
+        for (what, brush) in [("mirror", Arc::new(mirrored)), ("hsv", Arc::new(jittered))] {
+            let settings = BrushSettings {
+                radius: (brush.diameter() / 2.0).min(24.0) as f32,
+                color: [30, 60, 90, 255],
+                mode: BrushMode::Krita,
+                ..BrushSettings::default()
+            };
+            for (cond, ground, input) in [("clear", Ground::Clear, "s"), ("stripes", Ground::Stripes, "line")] {
+                let (brush, settings) = (brush.clone(), settings.clone());
+                out.push(Case {
+                    name: format!("krita-{what}/{short}/{input}/{cond}"),
+                    rcp: true,
+                    run: Box::new(move || {
+                        let mut c = canvas(ground);
+                        let pre = c.pixels().into_owned();
+                        let mut ws = StrokeWorkspace::new();
+                        ws.begin(W, H, &settings);
+                        let mut b = StrokeBuilder::new_with_krita(
+                            settings.clone(),
+                            ActiveTool::PENCIL,
+                            1.0,
+                            SmoothingOptions::default(),
+                            brush.clone(),
+                        );
+                        b.seed_random(1);
+                        for s in gesture(input) {
+                            b.push(s);
+                            b.flush(&mut c, &mut ws, &pre);
+                        }
+                        b.finish(&mut c, &mut ws, &pre);
+                        c
+                    }),
+                });
+            }
+        }
+    }
+
     // The Shape tool shares the ribbon workspace.
     for kind in [ShapeKind::Line, ShapeKind::Rect, ShapeKind::Ellipse] {
         for (cond, hold) in [("clear", Hold::Free), ("sel", Hold::Selection)] {

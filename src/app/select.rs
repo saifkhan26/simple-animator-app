@@ -1127,6 +1127,33 @@ impl AppState {
         }
     }
 
+    /// Whether anything is selected, lifted or not.
+    pub fn has_selection(&self) -> bool {
+        self.selection.is_some() || self.sel_mask.is_some()
+    }
+
+    /// The active drawing's selected pixels as a brush tip's coverage (255
+    /// paints): how opaque they are, whatever their colour. A float gives
+    /// what it shows. `None` with nothing selected.
+    pub fn selection_coverage(&mut self) -> Option<image::GrayImage> {
+        let (w, h, pixels) = if let Some(sel) = &self.selection {
+            let (mask, pixels) = sel.bake().unwrap_or_else(|| (sel.mask.clone(), sel.pixels.clone()));
+            (mask.w, mask.h, pixels)
+        } else {
+            self.sel_mask.as_ref()?;
+            let li = self.project.current_layer;
+            let id = self.project.layers.get(li)?.resolve(self.project.current_frame)?;
+            let clip = self.layer_cell_mask(li)?;
+            let canvas = self.project.cell(id)?;
+            let s = Selection::new(id, canvas, (*clip).clone(), Placement::default());
+            (s.mask.w, s.mask.h, s.pixels)
+        };
+        if w == 0 || h == 0 {
+            return None;
+        }
+        image::GrayImage::from_raw(w, h, pixels.chunks_exact(4).map(|p| p[3]).collect())
+    }
+
     /// Drop the clipboard pixels in as a float, so they can be placed before
     /// they land. Pixels copied off one layer go onto the active drawing,
     /// across frames and layers alike. Copied off several, each layer's go
