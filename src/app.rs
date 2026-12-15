@@ -38,7 +38,7 @@ use eframe::CreationContext;
 use egui::{Color32, ColorImage, TextureHandle, TextureOptions};
 
 use crate::brush_library::BrushLibrary;
-use crate::color::{ColorFormat, ColorMix, Harmony, HarmonySet};
+use crate::color::{ColorFormat, ColorMix, Harmony, HarmonyRepr, HarmonySet, LegacyHarmony};
 use crate::doc::camera::{CamGrab, Camera, Ease};
 use crate::doc::canvas::{par_rows, Canvas, DirtyRect};
 use crate::doc::layer::{CellId, TrackSample};
@@ -562,9 +562,12 @@ struct UiPrefs {
     /// them from project to project.
     bg_color: [f32; 3],
     bg_opacity: f32,
-    /// The Color panel's harmony scheme. Only the scheme persists: the set
-    /// is rebuilt around the brush colour each launch.
-    harmony: Harmony,
+    /// The harmony scheme as builds before free points name it, still
+    /// written so they keep reading these prefs. Read only when
+    /// `harmony_set` is missing.
+    harmony: LegacyHarmony,
+    /// The harmony set: its scheme, base and points as they were left.
+    harmony_set: HarmonyRepr,
     /// The camera frame size last set. The size itself lasts only for the
     /// session, so this is what brings it back with one click the next time.
     last_camera_size: Option<(u32, u32)>,
@@ -727,7 +730,8 @@ impl Default for UiPrefs {
             tint_outside: false,
             bg_color: DEFAULT_BG_COLOR,
             bg_opacity: 1.0,
-            harmony: Harmony::default(),
+            harmony: LegacyHarmony::default(),
+            harmony_set: HarmonyRepr::default(),
             last_camera_size: None,
             hidden_panels: Vec::new(),
             panel_layout_gen: 0,
@@ -1403,8 +1407,8 @@ pub struct AppState {
     /// The last size swap: the tool whose sizes it was, the size swapped to,
     /// and the one swapped from, which the next swap goes back to.
     size_swap: Option<(ActiveTool, f32, f32)>,
-    /// The Color panel's harmony set. Its scheme is a workspace preference;
-    /// the base follows the brush colour.
+    /// The Color panel's harmony set, kept in the prefs as it was left; the
+    /// base follows the brush colour.
     pub harmony: HarmonySet,
     /// The Color mix panel's corners and grid. A workspace preference, like
     /// `palette`.
@@ -2072,10 +2076,10 @@ impl AppState {
             palette: prefs.palette,
             brush_sizes: other_sizes,
             size_swap: None,
-            harmony: {
+            harmony: HarmonySet::from_repr(&prefs.harmony_set).unwrap_or_else(|| {
                 let c = first_brush.color;
-                HarmonySet::new(prefs.harmony, [c[0], c[1], c[2]])
-            },
+                HarmonySet::new(Harmony::from_legacy(prefs.harmony), [c[0], c[1], c[2]])
+            }),
             color_mix: prefs.color_mix.clamped(),
             color_format: ColorFormat::from_key(&prefs.color_format),
             project_presets: prefs.project_presets,
@@ -8549,7 +8553,8 @@ impl eframe::App for AppState {
                 tint_outside: self.tint_outside,
                 bg_color: self.bg_color,
                 bg_opacity: self.bg_opacity,
-                harmony: self.harmony.scheme,
+                harmony: self.harmony.scheme.legacy(),
+                harmony_set: self.harmony.repr(),
                 last_camera_size: self.last_camera_size,
                 hidden_panels: self.hidden_panels.iter().copied().filter(|&p| p != PanelId::Mix).collect(),
                 panel_layout_gen: self.panel_layout_gen,
@@ -12672,6 +12677,32 @@ mod tests {
         st.save(&mut storage);
         let saved: UiPrefs = eframe::get_value(&storage, UI_PREFS_KEY).unwrap();
         assert_eq!(saved.wand.gap, 9);
+    }
+
+    /// The harmony set comes back as it was left: moved points, locks and
+    /// all. Prefs from before free points start the scheme they named, and
+    /// the old field is still written in names those builds know.
+    #[test]
+    fn the_harmony_set_is_kept_in_the_prefs() {
+        use eframe::App as _;
+        let mut st = AppState::for_test();
+        st.harmony.set_scheme(Harmony::DoubleSplit);
+        st.harmony.move_member(3, 77.0, 0.25);
+        st.harmony.toggle_lock(1);
+        st.harmony.set_member_lightness(4, 0.8);
+        let mut storage = MemStorage::default();
+        st.save(&mut storage);
+        let saved: UiPrefs = eframe::get_value(&storage, UI_PREFS_KEY).expect("prefs");
+        assert_eq!(saved.harmony, LegacyHarmony::Tetradic, "the nearest old scheme");
+        let back = AppState::with_prefs(saved, 8192, None);
+        assert_eq!(back.harmony.scheme, Harmony::DoubleSplit);
+        assert_eq!(back.harmony.members(), st.harmony.members());
+        assert!(back.harmony.is_locked(1));
+
+        let old: UiPrefs = toml::from_str("harmony = \"Tetradic\"").unwrap();
+        assert_eq!(old.harmony_set, HarmonyRepr::default());
+        let st = AppState::with_prefs(old, 8192, None);
+        assert_eq!(st.harmony.scheme, Harmony::Square);
     }
 
     /// The active layer and those with their onion on ghost — of those

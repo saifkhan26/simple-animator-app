@@ -996,9 +996,10 @@ mod tests {
         assert_eq!(&colors[..cap], &set[..]);
         assert_eq!(&colors[cap..], &st.palette[..]);
 
-        // Straight down on the inner ring: the second of the pair.
+        // A fifth of the way round the inner ring: the second of the five.
+        let a = 72f32.to_radians();
         st.begin_button_drag(ButtonDrag::SwatchPie, AT);
-        st.button_drag_to(AT + vec2(0.0, 50.0));
+        st.button_drag_to(AT + vec2(a.sin(), -a.cos()) * 50.0);
         st.end_button_drag();
         let [r, g, b] = set[1];
         assert_eq!(st.brush.color, [r, g, b, 255]);

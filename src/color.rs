@@ -246,206 +246,382 @@ fn percent(p: &str) -> Option<f32> {
     (0.0..=100.0).contains(&v).then_some(v / 100.0)
 }
 
-/// Which colours the Color panel offers alongside the base.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// Which layout the harmony set starts from. Every scheme lays five points
+/// round the base, numbered 1, 2, base, 4, 5 in the panel; after that each
+/// point moves on its own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Harmony {
+    /// Neighbours either side of the base.
+    Analogous,
+    /// The base hue at other saturations and lightnesses.
+    Monochromatic,
+    /// Three hues a third of the wheel apart.
+    Triad,
     /// The base and the hue opposite it.
     #[default]
     Complementary,
-    /// Five lightnesses of the base hue, darkest first.
-    Monochromatic,
-    /// The base flanked by its neighbours on the wheel.
-    Analogous,
-    /// Three hues a third of the wheel apart.
-    Triadic,
-    /// Two complementary pairs: the base, a hue beside it, and their
-    /// opposites — a rectangle on the wheel.
-    Tetradic,
+    /// The base and the two hues either side of its opposite.
+    SplitComplementary,
+    /// Two hues either side of the base, and their opposites.
+    DoubleSplit,
+    /// Four hues a quarter of the wheel apart.
+    Square,
+    /// A neighbour of the base, and two hues either side of its opposite.
+    Compound,
+    /// The base at lighter and darker steps.
+    Shades,
 }
+
+/// How many points a harmony set has, and which one is the base.
+pub const POINTS: usize = 5;
+pub const BASE: usize = 2;
 
 impl Harmony {
     /// In the order the scheme picker lists them.
-    pub const ALL: [Harmony; 5] = [
-        Harmony::Complementary,
-        Harmony::Monochromatic,
+    pub const ALL: [Harmony; 9] = [
         Harmony::Analogous,
-        Harmony::Triadic,
-        Harmony::Tetradic,
+        Harmony::Monochromatic,
+        Harmony::Triad,
+        Harmony::Complementary,
+        Harmony::SplitComplementary,
+        Harmony::DoubleSplit,
+        Harmony::Square,
+        Harmony::Compound,
+        Harmony::Shades,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
-            Harmony::Complementary => "Complementary",
-            Harmony::Monochromatic => "Monochromatic",
             Harmony::Analogous => "Analogous",
-            Harmony::Triadic => "Triadic",
-            Harmony::Tetradic => "Tetradic",
+            Harmony::Monochromatic => "Monochromatic",
+            Harmony::Triad => "Triad",
+            Harmony::Complementary => "Complementary",
+            Harmony::SplitComplementary => "Split complementary",
+            Harmony::DoubleSplit => "Double split",
+            Harmony::Square => "Square",
+            Harmony::Compound => "Compound",
+            Harmony::Shades => "Shades",
         }
     }
 
-    /// Which member is the base. The flanked and stepped schemes put it in
-    /// the middle, so the swatch row reads left to right around it.
-    pub fn base_index(self) -> usize {
+    /// The name prefs keep it under.
+    pub fn key(self) -> &'static str {
         match self {
-            Harmony::Analogous => 1,
-            Harmony::Monochromatic => 2,
-            _ => 0,
+            Harmony::Analogous => "analogous",
+            Harmony::Monochromatic => "monochromatic",
+            Harmony::Triad => "triad",
+            Harmony::Complementary => "complementary",
+            Harmony::SplitComplementary => "split_complementary",
+            Harmony::DoubleSplit => "double_split",
+            Harmony::Square => "square",
+            Harmony::Compound => "compound",
+            Harmony::Shades => "shades",
         }
     }
 
-    pub fn len(self) -> usize {
+    /// The scheme kept as `key`; `None` for one this build doesn't know.
+    pub fn from_key(key: &str) -> Option<Harmony> {
+        Harmony::ALL.into_iter().find(|h| h.key() == key)
+    }
+
+    /// Where the four points other than the base start, from the base: hue
+    /// in degrees, then saturation and lightness added to the base's. In
+    /// the panel's order, 1, 2, 4, 5.
+    fn layout(self) -> [(f32, f32, f32); 4] {
         match self {
-            Harmony::Complementary => 2,
-            Harmony::Monochromatic => 5,
-            Harmony::Analogous | Harmony::Triadic => 3,
-            Harmony::Tetradic => 4,
+            Harmony::Analogous => [(-50.0, 0.0, 0.0), (-25.0, 0.0, 0.0), (25.0, 0.0, 0.0), (50.0, 0.0, 0.0)],
+            Harmony::Monochromatic => [(0.0, -0.5, 0.22), (0.0, -0.3, 0.1), (0.0, -0.15, -0.1), (0.0, -0.4, -0.2)],
+            Harmony::Triad => [(120.0, 0.0, 0.0), (120.0, -0.3, 0.12), (240.0, 0.0, 0.0), (240.0, -0.3, 0.12)],
+            Harmony::Complementary => {
+                [(180.0, 0.0, 0.0), (180.0, -0.35, 0.12), (180.0, -0.15, -0.12), (0.0, -0.4, 0.15)]
+            }
+            Harmony::SplitComplementary => {
+                [(150.0, 0.0, 0.0), (150.0, -0.3, 0.1), (210.0, 0.0, 0.0), (210.0, -0.3, 0.1)]
+            }
+            Harmony::DoubleSplit => [(-30.0, 0.0, 0.0), (30.0, 0.0, 0.0), (150.0, 0.0, 0.0), (210.0, 0.0, 0.0)],
+            Harmony::Square => [(90.0, 0.0, 0.0), (180.0, 0.0, 0.0), (270.0, 0.0, 0.0), (0.0, -0.4, 0.15)],
+            Harmony::Compound => [(30.0, 0.0, 0.0), (165.0, 0.0, 0.0), (195.0, 0.0, 0.0), (30.0, -0.35, 0.12)],
+            Harmony::Shades => [(0.0, 0.0, 0.3), (0.0, 0.0, 0.15), (0.0, 0.0, -0.15), (0.0, 0.0, -0.3)],
+        }
+    }
+
+    /// The nearest of the five schemes builds before free points had, for
+    /// the prefs field they read.
+    pub fn legacy(self) -> LegacyHarmony {
+        match self {
+            Harmony::Analogous => LegacyHarmony::Analogous,
+            Harmony::Monochromatic | Harmony::Shades => LegacyHarmony::Monochromatic,
+            Harmony::Triad => LegacyHarmony::Triadic,
+            Harmony::Square | Harmony::DoubleSplit => LegacyHarmony::Tetradic,
+            Harmony::Complementary | Harmony::SplitComplementary | Harmony::Compound => {
+                LegacyHarmony::Complementary
+            }
+        }
+    }
+
+    pub fn from_legacy(old: LegacyHarmony) -> Harmony {
+        match old {
+            LegacyHarmony::Complementary => Harmony::Complementary,
+            LegacyHarmony::Monochromatic => Harmony::Monochromatic,
+            LegacyHarmony::Analogous => Harmony::Analogous,
+            LegacyHarmony::Triadic => Harmony::Triad,
+            LegacyHarmony::Tetradic => Harmony::Square,
         }
     }
 }
 
-/// Spread limits, in degrees for the hue schemes and lightness for the
-/// monochrome step. The lower ends keep members from collapsing onto the base.
-pub const ANALOG_SPREAD: std::ops::RangeInclusive<f32> = 5.0..=90.0;
-pub const TETRA_SPREAD: std::ops::RangeInclusive<f32> = 15.0..=165.0;
-pub const MONO_STEP: std::ops::RangeInclusive<f32> = 0.02..=0.3;
-/// How far from black and white the monochrome steps may go, so the ends of
-/// a set stay colours rather than all turning into the same black.
-const MONO_L: std::ops::RangeInclusive<f32> = 0.03..=0.97;
+/// The schemes builds before free points offered, as their prefs name them.
+/// Still written, so those builds keep reading the prefs: a name they don't
+/// know would reset every other preference.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LegacyHarmony {
+    #[default]
+    Complementary,
+    Monochromatic,
+    Analogous,
+    Triadic,
+    Tetradic,
+}
 
-/// A harmony laid around a base colour, and which member the brush is on.
+/// How far from black and white a point other than the base goes, so the
+/// ends of a set stay colours rather than all turning into the same black.
+const POINT_L: std::ops::RangeInclusive<f32> = 0.03..=0.97;
+
+/// One of the four points beside the base: where it sits from the base, so
+/// it moves with the base and keeps its place in the set.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct HarmonyPoint {
+    /// Hue from the base's, in degrees.
+    pub dh: f32,
+    /// Saturation and lightness added to the base's.
+    pub ds: f32,
+    pub dl: f32,
+    /// Held where it is: moving the base, or another scheme, leaves it.
+    pub locked: bool,
+    /// The colour it is held at while locked.
+    pub abs_h: f32,
+    pub abs_s: f32,
+    pub abs_l: f32,
+}
+
+/// A harmony laid around a base colour, and which point the brush is on.
 ///
-/// The set is its own thing, not a view of the brush: picking a member sets
+/// The set is its own thing, not a view of the brush: picking a point sets
 /// the brush but leaves the set where it is, so you can hop between its
-/// colours while painting. It moves when you drag on the wheel, or when the
-/// brush colour changes from somewhere else ([`HarmonySet::rebase`]).
+/// colours while painting. Moving the base takes every point that isn't
+/// locked with it, keeping where each sits from the base in hue,
+/// saturation and lightness; moving any other point moves only that one.
+/// The base moves to the brush colour when that changes from somewhere
+/// else ([`HarmonySet::rebase`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct HarmonySet {
     pub scheme: Harmony,
     pub base: Hsl,
-    /// The member the brush is painting with.
+    /// The points by number; the base's slot, [`BASE`], is unused.
+    pub points: [HarmonyPoint; POINTS],
+    /// The point the brush is painting with.
     pub active: usize,
-    pub analog_spread: f32,
-    pub tetra_spread: f32,
-    pub mono_step: f32,
 }
 
 impl HarmonySet {
     pub fn new(scheme: Harmony, rgb: [u8; 3]) -> Self {
-        Self {
-            scheme,
-            base: Hsl::from_rgb(rgb),
-            active: scheme.base_index(),
-            analog_spread: 30.0,
-            tetra_spread: 60.0,
-            mono_step: 0.15,
+        let mut set = Self { scheme, base: Hsl::from_rgb(rgb), points: [HarmonyPoint::default(); POINTS], active: BASE };
+        set.lay_out();
+        set
+    }
+
+    /// Put every point that isn't locked where the scheme starts it.
+    fn lay_out(&mut self) {
+        let layout = self.scheme.layout();
+        for (i, (dh, ds, dl)) in [0, 1, 3, 4].into_iter().zip(layout) {
+            if !self.points[i].locked {
+                self.points[i] = HarmonyPoint { dh, ds, dl, ..HarmonyPoint::default() };
+            }
         }
     }
 
-    pub fn len(&self) -> usize {
-        self.scheme.len()
-    }
-
-    /// Switch scheme around the same base; the brush goes back to the base.
+    /// Switch scheme around the same base. Locked points stay; the brush
+    /// goes back to the base.
     pub fn set_scheme(&mut self, scheme: Harmony) {
         self.scheme = scheme;
-        self.active = scheme.base_index();
+        self.lay_out();
+        self.active = BASE;
     }
 
-    /// Hue of member `i` relative to the base.
-    fn offset(&self, i: usize) -> f32 {
-        let a = self.analog_spread;
-        let t = self.tetra_spread;
-        match (self.scheme, i) {
-            (Harmony::Complementary, 1) => 180.0,
-            (Harmony::Analogous, 0) => -a,
-            (Harmony::Analogous, 2) => a,
-            (Harmony::Triadic, 1) => 120.0,
-            (Harmony::Triadic, 2) => 240.0,
-            (Harmony::Tetradic, 1) => t,
-            (Harmony::Tetradic, 2) => 180.0,
-            (Harmony::Tetradic, 3) => 180.0 + t,
-            _ => 0.0,
+    /// Every point that isn't locked back where the scheme starts it.
+    pub fn reset(&mut self) {
+        self.lay_out();
+    }
+
+    /// Whether moving the points has left the scheme's layout: what Reset
+    /// would change.
+    pub fn moved(&self) -> bool {
+        let mut fresh = self.clone();
+        fresh.lay_out();
+        fresh.points != self.points
+    }
+
+    pub fn is_locked(&self, i: usize) -> bool {
+        i != BASE && self.points.get(i).is_some_and(|p| p.locked)
+    }
+
+    pub fn member(&self, i: usize) -> Hsl {
+        let i = i.min(POINTS - 1);
+        let (b, p) = (self.base, &self.points[i]);
+        if i == BASE {
+            return b;
+        }
+        if p.locked {
+            return Hsl { h: p.abs_h, s: p.abs_s, l: p.abs_l };
+        }
+        Hsl {
+            h: wrap_hue(b.h + p.dh),
+            s: (b.s + p.ds).clamp(0.0, 1.0),
+            l: (b.l + p.dl).clamp(*POINT_L.start(), *POINT_L.end()),
         }
     }
 
     pub fn members(&self) -> Vec<Hsl> {
-        let b = self.base;
-        if self.scheme == Harmony::Monochromatic {
-            return (-2i32..=2)
-                .map(|k| {
-                    // The base itself is never clamped, or a black base would
-                    // stop matching the brush it came from.
-                    let l = if k == 0 {
-                        b.l
-                    } else {
-                        (b.l + k as f32 * self.mono_step).clamp(*MONO_L.start(), *MONO_L.end())
-                    };
-                    Hsl { l, ..b }
-                })
-                .collect();
-        }
-        (0..self.len())
-            .map(|i| Hsl { h: wrap_hue(b.h + self.offset(i)), ..b })
-            .collect()
-    }
-
-    pub fn member(&self, i: usize) -> Hsl {
-        self.members()[i.min(self.len() - 1)]
+        (0..POINTS).map(|i| self.member(i)).collect()
     }
 
     pub fn active_rgb(&self) -> [u8; 3] {
         self.member(self.active).to_rgb()
     }
 
-    /// Paint with member `i`. The set stays put.
+    /// Paint with point `i`. The set stays put.
     pub fn pick(&mut self, i: usize) {
-        self.active = i.min(self.len() - 1);
+        self.active = i.min(POINTS - 1);
     }
 
-    /// Member `i` dragged to hue `h`, saturation `s` on the wheel (or typed
-    /// into the H/S fields). The fixed shapes turn as a whole; a flanking
-    /// member of Analogous or Tetradic opens or closes the spread instead,
-    /// with the base held. Saturation is shared, so it moves every member.
+    /// Point `i` dragged to hue `h`, saturation `s` on the wheel (or typed
+    /// into the H/S fields). The base takes every point that isn't locked
+    /// with it; any other point moves alone.
     pub fn move_member(&mut self, i: usize, h: f32, s: f32) {
-        let i = i.min(self.len() - 1);
-        self.base.s = s.clamp(0.0, 1.0);
-        match (self.scheme, i) {
-            (Harmony::Monochromatic, _) => self.base.h = wrap_hue(h),
-            (Harmony::Analogous, 0 | 2) => {
-                let side = if i == 0 { -1.0 } else { 1.0 };
-                let d = signed_hue(h - self.base.h) * side;
-                self.analog_spread = d.clamp(*ANALOG_SPREAD.start(), *ANALOG_SPREAD.end());
-            }
-            (Harmony::Tetradic, 1 | 3) => {
-                let from = if i == 3 { 180.0 } else { 0.0 };
-                let d = signed_hue(h - self.base.h - from);
-                self.tetra_spread = d.clamp(*TETRA_SPREAD.start(), *TETRA_SPREAD.end());
-            }
-            _ => self.base.h = wrap_hue(h - self.offset(i)),
+        let i = i.min(POINTS - 1);
+        let (h, s, b) = (wrap_hue(h), s.clamp(0.0, 1.0), self.base);
+        let p = &mut self.points[i];
+        if i == BASE {
+            (self.base.h, self.base.s) = (h, s);
+        } else if p.locked {
+            (p.abs_h, p.abs_s) = (h, s);
+        } else {
+            (p.dh, p.ds) = (signed_hue(h - b.h), s - b.s);
         }
         self.active = i;
     }
 
-    /// Member `i` set to lightness `l`. The hue schemes share one lightness;
-    /// a monochrome step other than the base sets the step size instead.
+    /// Point `i` set to lightness `l`. The base's takes the others with it,
+    /// as moving it on the wheel does.
     pub fn set_member_lightness(&mut self, i: usize, l: f32) {
-        let i = i.min(self.len() - 1);
-        let base = self.scheme.base_index();
-        if self.scheme == Harmony::Monochromatic && i != base {
-            let k = i as f32 - base as f32;
-            self.mono_step = ((l - self.base.l) / k).clamp(*MONO_STEP.start(), *MONO_STEP.end());
+        let i = i.min(POINTS - 1);
+        let l = l.clamp(0.0, 1.0);
+        let p = &mut self.points[i];
+        if i == BASE {
+            self.base.l = l;
+        } else if p.locked {
+            p.abs_l = l;
         } else {
-            self.base.l = l.clamp(0.0, 1.0);
+            p.dl = l - self.base.l;
         }
         self.active = i;
+    }
+
+    /// Lock point `i` where it is, or let it move with the base again from
+    /// where it is. The base has no lock: it is what the others follow.
+    pub fn toggle_lock(&mut self, i: usize) {
+        if i == BASE || i >= POINTS {
+            return;
+        }
+        let (m, b) = (self.member(i), self.base);
+        let p = &mut self.points[i];
+        if p.locked {
+            (p.dh, p.ds, p.dl) = (signed_hue(m.h - b.h), m.s - b.s, m.l - b.l);
+            p.locked = false;
+        } else {
+            (p.abs_h, p.abs_s, p.abs_l) = (m.h, m.s, m.l);
+            p.locked = true;
+        }
     }
 
     /// The brush colour changed from outside the panel (eyedropper, a
-    /// pinned swatch, Paste, a tool switch): rebuild the set around it.
+    /// pinned swatch, Paste, a tool switch): the base moves onto it, as if
+    /// dragged there, and the brush is on the base.
     pub fn rebase(&mut self, rgb: [u8; 3]) {
         self.base = Hsl::from_rgb_keeping(rgb, self.base);
-        self.active = self.scheme.base_index();
+        self.active = BASE;
     }
+
+    /// The set as prefs keep it.
+    pub fn repr(&self) -> HarmonyRepr {
+        HarmonyRepr {
+            scheme: self.scheme.key().to_owned(),
+            base: [self.base.h, self.base.s, self.base.l],
+            points: self
+                .points
+                .iter()
+                .map(|p| PointRepr {
+                    dh: p.dh,
+                    ds: p.ds,
+                    dl: p.dl,
+                    locked: p.locked,
+                    abs: [p.abs_h, p.abs_s, p.abs_l],
+                })
+                .collect(),
+        }
+    }
+
+    /// The set prefs kept, or `None` for prefs from before free points
+    /// (no scheme in it) or a scheme this build doesn't know.
+    pub fn from_repr(r: &HarmonyRepr) -> Option<Self> {
+        let scheme = Harmony::from_key(&r.scheme)?;
+        let unit = |v: f32| if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.5 };
+        let off = |v: f32| if v.is_finite() { v.clamp(-1.0, 1.0) } else { 0.0 };
+        let hue = |v: f32| if v.is_finite() { wrap_hue(v) } else { 0.0 };
+        let base = Hsl { h: hue(r.base[0]), s: unit(r.base[1]), l: unit(r.base[2]) };
+        let mut set = Self { scheme, base, points: [HarmonyPoint::default(); POINTS], active: BASE };
+        if r.points.len() == POINTS {
+            for (p, q) in set.points.iter_mut().zip(&r.points) {
+                *p = HarmonyPoint {
+                    dh: if q.dh.is_finite() { signed_hue(q.dh) } else { 0.0 },
+                    ds: off(q.ds),
+                    dl: off(q.dl),
+                    locked: q.locked,
+                    abs_h: hue(q.abs[0]),
+                    abs_s: unit(q.abs[1]),
+                    abs_l: unit(q.abs[2]),
+                };
+            }
+        } else {
+            set.lay_out();
+        }
+        Some(set)
+    }
+}
+
+/// [`HarmonySet`] in prefs: plain fields, which builds from before free
+/// points skip.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HarmonyRepr {
+    /// [`Harmony::key`]; empty in prefs written before free points.
+    pub scheme: String,
+    /// Hue, saturation and lightness.
+    pub base: [f32; 3],
+    /// All five, by number; the base's slot is unused.
+    pub points: Vec<PointRepr>,
+}
+
+/// [`HarmonyPoint`] in prefs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PointRepr {
+    pub dh: f32,
+    pub ds: f32,
+    pub dl: f32,
+    pub locked: bool,
+    /// Hue, saturation and lightness while locked.
+    pub abs: [f32; 3],
 }
 
 /// How many columns, and how many rows, a [`ColorMix`] can have.
@@ -664,86 +840,157 @@ mod tests {
     }
 
     #[test]
-    fn each_scheme_lays_its_hues_around_the_base() {
+    fn each_scheme_lays_five_points_round_the_base() {
         let base = Hsl::new(30.0, 0.6, 0.5).to_rgb();
         let h = Hsl::from_rgb(base).h.round();
         let mut set = HarmonySet::new(Harmony::Complementary, base);
-        assert_eq!(hues(&set), [h, h + 180.0]);
+        for scheme in Harmony::ALL {
+            set.pick(4);
+            set.set_scheme(scheme);
+            assert_eq!(set.members().len(), POINTS, "{scheme:?}");
+            assert_eq!(set.active_rgb(), base, "{scheme:?}: switching puts the brush on the base");
+            assert_eq!(Harmony::from_key(scheme.key()), Some(scheme));
+        }
         set.set_scheme(Harmony::Analogous);
-        assert_eq!(hues(&set), [h - 30.0, h, h + 30.0]);
-        set.set_scheme(Harmony::Triadic);
-        assert_eq!(hues(&set), [h, h + 120.0, h + 240.0]);
-        set.set_scheme(Harmony::Tetradic);
-        assert_eq!(hues(&set), [h, h + 60.0, h + 180.0, wrap_hue(h + 240.0)]);
-        set.set_scheme(Harmony::Monochromatic);
+        assert_eq!(hues(&set), [wrap_hue(h - 50.0), wrap_hue(h - 25.0), h, h + 25.0, h + 50.0]);
+        set.set_scheme(Harmony::Triad);
+        assert_eq!(hues(&set), [h + 120.0, h + 120.0, h, h + 240.0, h + 240.0]);
+        set.set_scheme(Harmony::DoubleSplit);
+        assert_eq!(hues(&set), [wrap_hue(h - 30.0), h + 30.0, h, h + 150.0, h + 210.0]);
+        set.set_scheme(Harmony::Shades);
         let ls: Vec<f32> = set.members().iter().map(|m| (m.l * 100.0).round()).collect();
-        assert_eq!(ls, [20.0, 35.0, 50.0, 65.0, 80.0]);
-        assert_eq!(set.active_rgb(), base, "switching scheme puts the brush on the base");
+        assert_eq!(ls, [80.0, 65.0, 50.0, 35.0, 20.0]);
+        assert!(set.members().iter().all(|m| (m.h - set.base.h).abs() < 0.01));
     }
 
     #[test]
     fn picking_a_member_leaves_the_set_in_place() {
         let mut set = HarmonySet::new(Harmony::Analogous, [200, 80, 40]);
         let before = set.members();
-        set.pick(2);
+        set.pick(4);
         assert_eq!(set.members(), before);
-        assert_eq!(set.active_rgb(), before[2].to_rgb());
+        assert_eq!(set.active_rgb(), before[4].to_rgb());
+    }
+
+    /// The base takes every point with it, each keeping where it sits from
+    /// the base.
+    #[test]
+    fn dragging_the_base_takes_the_set_with_it() {
+        let mut set = HarmonySet::new(Harmony::Triad, Hsl::new(0.0, 0.8, 0.5).to_rgb());
+        let before = set.members();
+        let ds = 0.6 - set.base.s;
+        set.move_member(BASE, 30.0, 0.6);
+        assert_eq!(set.active, BASE);
+        assert!(close(set.base.h, 30.0) && close(set.base.s, 0.6));
+        for i in [0, 1, 3, 4] {
+            let (was, now) = (before[i], set.member(i));
+            assert!(close(now.h, wrap_hue(was.h + 30.0)), "{i}: turned with the base");
+            assert!(close(now.s, (was.s + ds).max(0.0)) && close(now.l, was.l), "{i}: as far from the base as it was");
+        }
+        let dl = 0.3 - set.base.l;
+        set.set_member_lightness(BASE, 0.3);
+        assert!(close(set.member(1).l, before[1].l + dl), "and lightness too");
+    }
+
+    /// A set laid out round a grey brush takes colour when its base does,
+    /// rather than staying grey.
+    #[test]
+    fn a_set_laid_out_round_grey_takes_colour_with_its_base() {
+        let mut set = HarmonySet::new(Harmony::Complementary, [20, 20, 20]);
+        set.move_member(BASE, 0.0, 0.9);
+        set.set_member_lightness(BASE, 0.5);
+        let m = set.member(0);
+        assert!(close(m.h, 180.0) && close(m.s, 0.9) && close(m.l, 0.5), "{m:?}");
     }
 
     #[test]
-    fn dragging_a_fixed_member_turns_the_whole_set() {
-        let mut set = HarmonySet::new(Harmony::Triadic, Hsl::new(0.0, 1.0, 0.5).to_rgb());
-        set.move_member(1, 150.0, 0.4);
-        assert!(close(set.base.h, 30.0), "member 1 sits 120° on, so the base follows to 30°");
-        assert!(close(set.base.s, 0.4));
+    fn dragging_a_point_moves_only_it() {
+        let mut set = HarmonySet::new(Harmony::Triad, Hsl::new(0.0, 0.8, 0.5).to_rgb());
+        let before = set.members();
+        set.move_member(1, 200.0, 0.3);
         assert_eq!(set.active, 1);
-        assert!(close(set.member(1).h, 150.0));
-    }
-
-    #[test]
-    fn dragging_a_flank_opens_the_spread_and_holds_the_base() {
-        let mut set = HarmonySet::new(Harmony::Analogous, Hsl::new(100.0, 1.0, 0.5).to_rgb());
-        let h = set.base.h;
-        set.move_member(2, h + 45.0, 1.0);
-        assert!(close(set.base.h, h) && close(set.analog_spread, 45.0));
-        set.move_member(0, h - 120.0, 1.0);
-        assert!(close(set.analog_spread, 90.0), "clamped at the widest");
-        set.move_member(0, h + 10.0, 1.0);
-        assert!(close(set.analog_spread, 5.0), "past the base clamps at the narrowest");
-
-        let mut tet = HarmonySet::new(Harmony::Tetradic, Hsl::new(0.0, 1.0, 0.5).to_rgb());
-        tet.move_member(3, 180.0 + 80.0, 1.0);
-        assert!(close(tet.base.h, 0.0) && close(tet.tetra_spread, 80.0));
-        tet.move_member(2, 200.0, 1.0);
-        assert!(close(tet.base.h, 20.0), "the opposite of the base turns the set");
-    }
-
-    #[test]
-    fn a_monochrome_tick_sets_the_step() {
-        let mut set = HarmonySet::new(Harmony::Monochromatic, Hsl::new(0.0, 1.0, 0.5).to_rgb());
+        assert!(close(set.member(1).h, 200.0) && close(set.member(1).s, 0.3));
+        for i in [0, 2, 3, 4] {
+            assert_eq!(set.member(i), before[i], "{i} stays");
+        }
+        // It keeps where it sits from the base from then on.
+        set.move_member(BASE, 10.0, 0.8);
+        assert!(close(set.member(1).h, 210.0));
         set.set_member_lightness(4, 0.9);
-        assert!(close(set.mono_step, 0.2), "two steps up to 90% from 50%");
-        assert!(close(set.base.l, 0.5));
-        set.set_member_lightness(2, 0.4);
-        assert!(close(set.base.l, 0.4), "the base tick moves the base");
-        set.move_member(0, 90.0, 0.3);
-        assert!(set.members().iter().all(|m| close(m.h, 90.0) && close(m.s, 0.3)));
+        assert!(close(set.member(4).l, 0.9) && close(set.base.l, 0.5), "lightness is the point's own");
     }
 
     #[test]
-    fn a_black_monochrome_base_still_matches_the_brush() {
-        let mut set = HarmonySet::new(Harmony::Monochromatic, [0, 0, 0]);
+    fn a_locked_point_stays_put() {
+        let mut set = HarmonySet::new(Harmony::Complementary, Hsl::new(0.0, 0.8, 0.5).to_rgb());
+        set.toggle_lock(0);
+        let held = set.member(0);
+        set.move_member(BASE, 90.0, 0.8);
+        assert_eq!(set.member(0), held, "the base turning leaves it");
+        assert!(close(set.member(1).h, 270.0), "the unlocked one turned");
+        set.set_scheme(Harmony::Square);
+        assert_eq!(set.member(0), held, "another scheme leaves it");
+        set.move_member(0, 100.0, 0.5);
+        assert!(close(set.member(0).h, 100.0), "it can still be dragged");
+        set.toggle_lock(0);
+        set.move_member(BASE, 100.0, 0.8);
+        assert!(close(set.member(0).h, 110.0), "unlocked, it follows from where it was");
+        set.toggle_lock(BASE);
+        assert!(!set.is_locked(BASE), "the base has no lock");
+    }
+
+    #[test]
+    fn reset_puts_back_every_point_but_the_locked() {
+        let mut set = HarmonySet::new(Harmony::Analogous, Hsl::new(100.0, 0.8, 0.5).to_rgb());
+        let fresh = set.clone();
+        assert!(!set.moved());
+        set.move_member(0, 300.0, 0.2);
+        set.move_member(4, 10.0, 0.9);
+        set.toggle_lock(4);
+        assert!(set.moved());
+        let held = set.member(4);
+        set.reset();
+        assert_eq!(set.member(0), fresh.member(0));
+        assert_eq!(set.member(4), held);
+    }
+
+    #[test]
+    fn a_black_base_still_matches_the_brush() {
+        let mut set = HarmonySet::new(Harmony::Shades, [0, 0, 0]);
         set.rebase([0, 0, 0]);
         assert_eq!(set.active_rgb(), [0, 0, 0]);
     }
 
     #[test]
-    fn rebase_moves_the_set_onto_the_new_colour() {
+    fn rebase_moves_the_base_onto_the_new_colour() {
         let mut set = HarmonySet::new(Harmony::Analogous, [255, 0, 0]);
         set.pick(0);
+        let side = set.member(4);
         set.rebase([0, 0, 255]);
-        assert_eq!(set.active, 1);
+        assert_eq!(set.active, BASE);
         assert_eq!(set.active_rgb(), [0, 0, 255]);
-        assert!(close(set.base.h, 240.0));
+        assert!(close(set.member(4).h, 290.0), "turned with the base");
+        assert!(close(set.member(4).s, side.s) && close(set.member(4).l, side.l));
+    }
+
+    /// Prefs keep the set as it was left; prefs from before free points
+    /// have no set, and their scheme maps over.
+    #[test]
+    fn the_set_comes_back_from_prefs() {
+        let mut set = HarmonySet::new(Harmony::Compound, [200, 60, 30]);
+        set.move_member(3, 77.0, 0.25);
+        set.toggle_lock(1);
+        set.set_member_lightness(0, 0.8);
+        let back = HarmonySet::from_repr(&set.repr()).expect("a set");
+        assert_eq!(back.members(), set.members());
+        assert!(back.is_locked(1));
+        assert_eq!(HarmonySet::from_repr(&HarmonyRepr::default()), None, "old prefs: none");
+        let unknown = HarmonyRepr { scheme: "lab_wheel".into(), ..set.repr() };
+        assert_eq!(HarmonySet::from_repr(&unknown), None, "a newer build's scheme");
+        assert_eq!(Harmony::from_legacy(LegacyHarmony::Tetradic), Harmony::Square);
+        assert_eq!(Harmony::from_legacy(LegacyHarmony::Triadic), Harmony::Triad);
+        for h in [Harmony::Analogous, Harmony::Monochromatic, Harmony::Triad, Harmony::Complementary, Harmony::Square] {
+            assert_eq!(Harmony::from_legacy(h.legacy()), h, "the five old ones go back and forth");
+        }
     }
 }

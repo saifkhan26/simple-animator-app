@@ -6,7 +6,7 @@ use egui::epaint::Mesh;
 use egui::{pos2, vec2, Color32, Frame, Id, Pos2, Response, Sense, Shape, Stroke, Ui, Vec2};
 
 use crate::app::{AppState, PanelId};
-use crate::color::{color_format, fmt_rgb, parse_color, wrap_hue, ColorFormat, Harmony, Hsl};
+use crate::color::{color_format, fmt_rgb, parse_color, wrap_hue, ColorFormat, Harmony, Hsl, BASE, POINTS};
 use crate::ui::theme;
 
 /// Mesh resolution of the disc. Vertex colours are interpolated across each
@@ -25,6 +25,21 @@ const DISC_MAX: f32 = 159.0;
 const GRAB_R: f32 = 10.0;
 /// Disc size in the compact picker.
 const POPUP_DISC: f32 = 168.0;
+/// Height of the row of locks under the set's swatches.
+const LOCK_H: f32 = 16.0;
+
+/// What each point of a harmony set is called on the disc and its swatch:
+/// numbers, and a star for the base.
+const POINT_LABELS: [&str; POINTS] = ["1", "2", egui_phosphor::regular::STAR, "4", "5"];
+
+/// Point `i` in a tooltip.
+fn point_name(i: usize) -> String {
+    if i == BASE {
+        "The base".to_owned()
+    } else {
+        format!("Colour {}", POINT_LABELS[i])
+    }
+}
 
 /// A dot on the disc: one member of a harmony set.
 #[derive(Clone, Copy)]
@@ -32,6 +47,8 @@ pub struct Marker {
     pub index: usize,
     pub hsl: Hsl,
     pub active: bool,
+    /// Drawn on the dot, which is larger for it; empty for none.
+    pub label: &'static str,
 }
 
 /// A press or drag on the disc: the dot it grabbed (`None` for bare disc)
@@ -40,6 +57,9 @@ pub struct DiscDrag {
     pub index: Option<usize>,
     pub h: f32,
     pub s: f32,
+    /// The pointer has moved since the press: a dot only pressed stays where
+    /// it is.
+    pub moved: bool,
 }
 
 /// What a press grabbed, held for the rest of the drag. The offset is from
@@ -114,11 +134,25 @@ pub fn disc(ui: &mut Ui, diameter: f32, l: f32, markers: &[Marker]) -> Option<Di
                 painter.line_segment([center, p], Stroke::new(1.0, theme::white_alpha(90)));
             }
         }
-        for m in markers.iter().filter(|m| !m.active).chain(markers.iter().filter(|m| m.active)) {
-            let p = disc_pos(center, r, m.hsl.h, m.hsl.s);
-            let rad = if m.active { 7.0 } else { 5.0 };
+        let order: Vec<&Marker> = markers.iter().filter(|m| !m.active).chain(markers.iter().filter(|m| m.active)).collect();
+        let at: Vec<Pos2> = order.iter().map(|m| disc_pos(center, r, m.hsl.h, m.hsl.s)).collect();
+        for (k, m) in order.iter().enumerate() {
+            let p = at[k];
+            // A dot under one drawn after it keeps its label to itself: the
+            // two would print over each other.
+            let covered = at[k + 1..].iter().any(|q| q.distance(p) < 8.0);
+            let rad = match (m.label.is_empty(), m.active) {
+                (true, true) => 7.0,
+                (true, false) => 5.0,
+                (false, true) => 9.0,
+                (false, false) => 8.0,
+            };
             painter.circle_filled(p, rad, m.hsl.to_color32());
             painter.circle_stroke(p, rad, Stroke::new(1.5, contrast(m.hsl)));
+            if !m.label.is_empty() && !covered {
+                let font = egui::FontId::proportional(9.5);
+                painter.text(p, egui::Align2::CENTER_CENTER, m.label, font, contrast(m.hsl));
+            }
             if m.active {
                 painter.circle_stroke(p, rad + 2.0, Stroke::new(1.5, theme::accent()));
             }
@@ -150,7 +184,7 @@ pub fn disc(ui: &mut Ui, diameter: f32, l: f32, markers: &[Marker]) -> Option<Di
         g
     });
     let (h, s) = disc_hs(center, r, p + grab.offset);
-    Some(DiscDrag { index: grab.index, h, s })
+    Some(DiscDrag { index: grab.index, h, s, moved: resp.dragged() })
 }
 
 /// A tick on the lightness bar: one member's lightness.
@@ -163,8 +197,9 @@ pub struct Tick {
 
 /// A vertical lightness bar for hue `h`, saturation `s` — white at the top,
 /// black at the bottom — with `ticks` on it. A press takes the nearest
-/// tick (the active one when stacked) and drags it; one beyond reach jumps
-/// it to the pointer. Returns the tick's index and its new lightness.
+/// tick (the active one when stacked) and drags it; one beyond reach of
+/// every tick jumps the active one (else the nearest) to the pointer.
+/// Returns the tick's index and its new lightness.
 pub fn l_bar(ui: &mut Ui, height: f32, h: f32, s: f32, ticks: &[Tick]) -> Option<(usize, f32)> {
     let (rect, resp) = ui.allocate_exact_size(vec2(BAR_W, height), Sense::click_and_drag());
     let y_of = |l: f32| rect.bottom() - l * rect.height();
@@ -215,7 +250,10 @@ pub fn l_bar(ui: &mut Ui, height: f32, h: f32, s: f32, ticks: &[Tick]) -> Option
             .min_by(|a, b| a.2.total_cmp(&b.2));
         let g = match nearest {
             Some((i, y, d)) if d <= GRAB_R => Grab { index: Some(i), offset: vec2(0.0, y - p.y) },
-            Some((i, ..)) => Grab { index: Some(i), offset: Vec2::ZERO },
+            Some((i, ..)) => {
+                let i = ticks.iter().find(|t| t.active).map_or(i, |t| t.index);
+                Grab { index: Some(i), offset: Vec2::ZERO }
+            }
             None => Grab { index: None, offset: Vec2::ZERO },
         };
         ui.data_mut(|d| d.insert_temp(grab_id, g));
@@ -368,7 +406,7 @@ fn swatch_button(ui: &mut Ui, rgb: [u8; 3], open: bool) -> Response {
 fn compact_picker(ui: &mut Ui, c: &mut Hsl) -> bool {
     let mut changed = false;
     ui.horizontal(|ui| {
-        let marker = [Marker { index: 0, hsl: *c, active: true }];
+        let marker = [Marker { index: 0, hsl: *c, active: true, label: "" }];
         if let Some(d) = disc(ui, POPUP_DISC, c.l, &marker) {
             c.h = d.h;
             c.s = d.s;
@@ -448,11 +486,13 @@ pub fn hsl_edit_button_f32(ui: &mut Ui, rgb: &mut [f32; 3]) -> Response {
 pub fn color_panel(state: &mut AppState, ui: &mut Ui) {
     // The brush colour can change from anywhere — eyedropper, a pinned
     // swatch, the swatch pie, Paste, a tool switch. Rather than hook every
-    // one, notice the brush no longer matches and rebuild around it.
+    // one, notice the brush no longer matches: a colour that is one of the
+    // set selects that point, and any other moves the base onto it, the
+    // set going with it.
     //
     // Pinned, the set stays put instead: only the wheel's own controls move
-    // it. A colour that is one of the set selects that member; any other
-    // leaves no member lit (`lit`) until one is picked again.
+    // it, and a colour from outside the set leaves no point lit (`lit`)
+    // until one is picked again.
     let brush = {
         let c = state.brush.color;
         [c[0], c[1], c[2]]
@@ -460,11 +500,11 @@ pub fn color_panel(state: &mut AppState, ui: &mut Ui) {
     let pinned = state.wheel_pinned();
     let lit = if state.harmony.active_rgb() == brush {
         true
-    } else if !pinned {
-        state.harmony.rebase(brush);
-        true
     } else if let Some(i) = state.harmony.members().iter().position(|m| m.to_rgb() == brush) {
         state.harmony.pick(i);
+        true
+    } else if !pinned {
+        state.harmony.rebase(brush);
         true
     } else {
         false
@@ -533,27 +573,17 @@ pub fn color_panel(state: &mut AppState, ui: &mut Ui) {
 
     let members = set.members();
     let active = set.active.min(members.len() - 1);
-    let mono = set.scheme == Harmony::Monochromatic;
-    // Monochrome members share hue and saturation, so they are one dot on
-    // the disc; what tells them apart is lightness, shown as bar ticks.
-    let markers: Vec<Marker> = if mono {
-        vec![Marker { index: active, hsl: members[active], active: lit }]
-    } else {
-        members
-            .iter()
-            .enumerate()
-            .map(|(i, &hsl)| Marker { index: i, hsl, active: lit && i == active })
-            .collect()
-    };
-    let ticks: Vec<Tick> = if mono {
-        members
-            .iter()
-            .enumerate()
-            .map(|(i, m)| Tick { index: i, l: m.l, active: lit && i == active })
-            .collect()
-    } else {
-        vec![Tick { index: active, l: set.base.l, active: lit }]
-    };
+    // Every point is a numbered dot on the disc and a tick on the bar.
+    let markers: Vec<Marker> = members
+        .iter()
+        .enumerate()
+        .map(|(i, &hsl)| Marker { index: i, hsl, active: lit && i == active, label: POINT_LABELS[i] })
+        .collect();
+    let ticks: Vec<Tick> = members
+        .iter()
+        .enumerate()
+        .map(|(i, m)| Tick { index: i, l: m.l, active: lit && i == active })
+        .collect();
 
     ui.add_space(4.0);
     let gap = ui.spacing().item_spacing.x;
@@ -566,10 +596,12 @@ pub fn color_panel(state: &mut AppState, ui: &mut Ui) {
         ui.add_space(((room - side - gap - BAR_W) / 2.0).floor().max(0.0));
         let cur = members[active];
         if let Some(d) = disc(ui, side, cur.l, &markers) {
-            // Bare disc moves the base (in monochrome, the one dot), so what
-            // you press on is what you paint with.
-            let i = d.index.unwrap_or(if mono { active } else { set.scheme.base_index() });
-            set.move_member(i, d.h, d.s);
+            // Bare disc moves the base, so what you press on is what you
+            // paint with. A dot only pressed is picked, and stays put.
+            match d.index {
+                Some(i) if !d.moved => set.pick(i),
+                i => set.move_member(i.unwrap_or(BASE), d.h, d.s),
+            }
             changed = true;
         }
         if let Some((i, l)) = l_bar(ui, side, cur.h, cur.s, &ticks) {
@@ -578,8 +610,8 @@ pub fn color_panel(state: &mut AppState, ui: &mut Ui) {
         }
     });
 
-    // The set as swatches: click to paint with one. The set stays put. The
-    // + at the end adds it to the pinned swatches.
+    // The set as swatches, numbered as on the disc: click to paint with one.
+    // The set stays put. The + at the end adds it to the pinned swatches.
     ui.add_space(4.0);
     let members = set.members();
     let n = members.len() as f32;
@@ -601,12 +633,14 @@ pub fn color_panel(state: &mut AppState, ui: &mut Ui) {
                 Stroke::new(1.0, theme::stroke_thin())
             };
             ui.painter().rect_stroke(rect, 3.0, stroke);
-            if i == set.scheme.base_index() {
-                // The base gets a dot, so a turned set still shows its anchor.
-                ui.painter().circle_filled(rect.center(), 2.5, contrast(*m));
-            }
-            let base = if i == set.scheme.base_index() { " (base)" } else { "" };
-            if resp.on_hover_text(format!("{}{base}", m.shown())).clicked() {
+            ui.painter().text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                POINT_LABELS[i],
+                egui::FontId::proportional(11.0),
+                contrast(*m),
+            );
+            if resp.on_hover_text(format!("{}: {}", point_name(i), m.shown())).clicked() {
                 set.pick(i);
                 changed = true;
             }
@@ -616,6 +650,63 @@ pub fn color_panel(state: &mut AppState, ui: &mut Ui) {
             .on_hover_text("Add the set to the pinned swatches (the oldest drop past 32)")
             .clicked();
     });
+
+    // Each point's lock under its swatch, and under the + the reset. Painted
+    // by hand at the swatches' widths: a button pads itself wider, and a row
+    // that comes out over widens the panel.
+    let mut lock = None;
+    let mut reset = false;
+    ui.add_space(-2.0);
+    ui.horizontal(|ui| {
+        let quiet = |ui: &mut Ui, rect: egui::Rect, resp: &Response, icon: &str, on: bool, enabled: bool| {
+            if enabled && resp.hovered() {
+                let r = egui::Rect::from_center_size(rect.center(), vec2(20.0f32.min(rect.width()), rect.height()));
+                ui.painter().rect_filled(r, 3.0, theme::bg_hover());
+            }
+            let color = if !enabled {
+                theme::stroke_thin()
+            } else if on || resp.hovered() {
+                theme::text()
+            } else {
+                theme::text_muted()
+            };
+            ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, icon, egui::FontId::proportional(12.0), color);
+        };
+        for i in 0..POINTS {
+            let sense = if i == BASE { Sense::hover() } else { Sense::click() };
+            let (rect, resp) = ui.allocate_exact_size(vec2(w, LOCK_H), sense);
+            if i == BASE {
+                continue;
+            }
+            let locked = set.is_locked(i);
+            let icon = if locked { egui_phosphor::regular::LOCK_SIMPLE } else { egui_phosphor::regular::LOCK_SIMPLE_OPEN };
+            quiet(ui, rect, &resp, icon, locked, true);
+            let tip = if locked {
+                format!("{} is locked: the base turning and other schemes leave it. Click to let it turn with the base again.", point_name(i))
+            } else {
+                format!("Lock {}: it stays put when the base turns or the scheme changes", point_name(i))
+            };
+            if resp.on_hover_text(tip).clicked() {
+                lock = Some(i);
+            }
+        }
+        let moved = set.moved();
+        let (rect, resp) = ui.allocate_exact_size(vec2(add_w, LOCK_H), if moved { Sense::click() } else { Sense::hover() });
+        quiet(ui, rect, &resp, egui_phosphor::regular::ARROW_COUNTER_CLOCKWISE, false, moved);
+        let tip = if moved {
+            "Reset: every point that isn't locked goes back where the scheme starts it"
+        } else {
+            "Reset: the points are where the scheme starts them"
+        };
+        reset = resp.on_hover_text(tip).clicked();
+    });
+    if let Some(i) = lock {
+        set.toggle_lock(i);
+    }
+    if reset {
+        set.reset();
+        changed = true;
+    }
 
     // The colour exactly, and Copy and Paste at the end of the row. Hovering
     // a set swatch shows the colour as text.
@@ -660,17 +751,10 @@ pub fn color_panel(state: &mut AppState, ui: &mut Ui) {
         }
     });
     if let Some(n) = edited {
+        // Exactly the colour asked for: the point takes all three numbers.
         let i = set.active;
-        if color_format() != ColorFormat::Hsl {
-            // Exactly the colour asked for, which the limits on a set's
-            // spread could keep a side member from: the set is rebuilt
-            // around it, as it is for Paste.
-            set.rebase(n.to_rgb());
-        } else if n.l != cur.l {
-            set.set_member_lightness(i, n.l);
-        } else {
-            set.move_member(i, n.h, n.s);
-        }
+        set.move_member(i, n.h, n.s);
+        set.set_member_lightness(i, n.l);
         changed = true;
     }
     if copied {
@@ -794,72 +878,139 @@ mod tests {
 
     #[test]
     fn a_press_on_bare_disc_paints_with_what_is_under_it() {
-        let mut state = state_on(Harmony::Triadic, [200, 40, 40]);
-        state.harmony.pick(2);
+        let mut state = state_on(Harmony::Triad, [200, 40, 40]);
+        state.harmony.pick(4);
         state.set_brush_color(state.harmony.active_rgb());
         let at = |c, r| disc_pos(c, r, 200.0, 0.5);
         drag_panel(&mut state, at, at);
         let got = Hsl::from_rgb(brush_rgb(&state));
         assert!((got.h - 200.0).abs() < 2.0 && (got.s - 0.5).abs() < 0.03, "{got:?}");
-        assert_eq!(state.harmony.active, 0, "bare disc moves the base and paints with it");
+        assert_eq!(state.harmony.active, BASE, "bare disc moves the base and paints with it");
     }
 
     #[test]
     fn a_press_on_a_dot_paints_with_it_and_leaves_the_set() {
-        let mut state = state_on(Harmony::Triadic, Hsl::new(0.0, 0.8, 0.5).to_rgb());
-        let base = state.harmony.base;
-        let m1 = state.harmony.member(1);
+        let mut state = state_on(Harmony::Triad, Hsl::new(0.0, 0.8, 0.5).to_rgb());
+        let set = state.harmony.members();
+        let m1 = set[1];
         // A few pixels off the dot's centre: still that dot, and no jump.
         let at = |c, r| disc_pos(c, r, m1.h, m1.s) + vec2(3.0, -2.0);
         drag_panel(&mut state, at, at);
         assert_eq!(state.harmony.active, 1);
-        assert!((state.harmony.base.h - base.h).abs() < 0.01 && (state.harmony.base.s - base.s).abs() < 0.001);
+        assert_eq!(state.harmony.members(), set, "nothing moved");
         assert_eq!(brush_rgb(&state), m1.to_rgb());
     }
 
+    /// A point other than the base goes where it is dragged, round the disc
+    /// and in towards the centre, and nothing else moves.
     #[test]
-    fn dragging_a_flank_dot_opens_the_spread() {
+    fn dragging_a_dot_moves_only_it() {
         let mut state = state_on(Harmony::Analogous, Hsl::new(100.0, 0.8, 0.5).to_rgb());
+        let set = state.harmony.members();
         let h = state.harmony.base.h;
-        let m2 = state.harmony.member(2);
-        drag_panel(
-            &mut state,
-            |c, r| disc_pos(c, r, m2.h, m2.s),
-            |c, r| disc_pos(c, r, h + 60.0, m2.s),
-        );
-        assert!((state.harmony.base.h - h).abs() < 0.01, "base held");
-        assert!((state.harmony.analog_spread - 60.0).abs() < 1.0, "{}", state.harmony.analog_spread);
-        assert_eq!(state.harmony.active, 2);
+        let m3 = set[3];
+        drag_panel(&mut state, |c, r| disc_pos(c, r, m3.h, m3.s), |c, r| disc_pos(c, r, h + 60.0, 0.3));
+        let now = state.harmony.members();
+        assert!((now[3].h - (h + 60.0)).abs() < 1.5 && (now[3].s - 0.3).abs() < 0.03, "{:?}", now[3]);
+        for i in [0, 1, 2, 4] {
+            assert_eq!(now[i], set[i], "{i} stays");
+        }
+        assert_eq!(state.harmony.active, 3);
+        assert_eq!(brush_rgb(&state), now[3].to_rgb());
     }
 
     #[test]
-    fn dragging_the_base_dot_turns_every_member() {
+    fn dragging_the_base_dot_turns_every_point() {
         let mut state = state_on(Harmony::Complementary, Hsl::new(0.0, 0.8, 0.5).to_rgb());
         let b = state.harmony.base;
-        drag_panel(
-            &mut state,
-            |c, r| disc_pos(c, r, b.h, b.s),
-            |c, r| disc_pos(c, r, 90.0, b.s),
-        );
+        drag_panel(&mut state, |c, r| disc_pos(c, r, b.h, b.s), |c, r| disc_pos(c, r, 90.0, b.s));
         let m = state.harmony.members();
-        assert!((m[0].h - 90.0).abs() < 1.0 && (m[1].h - 270.0).abs() < 1.0, "{m:?}");
+        assert!((m[BASE].h - 90.0).abs() < 1.0 && (m[0].h - 270.0).abs() < 1.0 && (m[4].h - 90.0).abs() < 1.0, "{m:?}");
+    }
+
+    /// Every point is numbered on the disc and on its swatch, the base with
+    /// a star.
+    #[test]
+    fn the_points_are_numbered() {
+        let ctx = themed_ctx();
+        let mut state = state_on(Harmony::Triad, [200, 60, 30]);
+        themed(&ctx, &mut state, vec![]);
+        let out = themed(&ctx, &mut state, vec![]);
+        for label in POINT_LABELS {
+            let n = out.shapes.iter().filter(|c| matches!(&c.shape, Shape::Text(t) if t.galley.text() == label)).count();
+            assert_eq!(n, 2, "{label:?} on its dot and its swatch");
+        }
+    }
+
+    /// A lock under a swatch holds that point when the base turns; Reset
+    /// under the + puts the others back and leaves it.
+    #[test]
+    fn locks_and_reset_under_the_swatches() {
+        let ctx = themed_ctx();
+        let mut state = state_on(Harmony::Complementary, Hsl::new(0.0, 0.8, 0.5).to_rgb());
+        let click = |state: &mut AppState, at: Pos2| {
+            themed(&ctx, state, vec![egui::Event::PointerMoved(at)]);
+            themed(&ctx, state, press(at));
+            themed(&ctx, state, release(at));
+        };
+        themed(&ctx, &mut state, vec![]);
+        let out = themed(&ctx, &mut state, vec![]);
+        let reset = text_pos(&out, egui_phosphor::regular::ARROW_COUNTER_CLOCKWISE);
+        let open: Vec<Pos2> = out
+            .shapes
+            .iter()
+            .filter_map(|c| match &c.shape {
+                Shape::Text(t) if t.galley.text() == egui_phosphor::regular::LOCK_SIMPLE_OPEN => Some(t.pos + t.galley.size() / 2.0),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(open.len(), 4, "a lock under each point but the base");
+        let first = open.into_iter().min_by(|a, b| a.x.total_cmp(&b.x)).unwrap();
+        click(&mut state, first);
+        assert!(state.harmony.is_locked(0));
+        let held = state.harmony.member(0);
+
+        state.harmony.move_member(BASE, 120.0, 0.8);
+        state.harmony.move_member(1, 40.0, 0.2);
+        state.set_brush_color(state.harmony.active_rgb());
+        assert_eq!(state.harmony.member(0), held, "locked, it stayed");
+        click(&mut state, reset);
+        let fresh = HarmonySet::new(Harmony::Complementary, state.harmony.base.to_rgb());
+        assert!((state.harmony.member(1).h - fresh.member(1).h).abs() < 0.5, "point 1 is back");
+        assert_eq!(state.harmony.member(0), held, "the locked one stays");
     }
 
     #[test]
-    fn the_set_rebuilds_when_the_brush_changes_elsewhere() {
-        let mut state = state_on(Harmony::Triadic, [255, 0, 0]);
+    fn the_base_follows_the_brush_when_it_changes_elsewhere() {
+        let mut state = state_on(Harmony::Triad, [255, 0, 0]);
         state.harmony.pick(1);
-        state.set_brush_color([0, 0, 255]);
+        // Not one of the set: pure blue would be its point 3.
+        state.set_brush_color([0, 128, 255]);
         let ctx = egui::Context::default();
         run(&ctx, vec![], |ui| color_panel(&mut state, ui));
-        assert!((state.harmony.base.h - 240.0).abs() < 0.01);
-        assert_eq!(state.harmony.active, 0);
-        assert_eq!(brush_rgb(&state), [0, 0, 255], "a rebase never repaints the brush");
+        let h = Hsl::from_rgb([0, 128, 255]).h;
+        assert!((state.harmony.base.h - h).abs() < 0.01);
+        assert_eq!(state.harmony.active, BASE);
+        assert!((state.harmony.member(3).h - wrap_hue(h + 240.0)).abs() < 0.01, "the others turned with it");
+        assert_eq!(brush_rgb(&state), [0, 128, 255], "a rebase never repaints the brush");
+    }
+
+    /// A brush colour that is one of the set picks that point, pinned or
+    /// not, rather than moving the base onto it.
+    #[test]
+    fn a_colour_from_the_set_picks_its_point() {
+        let mut state = state_on(Harmony::Triad, [200, 60, 30]);
+        let set = state.harmony.members();
+        state.set_brush_color(set[3].to_rgb());
+        let ctx = egui::Context::default();
+        run(&ctx, vec![], |ui| color_panel(&mut state, ui));
+        assert_eq!(state.harmony.active, 3);
+        assert_eq!(state.harmony.members(), set, "the set stays put");
     }
 
     #[test]
     fn pin_set_pins_every_member_once() {
-        let mut state = state_on(Harmony::Tetradic, [200, 60, 30]);
+        let mut state = state_on(Harmony::Square, [200, 60, 30]);
         state.palette = vec![state.harmony.member(0).to_rgb()];
         let ctx = egui::Context::default();
         let out = run(&ctx, vec![], |ui| color_panel(&mut state, ui));
@@ -867,7 +1018,7 @@ mod tests {
         run(&ctx, press(p), |ui| color_panel(&mut state, ui));
         run(&ctx, release(p), |ui| color_panel(&mut state, ui));
         let want: Vec<[u8; 3]> = state.harmony.members().iter().map(|m| m.to_rgb()).collect();
-        assert_eq!(state.palette, want, "the held base is not pinned twice");
+        assert_eq!(state.palette, want, "the held one is not pinned twice");
         assert!(!state.wheel_pinned(), "adding the set doesn't pin the wheel");
     }
 
@@ -883,10 +1034,10 @@ mod tests {
         let base = state.harmony.base;
 
         // The complement, as the pie's inner ring would hand it over.
-        state.set_brush_color(set[1].to_rgb());
+        state.set_brush_color(set[0].to_rgb());
         run(&ctx, vec![], |ui| color_panel(&mut state, ui));
         assert_eq!(state.harmony.base, base, "the set stays put");
-        assert_eq!(state.harmony.active, 1, "the complement is the one lit");
+        assert_eq!(state.harmony.active, 0, "the complement is the one lit");
 
         // A pinned swatch that isn't in the set.
         state.set_brush_color([10, 200, 90]);
@@ -1007,8 +1158,7 @@ mod tests {
     }
 
     /// Typing in the hex box replaces what it held, and nothing changes
-    /// until Enter. The brush then has exactly that colour, side member of a
-    /// set or not, and the set is rebuilt around it.
+    /// until Enter. The brush then has exactly that colour.
     #[test]
     fn a_typed_hex_is_the_brush_colour_exactly() {
         set_color_format(ColorFormat::Hex);
@@ -1016,14 +1166,14 @@ mod tests {
             let ctx = themed_ctx();
             let mut state = state_on(Harmony::Analogous, [51, 102, 153]);
             state.set_wheel_pinned(pinned);
-            state.harmony.pick(2);
+            state.harmony.pick(BASE);
             state.set_brush_color(state.harmony.active_rgb());
             let was = brush_rgb(&state);
             type_hex(&ctx, &mut state, "c81e7b");
             assert_eq!(brush_rgb(&state), was, "not before Enter");
             themed(&ctx, &mut state, vec![key(egui::Key::Enter)]);
             assert_eq!(brush_rgb(&state), [0xc8, 0x1e, 0x7b], "pinned {pinned}");
-            assert_eq!(state.harmony.active, Harmony::Analogous.base_index());
+            assert_eq!(state.harmony.active, BASE);
             let out = themed(&ctx, &mut state, vec![]);
             assert!(has_text(&out, "#C81E7B"));
         }
