@@ -1,6 +1,6 @@
 # `src/tools/symmetry.rs` — the maths of symmetry copies
 
-> **Source:** [src/tools/symmetry.rs](../../../src/tools/symmetry.rs) · **Module:** `crate::tools::symmetry` · **Size:** 577 lines · Line links as of commit `6c838e8`
+> **Source:** [src/tools/symmetry.rs](../../../src/tools/symmetry.rs) · **Module:** `crate::tools::symmetry` · **Size:** 577 lines · Line links as of commit `277d39b`
 
 ## What this file is for
 

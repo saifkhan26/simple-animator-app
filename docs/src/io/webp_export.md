@@ -1,6 +1,6 @@
 # `src/io/webp_export.rs` — animated WebP export
 
-> **Source:** [src/io/webp_export.rs](../../../src/io/webp_export.rs) · **Module:** `crate::io::webp_export` · **Size:** 403 lines · Line links as of commit `6c838e8`
+> **Source:** [src/io/webp_export.rs](../../../src/io/webp_export.rs) · **Module:** `crate::io::webp_export` · **Size:** 403 lines · Line links as of commit `277d39b`
 
 ## What this file is for
 

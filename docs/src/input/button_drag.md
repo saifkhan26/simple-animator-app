@@ -1,6 +1,6 @@
 # `src/input/button_drag.rs` — what middle / right button (and pen barrel button) drags do
 
-> **Source:** [src/input/button_drag.rs](../../../src/input/button_drag.rs) · **Module:** `crate::input::button_drag` · **Size:** 630 lines · Line links as of commit `6c838e8`
+> **Source:** [src/input/button_drag.rs](../../../src/input/button_drag.rs) · **Module:** `crate::input::button_drag` · **Size:** 630 lines · Line links as of commit `277d39b`
 
 ## What this file is for
 

@@ -1,6 +1,6 @@
 # `src/tools/krita/random.rs` — Krita's random number source
 
-> **Source:** [src/tools/krita/random.rs](../../../../src/tools/krita/random.rs) · **Module:** `crate::tools::krita::random` · **Size:** 157 lines · Line links as of commit `6c838e8`
+> **Source:** [src/tools/krita/random.rs](../../../../src/tools/krita/random.rs) · **Module:** `crate::tools::krita::random` · **Size:** 157 lines · Line links as of commit `277d39b`
 
 ## What this file is for
 

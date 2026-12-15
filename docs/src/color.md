@@ -1,6 +1,6 @@
 # `src/color.rs` — HSL colours and colour harmonies
 
-> **Source:** [src/color.rs](../../src/color.rs) · **Module:** `crate::color` · **Size:** 997 lines · Line links as of commit `6c838e8`
+> **Source:** [src/color.rs](../../src/color.rs) · **Module:** `crate::color` · **Size:** 1074 lines · Line links as of commit `277d39b`
 
 ## What this file is for
 
@@ -102,10 +102,9 @@ Which colours the Color panel offers alongside the base.
 | `DoubleSplit` | Two hues either side of the base, and their opposites. |
 | `Square` | Four hues a quarter of the wheel apart. |
 | `Compound` | A neighbour of the base, and two hues either side of its opposite. |
-| `Shades` | The base at lighter and darker steps. |
 
 ### `const POINTS`
-[src/color.rs:276](../../src/color.rs#L276)
+[src/color.rs:274](../../src/color.rs#L274)
 
 ```rust
 pub const POINTS: usize = 5;
@@ -114,7 +113,7 @@ pub const POINTS: usize = 5;
 How many points a harmony set has, and which one is the base.
 
 ### `const BASE`
-[src/color.rs:277](../../src/color.rs#L277)
+[src/color.rs:275](../../src/color.rs#L275)
 
 ```rust
 pub const BASE: usize = 2;
@@ -123,10 +122,10 @@ pub const BASE: usize = 2;
 The base's index among the points: the middle one, so the swatch row reads 1, 2, base, 4, 5.
 
 ### `const Harmony::ALL`
-[src/color.rs:281](../../src/color.rs#L281)
+[src/color.rs:279](../../src/color.rs#L279)
 
 ```rust
-pub const ALL: [Harmony; 9] = [
+pub const ALL: [Harmony; 8] = [
     Harmony::Analogous,
     Harmony::Monochromatic,
     Harmony::Triad,
@@ -138,7 +137,7 @@ pub const ALL: [Harmony; 9] = [
 Every harmony scheme, in the order the scheme picker lists them.
 
 ### `enum LegacyHarmony`
-[src/color.rs:377](../../src/color.rs#L377)
+[src/color.rs:372](../../src/color.rs#L372)
 
 The schemes builds before free points offered, as their prefs name them. Still written, so those builds keep reading the prefs: a name they don't know would reset every other preference.
 
@@ -151,13 +150,32 @@ The schemes builds before free points offered, as their prefs name them. Still w
 | `Tetradic` | Opens as `Harmony::Square`. |
 
 ### `const POINT_L`
-[src/color.rs:388](../../src/color.rs#L388)
+[src/color.rs:383](../../src/color.rs#L383)
 
 ```rust
 const POINT_L: std::ops::RangeInclusive<f32> = 0.03..=0.97;
 ```
 
 How far from black and white a point other than the base goes, so the ends of a set stay colours rather than all turning into the same black.
+
+### `const MONO_STEP`
+[src/color.rs:387](../../src/color.rs#L387)
+
+```rust
+pub const MONO_STEP: std::ops::RangeInclusive<f32> = 0.02..=0.3;
+```
+
+How far apart a monochrome set's lightnesses may be, and where they start. The lower end keeps the steps from collapsing onto the base.
+
+### `const MONO_STEP_START`
+[src/color.rs:388](../../src/color.rs#L388)
+
+```rust
+const MONO_STEP_START: f32 = 0.15;
+```
+
+The step a monochrome set starts at, and goes back to on Reset: five lightnesses 15% apart, so a mid
+base spans 20% to 80%.
 
 ### `struct HarmonyPoint`
 [src/color.rs:393](../../src/color.rs#L393)
@@ -175,7 +193,7 @@ One of the four points beside the base: where it sits from the base, so it moves
 | `abs_l` | `f32` | Its lightness while locked. |
 
 ### `struct HarmonySet`
-[src/color.rs:417](../../src/color.rs#L417)
+[src/color.rs:421](../../src/color.rs#L421)
 
 A harmony laid around a base colour, and which point the brush is on.
 
@@ -187,9 +205,10 @@ The set is its own thing, not a view of the brush: picking a point sets the brus
 | `base` | `Hsl` | The colour the set is built around. |
 | `points` | `[HarmonyPoint; POINTS]` | The points by number; the base's slot, `BASE`, is unused. |
 | `active` | `usize` | The member the brush is painting with. |
+| `mono_step` | `f32` | Lightness between a monochrome set's neighbours. |
 
 ### `struct HarmonyRepr`
-[src/color.rs:606](../../src/color.rs#L606)
+[src/color.rs:652](../../src/color.rs#L652)
 
 `HarmonySet` in prefs: plain fields, which builds from before free points skip.
 
@@ -198,9 +217,10 @@ The set is its own thing, not a view of the brush: picking a point sets the brus
 | `scheme` | `String` | `Harmony::key`; empty in prefs written before free points. |
 | `base` | `[f32; 3]` | Hue, saturation and lightness. |
 | `points` | `Vec<PointRepr>` | All five, by number; the base's slot is unused. |
+| `mono_step` | `f32` | `HarmonySet::mono_step`; 0 where it was never written. |
 
 ### `struct PointRepr`
-[src/color.rs:618](../../src/color.rs#L618)
+[src/color.rs:666](../../src/color.rs#L666)
 
 `HarmonyPoint` in prefs.
 
@@ -213,7 +233,7 @@ The set is its own thing, not a view of the brush: picking a point sets the brus
 | `abs` | `[f32; 3]` | Hue, saturation and lightness while locked. |
 
 ### `const MIX_CELLS`
-[src/color.rs:628](../../src/color.rs#L628)
+[src/color.rs:676](../../src/color.rs#L676)
 
 ```rust
 pub const MIX_CELLS: std::ops::RangeInclusive<usize> = 2..=40;
@@ -222,7 +242,7 @@ pub const MIX_CELLS: std::ops::RangeInclusive<usize> = 2..=40;
 How many columns, and how many rows, a `ColorMix` can have.
 
 ### `struct ColorMix`
-[src/color.rs:634](../../src/color.rs#L634)
+[src/color.rs:682](../../src/color.rs#L682)
 
 Four corner colours and a grid of the colours between them: the Color mix panel. The corners go top left, top right, bottom left, bottom right.
 
@@ -427,7 +447,7 @@ Reads `40%` (or a bare `40`) as `0.4`; values outside 0–100 give `None`. `bool
 ## `impl Harmony`
 
 ### `Harmony::label`
-[src/color.rs:293](../../src/color.rs#L293)
+[src/color.rs:290](../../src/color.rs#L290)
 
 ```rust
 pub fn label(self) -> &'static str
@@ -436,7 +456,7 @@ pub fn label(self) -> &'static str
 The scheme's display name.
 
 ### `Harmony::key`
-[src/color.rs:308](../../src/color.rs#L308)
+[src/color.rs:304](../../src/color.rs#L304)
 
 ```rust
 pub fn key(self) -> &'static str
@@ -445,7 +465,7 @@ pub fn key(self) -> &'static str
 The name prefs keep it under.
 
 ### `Harmony::from_key`
-[src/color.rs:323](../../src/color.rs#L323)
+[src/color.rs:318](../../src/color.rs#L318)
 
 ```rust
 pub fn from_key(key: &str) -> Option<Harmony>
@@ -454,7 +474,7 @@ pub fn from_key(key: &str) -> Option<Harmony>
 The scheme kept as `key`; `None` for one this build doesn't know.
 
 ### `Harmony::layout`
-[src/color.rs:330](../../src/color.rs#L330)
+[src/color.rs:325](../../src/color.rs#L325)
 
 ```rust
 fn layout(self) -> [(f32, f32, f32); 4]
@@ -463,7 +483,7 @@ fn layout(self) -> [(f32, f32, f32); 4]
 Where the four points other than the base start, from the base: hue in degrees, then saturation and lightness added to the base's. In the panel's order, 1, 2, 4, 5.
 
 ### `Harmony::legacy`
-[src/color.rs:350](../../src/color.rs#L350)
+[src/color.rs:345](../../src/color.rs#L345)
 
 ```rust
 pub fn legacy(self) -> LegacyHarmony
@@ -472,7 +492,7 @@ pub fn legacy(self) -> LegacyHarmony
 The nearest of the five schemes builds before free points had, for the prefs field they read.
 
 ### `Harmony::from_legacy`
-[src/color.rs:362](../../src/color.rs#L362)
+[src/color.rs:357](../../src/color.rs#L357)
 
 ```rust
 pub fn from_legacy(old: LegacyHarmony) -> Harmony
@@ -484,7 +504,7 @@ Tetradic, a rectangle, as Square.
 ## `impl HarmonySet`
 
 ### `HarmonySet::new`
-[src/color.rs:427](../../src/color.rs#L427)
+[src/color.rs:433](../../src/color.rs#L433)
 
 ```rust
 pub fn new(scheme: Harmony, rgb: [u8; 3]) -> Self
@@ -494,7 +514,7 @@ A new set around RGB colour `rgb`, its four other points where `scheme` starts t
 base.
 
 ### `HarmonySet::lay_out`
-[src/color.rs:434](../../src/color.rs#L434)
+[src/color.rs:446](../../src/color.rs#L446)
 
 ```rust
 fn lay_out(&mut self)
@@ -503,7 +523,7 @@ fn lay_out(&mut self)
 Put every point that isn't locked where the scheme starts it.
 
 ### `HarmonySet::set_scheme`
-[src/color.rs:445](../../src/color.rs#L445)
+[src/color.rs:457](../../src/color.rs#L457)
 
 ```rust
 pub fn set_scheme(&mut self, scheme: Harmony)
@@ -513,7 +533,7 @@ Switches to another scheme around the same base. Locked points stay where they a
 to the base.
 
 ### `HarmonySet::reset`
-[src/color.rs:452](../../src/color.rs#L452)
+[src/color.rs:465](../../src/color.rs#L465)
 
 ```rust
 pub fn reset(&mut self)
@@ -522,7 +542,7 @@ pub fn reset(&mut self)
 Every point that isn't locked back where the scheme starts it.
 
 ### `HarmonySet::moved`
-[src/color.rs:458](../../src/color.rs#L458)
+[src/color.rs:474](../../src/color.rs#L474)
 
 ```rust
 pub fn moved(&self) -> bool
@@ -530,8 +550,17 @@ pub fn moved(&self) -> bool
 
 Whether moving the points has left the scheme's layout: what Reset would change.
 
+### `HarmonySet::mono`
+[src/color.rs:484](../../src/color.rs#L484)
+
+```rust
+pub fn mono(&self) -> bool
+```
+
+A monochrome set: a ladder of the base's lightnesses.
+
 ### `HarmonySet::is_locked`
-[src/color.rs:464](../../src/color.rs#L464)
+[src/color.rs:488](../../src/color.rs#L488)
 
 ```rust
 pub fn is_locked(&self, i: usize) -> bool
@@ -539,8 +568,17 @@ pub fn is_locked(&self, i: usize) -> bool
 
 Whether point `i` is locked. Never the base, which has no lock.
 
+### `HarmonySet::steps`
+[src/color.rs:493](../../src/color.rs#L493)
+
+```rust
+fn steps(i: usize) -> f32
+```
+
+A monochrome point's steps from the base, darkest first.
+
 ### `HarmonySet::member`
-[src/color.rs:468](../../src/color.rs#L468)
+[src/color.rs:497](../../src/color.rs#L497)
 
 ```rust
 pub fn member(&self, i: usize) -> Hsl
@@ -549,7 +587,7 @@ pub fn member(&self, i: usize) -> Hsl
 Member `i` (clamped to the last member).
 
 ### `HarmonySet::members`
-[src/color.rs:484](../../src/color.rs#L484)
+[src/color.rs:517](../../src/color.rs#L517)
 
 ```rust
 pub fn members(&self) -> Vec<Hsl>
@@ -560,7 +598,7 @@ base still matches the brush; the others kept between 3% and 97%). For the other
 member's hue offset applied.
 
 ### `HarmonySet::active_rgb`
-[src/color.rs:488](../../src/color.rs#L488)
+[src/color.rs:521](../../src/color.rs#L521)
 
 ```rust
 pub fn active_rgb(&self) -> [u8; 3]
@@ -569,7 +607,7 @@ pub fn active_rgb(&self) -> [u8; 3]
 The RGB colour of the member the brush is painting with.
 
 ### `HarmonySet::pick`
-[src/color.rs:493](../../src/color.rs#L493)
+[src/color.rs:526](../../src/color.rs#L526)
 
 ```rust
 pub fn pick(&mut self, i: usize)
@@ -578,7 +616,7 @@ pub fn pick(&mut self, i: usize)
 Paints with member `i`; the set itself doesn't move.
 
 ### `HarmonySet::move_member`
-[src/color.rs:500](../../src/color.rs#L500)
+[src/color.rs:534](../../src/color.rs#L534)
 
 ```rust
 pub fn move_member(&mut self, i: usize, h: f32, s: f32)
@@ -589,7 +627,7 @@ every unlocked point with it, since they are stored as offsets from it; any othe
 offset (or, locked, its new colour) and moves alone.
 
 ### `HarmonySet::set_member_lightness`
-[src/color.rs:516](../../src/color.rs#L516)
+[src/color.rs:552](../../src/color.rs#L552)
 
 ```rust
 pub fn set_member_lightness(&mut self, i: usize, l: f32)
@@ -599,7 +637,7 @@ Sets point `i`'s lightness. Only that point changes, except the base's, which ta
 moving it on the wheel does.
 
 ### `HarmonySet::toggle_lock`
-[src/color.rs:532](../../src/color.rs#L532)
+[src/color.rs:572](../../src/color.rs#L572)
 
 ```rust
 pub fn toggle_lock(&mut self, i: usize)
@@ -608,7 +646,7 @@ pub fn toggle_lock(&mut self, i: usize)
 Lock point `i` where it is, or let it move with the base again from where it is. The base has no lock: it is what the others follow.
 
 ### `HarmonySet::rebase`
-[src/color.rs:550](../../src/color.rs#L550)
+[src/color.rs:590](../../src/color.rs#L590)
 
 ```rust
 pub fn rebase(&mut self, rgb: [u8; 3])
@@ -619,7 +657,7 @@ onto the new colour (keeping hue/saturation where RGB can't say them), the set g
 brush is on the base.
 
 ### `HarmonySet::repr`
-[src/color.rs:556](../../src/color.rs#L556)
+[src/color.rs:596](../../src/color.rs#L596)
 
 ```rust
 pub fn repr(&self) -> HarmonyRepr
@@ -628,7 +666,7 @@ pub fn repr(&self) -> HarmonyRepr
 The set as prefs keep it.
 
 ### `HarmonySet::from_repr`
-[src/color.rs:576](../../src/color.rs#L576)
+[src/color.rs:617](../../src/color.rs#L617)
 
 ```rust
 pub fn from_repr(r: &HarmonyRepr) -> Option<Self>
@@ -639,7 +677,7 @@ The set prefs kept, or `None` for prefs from before free points (no scheme in it
 ## `impl Default for ColorMix`
 
 ### `ColorMix::default`
-[src/color.rs:647](../../src/color.rs#L647)
+[src/color.rs:695](../../src/color.rs#L695)
 
 ```rust
 fn default() -> Self
@@ -650,7 +688,7 @@ White, orange, blue and black in the corners, on a grid of 12 columns and 10 row
 ## `impl ColorMix`
 
 ### `ColorMix::clamped`
-[src/color.rs:660](../../src/color.rs#L660)
+[src/color.rs:708](../../src/color.rs#L708)
 
 ```rust
 pub fn clamped(mut self) -> Self
@@ -659,7 +697,7 @@ pub fn clamped(mut self) -> Self
 With the grid held to `MIX_CELLS`, for one read from the prefs.
 
 ### `ColorMix::at`
-[src/color.rs:669](../../src/color.rs#L669)
+[src/color.rs:717](../../src/color.rs#L717)
 
 ```rust
 pub fn at(&self, col: usize, row: usize) -> [u8; 3]
@@ -668,7 +706,7 @@ pub fn at(&self, col: usize, row: usize) -> [u8; 3]
 The colour of a cell. Mixed on the sRGB bytes, as the canvas blends paint: half way between two corners is what one at 50% opacity over the other comes out as. The corner cells are the corners exactly.
 
 ### `ColorMix::pick`
-[src/color.rs:682](../../src/color.rs#L682)
+[src/color.rs:730](../../src/color.rs#L730)
 
 ```rust
 pub fn pick(&mut self, col: usize, row: usize) -> [u8; 3]
@@ -677,7 +715,7 @@ pub fn pick(&mut self, col: usize, row: usize) -> [u8; 3]
 Paint with a cell: remembers it as the one picked, and returns its colour.
 
 ### `ColorMix::lit`
-[src/color.rs:688](../../src/color.rs#L688)
+[src/color.rs:736](../../src/color.rs#L736)
 
 ```rust
 pub fn lit(&self, brush: [u8; 3]) -> Option<(usize, usize)>
@@ -686,7 +724,7 @@ pub fn lit(&self, brush: [u8; 3]) -> Option<(usize, usize)>
 The cell last picked, while `brush` is still its colour.
 
 ### `ColorMix::set_corner`
-[src/color.rs:694](../../src/color.rs#L694)
+[src/color.rs:742](../../src/color.rs#L742)
 
 ```rust
 pub fn set_corner(&mut self, i: usize, rgb: [u8; 3])
@@ -695,7 +733,7 @@ pub fn set_corner(&mut self, i: usize, rgb: [u8; 3])
 Give corner `i` a colour, keeping the one it had for `ColorMix::restore_corner`. Its own colour again changes nothing.
 
 ### `ColorMix::can_restore`
-[src/color.rs:701](../../src/color.rs#L701)
+[src/color.rs:749](../../src/color.rs#L749)
 
 ```rust
 pub fn can_restore(&self, i: usize) -> bool
@@ -704,7 +742,7 @@ pub fn can_restore(&self, i: usize) -> bool
 Whether corner `i` has an earlier colour to go back to.
 
 ### `ColorMix::restore_corner`
-[src/color.rs:706](../../src/color.rs#L706)
+[src/color.rs:754](../../src/color.rs#L754)
 
 ```rust
 pub fn restore_corner(&mut self, i: usize)
@@ -716,31 +754,32 @@ Put back what corner `i` held before. Again, and it swaps back.
 
 ### `mod tests`
 
-Run with `cargo test color::tests` · 19 tests
+Run with `cargo test color::tests` · 20 tests
 
 | Test | What it checks |
 |---|---|
-| [`every_8_bit_colour_survives_the_round_trip`](../../src/color.rs#L722) | Every 8 bit colour survives the round trip. |
-| [`primaries_land_where_css_puts_them`](../../src/color.rs#L735) | Primaries land where css puts them. |
-| [`greys_black_and_white_keep_the_previous_hue`](../../src/color.rs#L745) | Greys black and white keep the previous hue. |
-| [`a_value_that_already_rounds_to_the_bytes_does_not_drift`](../../src/color.rs#L757) | A value that already rounds to the bytes does not drift. |
-| [`every_format_writes_what_paste_reads`](../../src/color.rs#L765) | Every format writes a colour its own way, and reads back as the colour it was. |
-| [`a_mix_runs_evenly_between_its_corners`](../../src/color.rs#L783) | The corners come out exactly, the cells between them step evenly, and half way is the average of the bytes. |
-| [`a_corner_goes_back_to_what_it_held`](../../src/color.rs#L797) | A corner goes back to what it held. |
-| [`the_picked_cell_is_lit_while_the_brush_has_its_colour`](../../src/color.rs#L813) | A cell stays lit only while the brush has its colour, so a changed corner, grid or brush puts it out. |
-| [`pasted_colours_in_every_form`](../../src/color.rs#L823) | Pasted colours in every form. |
-| [`each_scheme_lays_five_points_round_the_base`](../../src/color.rs#L843) | Each scheme lays five points round the base. |
-| [`picking_a_member_leaves_the_set_in_place`](../../src/color.rs#L867) | Picking a member leaves the set in place. |
-| [`dragging_the_base_takes_the_set_with_it`](../../src/color.rs#L878) | The base takes every point with it, each keeping where it sits from the base. |
-| [`a_set_laid_out_round_grey_takes_colour_with_its_base`](../../src/color.rs#L898) | A set laid out round a grey brush takes colour when its base does, rather than staying grey. |
-| [`dragging_a_point_moves_only_it`](../../src/color.rs#L907) | Dragging a point moves only it. |
-| [`a_locked_point_stays_put`](../../src/color.rs#L924) | A locked point stays put. |
-| [`reset_puts_back_every_point_but_the_locked`](../../src/color.rs#L943) | Reset puts back every point but the locked. |
-| [`a_black_base_still_matches_the_brush`](../../src/color.rs#L958) | A black base still matches the brush. |
-| [`rebase_moves_the_base_onto_the_new_colour`](../../src/color.rs#L965) | Rebase moves the base onto the new colour. |
-| [`the_set_comes_back_from_prefs`](../../src/color.rs#L979) | Prefs keep the set as it was left; prefs from before free points have no set, and their scheme maps over. |
+| [`every_8_bit_colour_survives_the_round_trip`](../../src/color.rs#L770) | Every 8 bit colour survives the round trip. |
+| [`primaries_land_where_css_puts_them`](../../src/color.rs#L783) | Primaries land where css puts them. |
+| [`greys_black_and_white_keep_the_previous_hue`](../../src/color.rs#L793) | Greys black and white keep the previous hue. |
+| [`a_value_that_already_rounds_to_the_bytes_does_not_drift`](../../src/color.rs#L805) | A value that already rounds to the bytes does not drift. |
+| [`every_format_writes_what_paste_reads`](../../src/color.rs#L813) | Every format writes a colour its own way, and reads back as the colour it was. |
+| [`a_mix_runs_evenly_between_its_corners`](../../src/color.rs#L831) | The corners come out exactly, the cells between them step evenly, and half way is the average of the bytes. |
+| [`a_corner_goes_back_to_what_it_held`](../../src/color.rs#L845) | A corner goes back to what it held. |
+| [`the_picked_cell_is_lit_while_the_brush_has_its_colour`](../../src/color.rs#L861) | A cell stays lit only while the brush has its colour, so a changed corner, grid or brush puts it out. |
+| [`pasted_colours_in_every_form`](../../src/color.rs#L871) | Pasted colours in every form. |
+| [`each_scheme_lays_five_points_round_the_base`](../../src/color.rs#L891) | Each scheme lays five points round the base. |
+| [`picking_a_member_leaves_the_set_in_place`](../../src/color.rs#L915) | Picking a member leaves the set in place. |
+| [`dragging_the_base_takes_the_set_with_it`](../../src/color.rs#L926) | The base takes every point with it, each keeping where it sits from the base. |
+| [`a_set_laid_out_round_grey_takes_colour_with_its_base`](../../src/color.rs#L946) | A set laid out round a grey brush takes colour when its base does, rather than staying grey. |
+| [`dragging_a_point_moves_only_it`](../../src/color.rs#L955) | Dragging a point moves only it. |
+| [`a_locked_point_stays_put`](../../src/color.rs#L972) | A locked point stays put. |
+| [`a_monochrome_tick_sets_the_step`](../../src/color.rs#L995) | A monochrome point other than the base sets the step, so dragging the last one spreads the whole ladder; the base moves it all; any point takes the whole set round the wheel. No locks, and Reset brings the first step back. |
+| [`reset_puts_back_every_point_but_the_locked`](../../src/color.rs#L1020) | Reset puts back every point but the locked. |
+| [`a_black_base_still_matches_the_brush`](../../src/color.rs#L1035) | A black base still matches the brush. |
+| [`rebase_moves_the_base_onto_the_new_colour`](../../src/color.rs#L1042) | Rebase moves the base onto the new colour. |
+| [`the_set_comes_back_from_prefs`](../../src/color.rs#L1056) | Prefs keep the set as it was left; prefs from before free points have no set, and their scheme maps over. |
 
 **Test helpers** (used only by the tests above):
 
-- [`close`](../../src/color.rs#L717) — Close.
-- [`hues`](../../src/color.rs#L838) — Hues.
+- [`close`](../../src/color.rs#L765) — Close.
+- [`hues`](../../src/color.rs#L886) — Hues.

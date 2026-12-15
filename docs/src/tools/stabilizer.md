@@ -1,6 +1,6 @@
 # `src/tools/stabilizer.rs` — Krita's Stabilizer smoothing
 
-> **Source:** [src/tools/stabilizer.rs](../../../src/tools/stabilizer.rs) · **Module:** `crate::tools::stabilizer` · **Size:** 302 lines · Line links as of commit `6c838e8`
+> **Source:** [src/tools/stabilizer.rs](../../../src/tools/stabilizer.rs) · **Module:** `crate::tools::stabilizer` · **Size:** 302 lines · Line links as of commit `277d39b`
 
 ## What this file is for
 
