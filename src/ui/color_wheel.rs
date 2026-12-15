@@ -11,16 +11,18 @@ use crate::ui::theme;
 
 /// Mesh resolution of the disc. Vertex colours are interpolated across each
 /// cell, so this is fine enough that the steps don't show.
-const SEGMENTS: usize = 72;
-const RINGS: usize = 8;
+pub(crate) const SEGMENTS: usize = 72;
+pub(crate) const RINGS: usize = 8;
 /// Width of the lightness bar.
 pub const BAR_W: f32 = 16.0;
 /// The + that adds the set to the pinned swatches, at the end of its row.
 const SET_ADD_W: f32 = 22.0;
 
-/// The Brush panel's disc at its largest: what its 200-point opening width
-/// leaves for it.
+/// The disc at its largest when nothing says how tall it may be: what the
+/// Brush panel's 200-point opening width leaves for it.
 const DISC_MAX: f32 = 159.0;
+/// The disc at its smallest.
+pub const DISC_MIN: f32 = 100.0;
 /// How near a dot or tick a press has to land to grab it.
 const GRAB_R: f32 = 10.0;
 /// Disc size in the compact picker.
@@ -488,9 +490,29 @@ pub fn hsl_edit_button_f32(ui: &mut Ui, rgb: &mut [f32; 3]) -> Response {
     resp
 }
 
+/// How tall the Brush panel lets its wheel be: the height of everything
+/// under the wheel's row, measured the frame before, and the title-bar
+/// shortfall its body leaves unused (see `shell::title_shortfall`).
+#[derive(Clone, Copy)]
+pub struct WheelFit {
+    pub below: f32,
+    pub shortfall: f32,
+}
+
 /// The Color panel: the harmony scheme, the wheel with every member on it,
 /// the members as swatches, and exact numbers for the one being painted with.
+/// Width alone sizes the wheel; the Brush panel uses [`color_panel_fit`].
+#[cfg(test)]
 pub fn color_panel(state: &mut AppState, ui: &mut Ui) {
+    color_panel_fit(state, ui, None);
+}
+
+/// [`color_panel`], its wheel as big as `fit` leaves room for: as tall as
+/// the panel's height allows and as wide as its width does, whichever is
+/// less, so the wheel stays round. With no `fit`, width alone sizes it, up
+/// to the Brush panel's opening size. Returns the bottom of the wheel's
+/// row, for measuring what is under it.
+pub fn color_panel_fit(state: &mut AppState, ui: &mut Ui, fit: Option<WheelFit>) -> f32 {
     // The brush colour can change from anywhere — eyedropper, a pinned
     // swatch, the swatch pie, Paste, a tool switch. Rather than hook every
     // one, notice the brush no longer matches: a colour that is one of the
@@ -580,10 +602,14 @@ pub fn color_panel(state: &mut AppState, ui: &mut Ui) {
 
     let members = set.members();
     let active = set.active.min(members.len() - 1);
-    // Every point is a numbered dot on the disc and a tick on the bar.
+    let mono = set.mono();
+    // Every point is a numbered dot on the disc and a tick on the bar. A
+    // monochrome set's points share hue and saturation, so they are one dot,
+    // the one being painted with; what tells them apart is the bar.
     let markers: Vec<Marker> = members
         .iter()
         .enumerate()
+        .filter(|&(i, _)| !mono || i == active)
         .map(|(i, &hsl)| Marker { index: i, hsl, active: lit && i == active, label: POINT_LABELS[i] })
         .collect();
     let ticks: Vec<Tick> = members
@@ -594,12 +620,17 @@ pub fn color_panel(state: &mut AppState, ui: &mut Ui) {
 
     ui.add_space(4.0);
     let gap = ui.spacing().item_spacing.x;
-    // As wide as the Brush panel allows up to its opening width, and no
-    // bigger: a wheel that grew with the panel would make widening it
-    // taller too. Centred when there is room to spare.
+    // Square, so as big as the smaller of the room across and the room down
+    // leaves: widening the panel never makes it taller. Centred when there
+    // is room to spare across.
     let room = ui.available_width();
-    let side = (room - BAR_W - gap).floor().clamp(100.0, DISC_MAX);
-    ui.horizontal(|ui| {
+    let across = (room - BAR_W - gap).floor();
+    let side = match fit {
+        Some(f) => across.min((ui.available_height() - f.below - f.shortfall).floor()),
+        None => across.min(DISC_MAX),
+    }
+    .max(DISC_MIN);
+    let row = ui.horizontal(|ui| {
         ui.add_space(((room - side - gap - BAR_W) / 2.0).floor().max(0.0));
         let cur = members[active];
         if let Some(d) = disc(ui, side, cur.l, &markers) {
@@ -609,14 +640,15 @@ pub fn color_panel(state: &mut AppState, ui: &mut Ui) {
             // along its own line from the centre, the pointer read as how
             // far along that line it is, so a drag off to one side still
             // moves it smoothly.
+            // A monochrome set's one dot takes them all anywhere.
             match d.index {
                 Some(i) if !d.moved => set.pick(i),
-                Some(i) if i != BASE => {
+                Some(i) if i != BASE && !mono => {
                     let h = set.member(i).h;
                     let s = d.s * (d.h - h).to_radians().cos();
                     set.move_member(i, h, s.max(0.0));
                 }
-                i => set.move_member(i.unwrap_or(BASE), d.h, d.s),
+                i => set.move_member(i.unwrap_or(if mono { active } else { BASE }), d.h, d.s),
             }
             changed = true;
         }
@@ -625,6 +657,7 @@ pub fn color_panel(state: &mut AppState, ui: &mut Ui) {
             changed = true;
         }
     });
+    let row_bottom = row.response.rect.bottom();
 
     // The set as swatches, numbered as on the disc: click to paint with one.
     // The set stays put. The + at the end adds it to the pinned swatches.
@@ -688,10 +721,12 @@ pub fn color_panel(state: &mut AppState, ui: &mut Ui) {
             };
             ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, icon, egui::FontId::proportional(12.0), color);
         };
+        // A monochrome ladder has no locks: its step places every point.
         for i in 0..POINTS {
-            let sense = if i == BASE { Sense::hover() } else { Sense::click() };
+            let lockable = i != BASE && !mono;
+            let sense = if lockable { Sense::click() } else { Sense::hover() };
             let (rect, resp) = ui.allocate_exact_size(vec2(w, LOCK_H), sense);
-            if i == BASE {
+            if !lockable {
                 continue;
             }
             let locked = set.is_locked(i);
@@ -709,10 +744,10 @@ pub fn color_panel(state: &mut AppState, ui: &mut Ui) {
         let moved = set.moved();
         let (rect, resp) = ui.allocate_exact_size(vec2(add_w, LOCK_H), if moved { Sense::click() } else { Sense::hover() });
         quiet(ui, rect, &resp, egui_phosphor::regular::ARROW_COUNTER_CLOCKWISE, false, moved);
-        let tip = if moved {
-            "Reset: every point that isn't locked goes back where the scheme starts it"
-        } else {
-            "Reset: the points are where the scheme starts them"
+        let tip = match (moved, mono) {
+            (true, true) => "Reset: the lightnesses back to their first spacing",
+            (true, false) => "Reset: every point that isn't locked goes back where the scheme starts it",
+            (false, _) => "Reset: the points are where the scheme starts them",
         };
         reset = resp.on_hover_text(tip).clicked();
     });
@@ -784,7 +819,7 @@ pub fn color_panel(state: &mut AppState, ui: &mut Ui) {
     if let Some(rgb) = pasted {
         // The brush takes it; next frame the set rebases around it.
         state.set_brush_color(rgb);
-        return;
+        return row_bottom;
     }
     if pin {
         let colors: Vec<[u8; 3]> = state.harmony.members().iter().map(|m| m.to_rgb()).collect();
@@ -796,6 +831,7 @@ pub fn color_panel(state: &mut AppState, ui: &mut Ui) {
     if changed {
         state.set_brush_color(state.harmony.active_rgb());
     }
+    row_bottom
 }
 
 #[cfg(test)]
@@ -938,6 +974,37 @@ mod tests {
         drag_panel(&mut state, |c, r| disc_pos(c, r, m3.h, 0.3), |c, r| disc_pos(c, r, m3.h + 60.0, 0.6));
         let now = state.harmony.member(3);
         assert!((now.h - m3.h).abs() < 0.01 && (now.s - 0.3).abs() < 0.03, "{now:?}");
+    }
+
+    /// Monochromatic: one dot on the disc, a tick per lightness on the bar
+    /// and no locks; dragging the top tick spreads the whole ladder.
+    #[test]
+    fn a_monochrome_set_is_one_dot_and_its_ticks_set_the_spacing() {
+        let ctx = themed_ctx();
+        let mut state = state_on(Harmony::Monochromatic, Hsl::new(200.0, 0.6, 0.5).to_rgb());
+        themed(&ctx, &mut state, vec![]);
+        let out = themed(&ctx, &mut state, vec![]);
+        let count = |out: &egui::FullOutput, s: &str| {
+            out.shapes.iter().filter(|c| matches!(&c.shape, Shape::Text(t) if t.galley.text() == s)).count()
+        };
+        assert_eq!(count(&out, "4"), 1, "on its swatch only: one dot, the base's");
+        assert_eq!(count(&out, egui_phosphor::regular::STAR), 2, "the base's dot and swatch");
+        assert_eq!(count(&out, egui_phosphor::regular::LOCK_SIMPLE_OPEN), 0, "no locks on a ladder");
+
+        let (c, r) = disc_geom(&out);
+        let side = 2.0 * (r + 1.0);
+        let bar_x = c.x + side / 2.0 + ctx.style().spacing.item_spacing.x + BAR_W / 2.0;
+        let y = |l: f32| c.y + side / 2.0 - l * side;
+        let (from, to) = (pos2(bar_x, y(0.8)), pos2(bar_x, y(0.9)));
+        themed(&ctx, &mut state, vec![egui::Event::PointerMoved(from)]);
+        themed(&ctx, &mut state, press(from));
+        for i in 1..=4 {
+            themed(&ctx, &mut state, vec![egui::Event::PointerMoved(from + (to - from) * (i as f32 / 4.0))]);
+        }
+        themed(&ctx, &mut state, release(to));
+        let ls: Vec<f32> = state.harmony.members().iter().map(|m| (m.l * 100.0).round()).collect();
+        assert_eq!(ls, [10.0, 30.0, 50.0, 70.0, 90.0], "a step of 20");
+        assert_eq!(state.harmony.active, 4);
     }
 
     #[test]

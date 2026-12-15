@@ -1043,6 +1043,10 @@ const XSHEET_DEFAULT_H: f32 = 330.0;
 /// at their shortest, the settings under it and the pin controls.
 const ONION_DEFAULT_H: f32 = 210.0;
 
+/// The Brush panel's starting height, in points: its wheel, which takes
+/// whatever height the rest leaves, at the size it opened at before it did.
+const BRUSH_DEFAULT_H: f32 = 391.0;
+
 /// The Tools panel's height as it first opens, on the pencil: where the
 /// Brush panel under it starts.
 const TOOLS_START_H: f32 = 248.0;
@@ -1227,6 +1231,7 @@ fn panel_window(
         PanelId::Xsheet => Some(XSHEET_DEFAULT_H),
         PanelId::Onion => Some(ONION_DEFAULT_H),
         PanelId::Mix => Some(color_mix::OPEN_H),
+        PanelId::Brush => Some(BRUSH_DEFAULT_H),
         _ => None,
     };
     if let Some(h) = start_h {
@@ -2241,8 +2246,17 @@ fn swatch_strip(state: &mut AppState, ui: &mut egui::Ui) {
 }
 
 fn brush_content(state: &mut AppState, ui: &mut egui::Ui) {
-    // The colour wheel and its harmony set, then the pinned swatches.
-    color_wheel::color_panel(state, ui);
+    // The colour wheel and its harmony set, then the pinned swatches. The
+    // wheel takes the height the rest leaves, so it grows and shrinks with
+    // the panel; the rest is measured as it is drawn, and a change runs the
+    // frame again rather than show a wheel that overflows the panel, which
+    // would grow the panel for good. Unmeasured, a generous guess leaves the
+    // wheel short for that pass.
+    let below_id = ui.id().with("wheel_below");
+    let below = ui.data(|d| d.get_temp::<f32>(below_id)).unwrap_or(BRUSH_BELOW_GUESS);
+    let shortfall = title_bar_shortfall(ui.ctx(), PanelId::Brush);
+    let fit = color_wheel::WheelFit { below, shortfall };
+    let wheel_bottom = color_wheel::color_panel_fit(state, ui, Some(fit));
     ui.add_space(4.0);
     swatch_strip(state, ui);
 
@@ -2270,7 +2284,17 @@ fn brush_content(state: &mut AppState, ui: &mut egui::Ui) {
 
     ui.add_space(4.0);
     backdrop_row(state, ui);
+
+    let measured = (ui.min_rect().bottom() - wheel_bottom).ceil();
+    if (measured - below).abs() > 0.5 {
+        ui.data_mut(|d| d.insert_temp(below_id, measured));
+        ui.ctx().request_discard("the Brush panel's wheel is sized from what is under it");
+    }
 }
+
+/// More than the Brush panel ever has under its wheel, for the pass before
+/// that is measured.
+const BRUSH_BELOW_GUESS: f32 = 400.0;
 
 /// Room for the tablet status icon beside Brush settings.
 const TABLET_ICON_W: f32 = 18.0;
@@ -17555,6 +17579,103 @@ mod krita_brush_tests {
 mod color_panel_layout_tests {
     use super::*;
     use egui::{pos2, Pos2};
+
+    /// One frame of the whole app on a 1080p screen.
+    fn frame(ctx: &egui::Context, state: &mut AppState, events: Vec<egui::Event>) -> Vec<egui::epaint::ClippedShape> {
+        let raw = egui::RawInput {
+            screen_rect: Some(Rect::from_min_max(Pos2::ZERO, pos2(1920.0, 1080.0))),
+            events,
+            ..Default::default()
+        };
+        ctx.run(raw, |ctx| draw(state, ctx)).shapes
+    }
+
+    /// The colour wheel's width, from its mesh.
+    fn wheel_side(shapes: &[egui::epaint::ClippedShape]) -> f32 {
+        use color_wheel::{RINGS, SEGMENTS};
+        shapes
+            .iter()
+            .find_map(|c| match &c.shape {
+                egui::Shape::Mesh(m) if m.vertices.len() == 1 + RINGS * SEGMENTS => {
+                    let (lo, hi) = m.vertices.iter().fold((f32::MAX, f32::MIN), |(lo, hi), v| (lo.min(v.pos.x), hi.max(v.pos.x)));
+                    Some(hi - lo + 2.0)
+                }
+                _ => None,
+            })
+            .expect("a wheel")
+    }
+
+    /// Press at `from`, move by `by` over several frames, let go.
+    fn drag(ctx: &egui::Context, state: &mut AppState, from: Pos2, by: egui::Vec2) {
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(ctx, state, vec![egui::Event::PointerMoved(from)]);
+        frame(ctx, state, vec![button(from, true)]);
+        for i in 1..=10 {
+            frame(ctx, state, vec![egui::Event::PointerMoved(from + by * (i as f32 / 10.0))]);
+        }
+        frame(ctx, state, vec![button(from + by, false)]);
+        for _ in 0..3 {
+            frame(ctx, state, vec![]);
+        }
+    }
+
+    /// The wheel opens at the size it always did, and takes the panel's
+    /// height from there: taller grows it until the width stops it, shorter
+    /// shrinks it, and a wider panel leaves it alone. Round throughout, and
+    /// the panel never grows by itself.
+    #[test]
+    fn the_wheel_follows_the_brush_panel_s_height() {
+        let ctx = egui::Context::default();
+        theme::install(&ctx);
+        ctx.style_mut(|s| s.animation_time = 0.0);
+        let mut state = AppState::for_test();
+        let mut shapes = Vec::new();
+        for _ in 0..5 {
+            shapes = frame(&ctx, &mut state, vec![]);
+        }
+        let id = egui::Id::new(panel_key(PanelId::Brush));
+        let rect = |ctx: &egui::Context| egui::AreaState::load(ctx, id).expect("laid out").rect();
+        let near = |a: f32, b: f32| (a - b).abs() <= 1.0;
+        let opened = rect(&ctx);
+        assert!(near(wheel_side(&shapes), 159.0), "opens as it did: {}", wheel_side(&shapes));
+
+        // 40 shorter: the wheel gives up the 40.
+        drag(&ctx, &mut state, pos2(opened.center().x, opened.bottom() - 1.0), egui::vec2(0.0, -40.0));
+        let shapes = frame(&ctx, &mut state, vec![]);
+        let short = rect(&ctx);
+        assert!(near(short.height(), opened.height() - 40.0), "{opened:?} → {short:?}");
+        assert!(near(wheel_side(&shapes), 119.0), "{}", wheel_side(&shapes));
+
+        // 100 taller: the wheel grows until the width stops it, and the
+        // panel stops there too, with no empty space under it.
+        drag(&ctx, &mut state, pos2(short.center().x, short.bottom() - 1.0), egui::vec2(0.0, 100.0));
+        let shapes = frame(&ctx, &mut state, vec![]);
+        let tall = rect(&ctx);
+        let across = 200.0 - color_wheel::BAR_W - ctx.style().spacing.item_spacing.x;
+        assert!(near(wheel_side(&shapes), across), "{}", wheel_side(&shapes));
+        assert!(near(tall.height(), short.height() + across - 119.0), "{short:?} → {tall:?}");
+
+        // Wider: no taller, and the wheel as it was, the height being what
+        // holds it now. Then taller again, into the new width.
+        drag(&ctx, &mut state, pos2(tall.right() - 1.0, tall.center().y), egui::vec2(60.0, 0.0));
+        let shapes = frame(&ctx, &mut state, vec![]);
+        let wide = rect(&ctx);
+        assert!(near(wide.height(), tall.height()) && near(wide.width(), tall.width() + 60.0), "{tall:?} → {wide:?}");
+        assert!(near(wheel_side(&shapes), across), "{}", wheel_side(&shapes));
+        drag(&ctx, &mut state, pos2(wide.center().x, wide.bottom() - 1.0), egui::vec2(0.0, 30.0));
+        let shapes = frame(&ctx, &mut state, vec![]);
+        let wide = rect(&ctx);
+        assert!(near(wheel_side(&shapes), across + 30.0), "{}", wheel_side(&shapes));
+        for _ in 0..5 {
+            frame(&ctx, &mut state, vec![]);
+        }
+        assert_eq!(rect(&ctx), wide, "at rest it stays put");
+    }
 
     /// The Brush panel, wheel and all, opens under Tools and clear of the
     /// Timeline on a 1080p screen, with no Color panel of its own.

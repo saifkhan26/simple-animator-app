@@ -253,7 +253,7 @@ fn percent(p: &str) -> Option<f32> {
 pub enum Harmony {
     /// Neighbours either side of the base.
     Analogous,
-    /// The base hue at other saturations and lightnesses.
+    /// Five lightnesses of the base, darkest first, an even step apart.
     Monochromatic,
     /// Three hues a third of the wheel apart.
     Triad,
@@ -268,8 +268,6 @@ pub enum Harmony {
     Square,
     /// A neighbour of the base, and two hues either side of its opposite.
     Compound,
-    /// The base at lighter and darker steps.
-    Shades,
 }
 
 /// How many points a harmony set has, and which one is the base.
@@ -278,7 +276,7 @@ pub const BASE: usize = 2;
 
 impl Harmony {
     /// In the order the scheme picker lists them.
-    pub const ALL: [Harmony; 9] = [
+    pub const ALL: [Harmony; 8] = [
         Harmony::Analogous,
         Harmony::Monochromatic,
         Harmony::Triad,
@@ -287,7 +285,6 @@ impl Harmony {
         Harmony::DoubleSplit,
         Harmony::Square,
         Harmony::Compound,
-        Harmony::Shades,
     ];
 
     pub fn label(self) -> &'static str {
@@ -300,7 +297,6 @@ impl Harmony {
             Harmony::DoubleSplit => "Double split",
             Harmony::Square => "Square",
             Harmony::Compound => "Compound",
-            Harmony::Shades => "Shades",
         }
     }
 
@@ -315,7 +311,6 @@ impl Harmony {
             Harmony::DoubleSplit => "double_split",
             Harmony::Square => "square",
             Harmony::Compound => "compound",
-            Harmony::Shades => "shades",
         }
     }
 
@@ -330,7 +325,8 @@ impl Harmony {
     fn layout(self) -> [(f32, f32, f32); 4] {
         match self {
             Harmony::Analogous => [(-50.0, 0.0, 0.0), (-25.0, 0.0, 0.0), (25.0, 0.0, 0.0), (50.0, 0.0, 0.0)],
-            Harmony::Monochromatic => [(0.0, -0.5, 0.22), (0.0, -0.3, 0.1), (0.0, -0.15, -0.1), (0.0, -0.4, -0.2)],
+            // Laid out by its step instead: see `HarmonySet::member`.
+            Harmony::Monochromatic => [(0.0, 0.0, 0.0); 4],
             Harmony::Triad => [(120.0, 0.0, 0.0), (120.0, -0.3, 0.12), (240.0, 0.0, 0.0), (240.0, -0.3, 0.12)],
             Harmony::Complementary => {
                 [(180.0, 0.0, 0.0), (180.0, -0.35, 0.12), (180.0, -0.15, -0.12), (0.0, -0.4, 0.15)]
@@ -341,7 +337,6 @@ impl Harmony {
             Harmony::DoubleSplit => [(-30.0, 0.0, 0.0), (30.0, 0.0, 0.0), (150.0, 0.0, 0.0), (210.0, 0.0, 0.0)],
             Harmony::Square => [(90.0, 0.0, 0.0), (180.0, 0.0, 0.0), (270.0, 0.0, 0.0), (0.0, -0.4, 0.15)],
             Harmony::Compound => [(30.0, 0.0, 0.0), (165.0, 0.0, 0.0), (195.0, 0.0, 0.0), (30.0, -0.35, 0.12)],
-            Harmony::Shades => [(0.0, 0.0, 0.3), (0.0, 0.0, 0.15), (0.0, 0.0, -0.15), (0.0, 0.0, -0.3)],
         }
     }
 
@@ -350,7 +345,7 @@ impl Harmony {
     pub fn legacy(self) -> LegacyHarmony {
         match self {
             Harmony::Analogous => LegacyHarmony::Analogous,
-            Harmony::Monochromatic | Harmony::Shades => LegacyHarmony::Monochromatic,
+            Harmony::Monochromatic => LegacyHarmony::Monochromatic,
             Harmony::Triad => LegacyHarmony::Triadic,
             Harmony::Square | Harmony::DoubleSplit => LegacyHarmony::Tetradic,
             Harmony::Complementary | Harmony::SplitComplementary | Harmony::Compound => {
@@ -387,6 +382,11 @@ pub enum LegacyHarmony {
 /// ends of a set stay colours rather than all turning into the same black.
 const POINT_L: std::ops::RangeInclusive<f32> = 0.03..=0.97;
 
+/// How far apart a monochrome set's lightnesses may be, and where they
+/// start. The lower end keeps the steps from collapsing onto the base.
+pub const MONO_STEP: std::ops::RangeInclusive<f32> = 0.02..=0.3;
+const MONO_STEP_START: f32 = 0.15;
+
 /// One of the four points beside the base: where it sits from the base, so
 /// it moves with the base and keeps its place in the set.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -413,6 +413,10 @@ pub struct HarmonyPoint {
 /// saturation and lightness; moving any other point moves only that one.
 /// The base moves to the brush colour when that changes from somewhere
 /// else ([`HarmonySet::rebase`]).
+///
+/// Monochromatic is the exception: an even ladder of lightnesses of the
+/// base, so its points share the base's hue and saturation, and a point's
+/// lightness sets the step between them all. It has no locks.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HarmonySet {
     pub scheme: Harmony,
@@ -421,11 +425,19 @@ pub struct HarmonySet {
     pub points: [HarmonyPoint; POINTS],
     /// The point the brush is painting with.
     pub active: usize,
+    /// Lightness between a monochrome set's neighbours.
+    pub mono_step: f32,
 }
 
 impl HarmonySet {
     pub fn new(scheme: Harmony, rgb: [u8; 3]) -> Self {
-        let mut set = Self { scheme, base: Hsl::from_rgb(rgb), points: [HarmonyPoint::default(); POINTS], active: BASE };
+        let mut set = Self {
+            scheme,
+            base: Hsl::from_rgb(rgb),
+            points: [HarmonyPoint::default(); POINTS],
+            active: BASE,
+            mono_step: MONO_STEP_START,
+        };
         set.lay_out();
         set
     }
@@ -448,21 +460,38 @@ impl HarmonySet {
         self.active = BASE;
     }
 
-    /// Every point that isn't locked back where the scheme starts it.
+    /// Every point that isn't locked back where the scheme starts it; a
+    /// monochrome set back to its first step.
     pub fn reset(&mut self) {
         self.lay_out();
+        if self.mono() {
+            self.mono_step = MONO_STEP_START;
+        }
     }
 
     /// Whether moving the points has left the scheme's layout: what Reset
     /// would change.
     pub fn moved(&self) -> bool {
+        if self.mono() {
+            return (self.mono_step - MONO_STEP_START).abs() > 1e-4;
+        }
         let mut fresh = self.clone();
         fresh.lay_out();
         fresh.points != self.points
     }
 
+    /// A monochrome set: a ladder of the base's lightnesses.
+    pub fn mono(&self) -> bool {
+        self.scheme == Harmony::Monochromatic
+    }
+
     pub fn is_locked(&self, i: usize) -> bool {
-        i != BASE && self.points.get(i).is_some_and(|p| p.locked)
+        i != BASE && !self.mono() && self.points.get(i).is_some_and(|p| p.locked)
+    }
+
+    /// A monochrome point's steps from the base, darkest first.
+    fn steps(i: usize) -> f32 {
+        i as f32 - BASE as f32
     }
 
     pub fn member(&self, i: usize) -> Hsl {
@@ -470,6 +499,10 @@ impl HarmonySet {
         let (b, p) = (self.base, &self.points[i]);
         if i == BASE {
             return b;
+        }
+        if self.mono() {
+            let l = (b.l + Self::steps(i) * self.mono_step).clamp(*POINT_L.start(), *POINT_L.end());
+            return Hsl { l, ..b };
         }
         if p.locked {
             return Hsl { h: p.abs_h, s: p.abs_s, l: p.abs_l };
@@ -496,12 +529,14 @@ impl HarmonySet {
 
     /// Point `i` dragged to hue `h`, saturation `s` on the wheel (or typed
     /// into the H/S fields). The base takes every point that isn't locked
-    /// with it; any other point moves alone.
+    /// with it; any other point moves alone. A monochrome set's points share
+    /// one hue and saturation, so any of them moves them all.
     pub fn move_member(&mut self, i: usize, h: f32, s: f32) {
         let i = i.min(POINTS - 1);
         let (h, s, b) = (wrap_hue(h), s.clamp(0.0, 1.0), self.base);
+        let mono = self.mono();
         let p = &mut self.points[i];
-        if i == BASE {
+        if i == BASE || mono {
             (self.base.h, self.base.s) = (h, s);
         } else if p.locked {
             (p.abs_h, p.abs_s) = (h, s);
@@ -512,13 +547,18 @@ impl HarmonySet {
     }
 
     /// Point `i` set to lightness `l`. The base's takes the others with it,
-    /// as moving it on the wheel does.
+    /// as moving it on the wheel does. In a monochrome set any other point
+    /// sets the step, so the ones further out move further.
     pub fn set_member_lightness(&mut self, i: usize, l: f32) {
         let i = i.min(POINTS - 1);
         let l = l.clamp(0.0, 1.0);
+        let mono = self.mono();
         let p = &mut self.points[i];
         if i == BASE {
             self.base.l = l;
+        } else if mono {
+            let step = (l - self.base.l) / Self::steps(i);
+            self.mono_step = step.clamp(*MONO_STEP.start(), *MONO_STEP.end());
         } else if p.locked {
             p.abs_l = l;
         } else {
@@ -530,7 +570,7 @@ impl HarmonySet {
     /// Lock point `i` where it is, or let it move with the base again from
     /// where it is. The base has no lock: it is what the others follow.
     pub fn toggle_lock(&mut self, i: usize) {
-        if i == BASE || i >= POINTS {
+        if i == BASE || i >= POINTS || self.mono() {
             return;
         }
         let (m, b) = (self.member(i), self.base);
@@ -568,6 +608,7 @@ impl HarmonySet {
                     abs: [p.abs_h, p.abs_s, p.abs_l],
                 })
                 .collect(),
+            mono_step: self.mono_step,
         }
     }
 
@@ -579,7 +620,12 @@ impl HarmonySet {
         let off = |v: f32| if v.is_finite() { v.clamp(-1.0, 1.0) } else { 0.0 };
         let hue = |v: f32| if v.is_finite() { wrap_hue(v) } else { 0.0 };
         let base = Hsl { h: hue(r.base[0]), s: unit(r.base[1]), l: unit(r.base[2]) };
-        let mut set = Self { scheme, base, points: [HarmonyPoint::default(); POINTS], active: BASE };
+        let mono_step = if r.mono_step.is_finite() && r.mono_step > 0.0 {
+            r.mono_step.clamp(*MONO_STEP.start(), *MONO_STEP.end())
+        } else {
+            MONO_STEP_START
+        };
+        let mut set = Self { scheme, base, points: [HarmonyPoint::default(); POINTS], active: BASE, mono_step };
         if r.points.len() == POINTS {
             for (p, q) in set.points.iter_mut().zip(&r.points) {
                 *p = HarmonyPoint {
@@ -610,6 +656,8 @@ pub struct HarmonyRepr {
     pub base: [f32; 3],
     /// All five, by number; the base's slot is unused.
     pub points: Vec<PointRepr>,
+    /// `HarmonySet::mono_step`; 0 where it was never written.
+    pub mono_step: f32,
 }
 
 /// [`HarmonyPoint`] in prefs.
@@ -857,10 +905,10 @@ mod tests {
         assert_eq!(hues(&set), [h + 120.0, h + 120.0, h, h + 240.0, h + 240.0]);
         set.set_scheme(Harmony::DoubleSplit);
         assert_eq!(hues(&set), [wrap_hue(h - 30.0), h + 30.0, h, h + 150.0, h + 210.0]);
-        set.set_scheme(Harmony::Shades);
+        set.set_scheme(Harmony::Monochromatic);
         let ls: Vec<f32> = set.members().iter().map(|m| (m.l * 100.0).round()).collect();
-        assert_eq!(ls, [80.0, 65.0, 50.0, 35.0, 20.0]);
-        assert!(set.members().iter().all(|m| (m.h - set.base.h).abs() < 0.01));
+        assert_eq!(ls, [20.0, 35.0, 50.0, 65.0, 80.0], "darkest first, an even step apart");
+        assert!(set.members().iter().all(|m| m.h == set.base.h && m.s == set.base.s));
     }
 
     #[test]
@@ -939,6 +987,35 @@ mod tests {
         assert!(!set.is_locked(BASE), "the base has no lock");
     }
 
+    /// A monochrome point other than the base sets the step, so dragging the
+    /// last one spreads the whole ladder; the base moves it all; any point
+    /// takes the whole set round the wheel. No locks, and Reset brings the
+    /// first step back.
+    #[test]
+    fn a_monochrome_tick_sets_the_step() {
+        let mut set = HarmonySet::new(Harmony::Monochromatic, Hsl::new(0.0, 1.0, 0.5).to_rgb());
+        assert!(!set.moved());
+        set.set_member_lightness(4, 0.9);
+        assert!(close(set.mono_step, 0.2), "two steps up to 90% from 50%");
+        assert!(close(set.member(3).l, 0.7) && close(set.member(0).l, 0.1), "the rest spread with it");
+        assert!(close(set.base.l, 0.5));
+        set.set_member_lightness(1, 0.45);
+        assert!(close(set.mono_step, 0.05), "one step down");
+        set.set_member_lightness(0, 0.9);
+        assert!(close(set.mono_step, *MONO_STEP.start()), "above the base, the narrowest");
+        set.set_member_lightness(BASE, 0.4);
+        assert!(close(set.base.l, 0.4) && close(set.member(4).l, 0.44), "the base tick moves the ladder");
+        set.move_member(0, 90.0, 0.3);
+        assert!(set.members().iter().all(|m| close(m.h, 90.0) && close(m.s, 0.3)));
+        set.toggle_lock(1);
+        assert!(!set.is_locked(1), "no locks on a ladder");
+        assert!(set.moved());
+        set.reset();
+        assert!(close(set.mono_step, 0.15) && !set.moved());
+        let back = HarmonySet::from_repr(&set.repr()).expect("a set");
+        assert_eq!(back.members(), set.members());
+    }
+
     #[test]
     fn reset_puts_back_every_point_but_the_locked() {
         let mut set = HarmonySet::new(Harmony::Analogous, Hsl::new(100.0, 0.8, 0.5).to_rgb());
@@ -956,7 +1033,7 @@ mod tests {
 
     #[test]
     fn a_black_base_still_matches_the_brush() {
-        let mut set = HarmonySet::new(Harmony::Shades, [0, 0, 0]);
+        let mut set = HarmonySet::new(Harmony::Monochromatic, [0, 0, 0]);
         set.rebase([0, 0, 0]);
         assert_eq!(set.active_rgb(), [0, 0, 0]);
     }
