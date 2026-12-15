@@ -1,6 +1,6 @@
 # `src/input/pie.rs` — what the pie menus hold and where
 
-> **Source:** [src/input/pie.rs](../../../src/input/pie.rs) · **Module:** `crate::input::pie` · **Size:** 535 lines · Line links as of commit `ce06659`
+> **Source:** [src/input/pie.rs](../../../src/input/pie.rs) · **Module:** `crate::input::pie` · **Size:** 535 lines · Line links as of commit `105fb23`
 
 ## What this file is for
 

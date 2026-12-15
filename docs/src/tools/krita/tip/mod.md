@@ -1,6 +1,6 @@
 # `src/tools/krita/tip/mod.rs` — bitmap brush tips
 
-> **Source:** [src/tools/krita/tip/mod.rs](../../../../../src/tools/krita/tip/mod.rs) · **Module:** `crate::tools::krita::tip` · **Size:** 483 lines · Line links as of commit `ce06659`
+> **Source:** [src/tools/krita/tip/mod.rs](../../../../../src/tools/krita/tip/mod.rs) · **Module:** `crate::tools::krita::tip` · **Size:** 682 lines · Line links as of commit `105fb23`
 
 ## What this file is for
 
@@ -103,6 +103,17 @@ A bitmap tip, as the preset's `brush_definition` sets it up.
 | `height` | `i32` | Tip height. |
 | `angle` | `f64` | `KisBrush::angle`, radians. |
 | `footprint` | `(i32, i32, i32, i32)` | The box round every pixel the tip marks at all, in tip pixels: left, top, right, bottom (exclusive). Krita outlines the tip by where its mask is non-zero. |
+| `outlines` | `Vec<OutlineLevel>` | Outlines round the tip's visible ink, coarse to fine (see `ink_outlines`). Empty where the ink is a block, which is outlined by `footprint` as before. |
+
+### `struct OutlineLevel`
+[src/tools/krita/tip/mod.rs:273](../../../../../src/tools/krita/tip/mod.rs#L273)
+
+One level of a tip's outline: loops round its visible ink, traced on a grid of `cell`-pixel squares, in tip pixels.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `cell` | `f32` | The side of one grid square, in tip pixels: bigger is coarser. |
+| `loops` | `Vec<Vec<(f32, f32)>>` | The outlines at this detail, one closed loop per island of ink, in tip pixels. |
 
 ## `impl DabShape`
 
@@ -209,10 +220,46 @@ fn calculate_params(
 
 `KisQImagePyramid::calculateParams`: the transform that draws a level, and the size of the image it lands in.
 
+### `loop_area`
+[src/tools/krita/tip/mod.rs:279](../../../../../src/tools/krita/tip/mod.rs#L279)
+
+```rust
+fn loop_area(l: &[(f32, f32)]) -> f32
+```
+
+A loop's area, in its own units squared.
+
+### `ink_grid`
+[src/tools/krita/tip/mod.rs:291](../../../../../src/tools/krita/tip/mod.rs#L291)
+
+```rust
+fn ink_grid(w: u32, h: u32, values: &[u8], peak: u64, k: u32) -> (u32, u32, Vec<u8>)
+```
+
+The tip on a grid of `k`-pixel cells: each cell's mean ink against the darkest, 255 where it is as dark, a cell past the tip's edge counting as paper. Returns the grid's size and its cells.
+
+### `ink_is_a_block`
+[src/tools/krita/tip/mod.rs:306](../../../../../src/tools/krita/tip/mod.rs#L306)
+
+```rust
+fn ink_is_a_block(w: u32, h: u32, values: &[u8], peak: u64) -> bool
+```
+
+Whether the visible ink is a block: it fills 85% of its own box or more. Pencil-5's bar is, and keeps the box it has always shown (round every marked pixel, where Krita's `KisBoundary` puts it); a shape, or grain, is outlined instead, faint haze about it or not.
+
+### `ink_outlines`
+[src/tools/krita/tip/mod.rs:327](../../../../../src/tools/krita/tip/mod.rs#L327)
+
+```rust
+fn ink_outlines(w: u32, h: u32, values: &[u8]) -> Vec<OutlineLevel>
+```
+
+The tip's visible ink outlined, as Moko's cursor shows a tip: loops where the ink is at least half its darkest, every island its own, on grids from a dozen cells a side up to a pixel a cell. The cursor picks the finest whose cells still show a few screen pixels across, so a small brush reads as one simple shape and a big one shows its grain. Specks under a cell or so are left out. Empty for ink that is a block (see `ink_is_a_block`).
+
 ## `impl PngTip`
 
 ### `PngTip::load`
-[src/tools/krita/tip/mod.rs:271](../../../../../src/tools/krita/tip/mod.rs#L271)
+[src/tools/krita/tip/mod.rs:370](../../../../../src/tools/krita/tip/mod.rs#L370)
 
 ```rust
 pub fn load(png: &[u8], angle: f64) -> Result<Self>
@@ -221,7 +268,7 @@ pub fn load(png: &[u8], angle: f64) -> Result<Self>
 `KisPngBrush::loadFromDevice`. Only the gray, opaque tips Krita turns into a mask are accepted; colour and transparent tips are painted as image stamps or lightness maps, which this engine does not do.
 
 ### `PngTip::from_gray`
-[src/tools/krita/tip/mod.rs:289](../../../../../src/tools/krita/tip/mod.rs#L289)
+[src/tools/krita/tip/mod.rs:388](../../../../../src/tools/krita/tip/mod.rs#L388)
 
 ```rust
 pub fn from_gray(w: u32, h: u32, values: &[u8], angle: f64) -> Self
@@ -230,7 +277,7 @@ pub fn from_gray(w: u32, h: u32, values: &[u8], angle: f64) -> Self
 A tip from gray values, row-major (255 = nothing, as Krita holds a mask tip's image): a PNG's pixels, or a GIMP brush cell's.
 
 ### `PngTip::original_rect`
-[src/tools/krita/tip/mod.rs:319](../../../../../src/tools/krita/tip/mod.rs#L319)
+[src/tools/krita/tip/mod.rs:420](../../../../../src/tools/krita/tip/mod.rs#L420)
 
 ```rust
 fn original_rect(&self) -> RectF
@@ -239,7 +286,7 @@ fn original_rect(&self) -> RectF
 The tip's original rectangle (for transforms).
 
 ### `PngTip::size`
-[src/tools/krita/tip/mod.rs:329](../../../../../src/tools/krita/tip/mod.rs#L329)
+[src/tools/krita/tip/mod.rs:430](../../../../../src/tools/krita/tip/mod.rs#L430)
 
 ```rust
 pub fn size(&self) -> (i32, i32)
@@ -248,16 +295,16 @@ pub fn size(&self) -> (i32, i32)
 The tip image's size in pixels.
 
 ### `PngTip::outline`
-[src/tools/krita/tip/mod.rs:336](../../../../../src/tools/krita/tip/mod.rs#L336)
+[src/tools/krita/tip/mod.rs:440](../../../../../src/tools/krita/tip/mod.rs#L440)
 
 ```rust
-pub fn outline(&self, brush_scale: f64, shape: DabShape) -> [(f64, f64); 4]
+pub fn outline(&self, brush_scale: f64, shape: DabShape, shaped: bool, screen_scale: f64) -> Vec<Vec<(f64, f64)>>
 ```
 
 The corners of the tip's footprint as a dab of `shape` lays it down, relative to the dab's centre, in canvas pixels. Turned the way the tip is drawn: by minus the dab's rotation plus the brush's angle.
 
 ### `PngTip::characteristic_size`
-[src/tools/krita/tip/mod.rs:353](../../../../../src/tools/krita/tip/mod.rs#L353)
+[src/tools/krita/tip/mod.rs:474](../../../../../src/tools/krita/tip/mod.rs#L474)
 
 ```rust
 pub fn characteristic_size(&self, brush_scale: f64, shape: DabShape) -> (f64, f64)
@@ -266,7 +313,7 @@ pub fn characteristic_size(&self, brush_scale: f64, shape: DabShape) -> (f64, f6
 `KisBrush::characteristicSize`.
 
 ### `PngTip::hot_spot`
-[src/tools/krita/tip/mod.rs:365](../../../../../src/tools/krita/tip/mod.rs#L365)
+[src/tools/krita/tip/mod.rs:486](../../../../../src/tools/krita/tip/mod.rs#L486)
 
 ```rust
 pub fn hot_spot(&self, brush_scale: f64, shape: DabShape) -> (f64, f64)
@@ -275,7 +322,7 @@ pub fn hot_spot(&self, brush_scale: f64, shape: DabShape) -> (f64, f64)
 `KisBrush::hotSpot`: the middle of the dab, at least half a pixel in.
 
 ### `PngTip::mask_size`
-[src/tools/krita/tip/mod.rs:371](../../../../../src/tools/krita/tip/mod.rs#L371)
+[src/tools/krita/tip/mod.rs:492](../../../../../src/tools/krita/tip/mod.rs#L492)
 
 ```rust
 pub fn mask_size(&self, brush_scale: f64, shape: DabShape, sub_x: f64, sub_y: f64) -> (i32, i32)
@@ -284,7 +331,7 @@ pub fn mask_size(&self, brush_scale: f64, shape: DabShape, sub_x: f64, sub_y: f6
 `KisBrush::maskWidth` and `maskHeight`.
 
 ### `PngTip::mask`
-[src/tools/krita/tip/mod.rs:385](../../../../../src/tools/krita/tip/mod.rs#L385)
+[src/tools/krita/tip/mod.rs:506](../../../../../src/tools/krita/tip/mod.rs#L506)
 
 ```rust
 pub fn mask(&self, brush_scale: f64, shape: DabShape, sub_x: f64, sub_y: f64) -> (Vec<u8>, usize, usize)
@@ -296,16 +343,18 @@ pub fn mask(&self, brush_scale: f64, shape: DabShape, sub_x: f64, sub_y: f64) ->
 
 ### `mod tests`
 
-Run with `cargo test tools::krita::tip::tests` · 3 tests
+Run with `cargo test tools::krita::tip::tests` · 5 tests
 
 | Test | What it checks |
 |---|---|
-| [`pyramid_levels_match_krita_for_a_220px_tip`](../../../../../src/tools/krita/tip/mod.rs#L419) | Pyramid levels match krita for a 220px tip. |
-| [`mask_rotates_with_the_dab`](../../../../../src/tools/krita/tip/mod.rs#L433) | The mask's footprint follows the rotation: the tip is a tall thin bar, so a quarter turn swaps the mask's width and height. |
-| [`mask_size_agrees_with_the_drawn_image_to_a_pixel`](../../../../../src/tools/krita/tip/mod.rs#L469) | Mask size agrees with the drawn image to a pixel. |
+| [`pyramid_levels_match_krita_for_a_220px_tip`](../../../../../src/tools/krita/tip/mod.rs#L540) | Pyramid levels match krita for a 220px tip. |
+| [`mask_rotates_with_the_dab`](../../../../../src/tools/krita/tip/mod.rs#L554) | The mask's footprint follows the rotation: the tip is a tall thin bar, so a quarter turn swaps the mask's width and height. |
+| [`a_tip_is_outlined_round_its_ink_unless_it_fills_its_box`](../../../../../src/tools/krita/tip/mod.rs#L592) | A bar the ink fills keeps its box for a cursor, as before; a triangle is outlined round its ink, inside its box. |
+| [`a_grainy_tip_shows_its_islands_big_and_a_simple_shape_small`](../../../../../src/tools/krita/tip/mod.rs#L635) | Grain in a faint haze: big on screen, every blob of ink is its own loop and the haze is not outlined; small, it reads as a few shapes. |
+| [`mask_size_agrees_with_the_drawn_image_to_a_pixel`](../../../../../src/tools/krita/tip/mod.rs#L668) | Mask size agrees with the drawn image to a pixel. |
 
 **Test helpers** (used only by the tests above):
 
-- [`tip`](../../../../../src/tools/krita/tip/mod.rs#L414) — Tip.
+- [`tip`](../../../../../src/tools/krita/tip/mod.rs#L535) — Tip.
 
-**Test-only types and constants:** [`SCALE`](../../../../../src/tools/krita/tip/mod.rs#L410)
+**Test-only types and constants:** [`SCALE`](../../../../../src/tools/krita/tip/mod.rs#L531)

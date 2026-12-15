@@ -102,6 +102,7 @@ Each link opens that file's page. The page links to the source itself.
 | [`src/tools/krita/defaults.rs`](src/tools/krita/defaults.md) | the 24 Krita brush presets built into the app |
 | [`src/tools/krita/distance.rs`](src/tools/krita/distance.md) | what a Krita stroke remembers between dabs |
 | [`src/tools/krita/edit.rs`](src/tools/krita/edit.md) | editing a Krita preset as a list of overrides |
+| [`src/tools/krita/hsv.rs`](src/tools/krita/hsv.md) | colour jitter: a brush's colour varying dab by dab |
 | [`src/tools/krita/kpp.rs`](src/tools/krita/kpp.md) | reading Krita brush presets (.kpp) |
 | [`src/tools/krita/kpp_write.rs`](src/tools/krita/kpp_write.md) | writing Krita brush presets (.kpp) |
 | [`src/tools/krita/mod.rs`](src/tools/krita/mod.md) | Krita's pixel brush engine, ported |
@@ -192,6 +193,7 @@ Each link opens that file's page. The page links to the source itself.
 |---|---|
 | [`src/brush_library/import.rs`](src/brush_library/import.md) | importing presets from an installed Krita |
 | [`src/brush_library/mod.rs`](src/brush_library/mod.md) | the brush library (every preset the picker offers) |
+| [`src/brush_library/tips.rs`](src/brush_library/tips.md) | turning a picture or a selection into a brush tip |
 
 ### Krita link
 
@@ -217,4 +219,4 @@ Each link opens that file's page. The page links to the source itself.
 | [`src/platform.rs`](src/platform.md) | rounded corners and a border for the frameless window (Windows) |
 | [`src/undo.rs`](src/undo.md) | undo and redo history |
 
-_136 pages._
+_138 pages._

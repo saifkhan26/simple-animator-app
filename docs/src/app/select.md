@@ -1,6 +1,6 @@
 # `src/app/select.rs` — the selection: mask, gestures and floating pixels
 
-> **Source:** [src/app/select.rs](../../../src/app/select.rs) · **Module:** `crate::app::select` · **Size:** 3102 lines · Line links as of commit `ce06659`
+> **Source:** [src/app/select.rs](../../../src/app/select.rs) · **Module:** `crate::app::select` · **Size:** 3129 lines · Line links as of commit `105fb23`
 
 ## What this file is for
 
@@ -1280,8 +1280,26 @@ Copies the selected pixels to the selection clipboard, separately for each layer
 lead layer first). A scaled or rotated float is "baked" first so you paste what you see; an unmoved
 one keeps its original pixels, so a plain copy loses nothing.
 
+### `AppState::has_selection`
+[src/app/select.rs:1131](../../../src/app/select.rs#L1131)
+
+```rust
+pub fn has_selection(&self) -> bool
+```
+
+Whether anything is selected, lifted or not.
+
+### `AppState::selection_coverage`
+[src/app/select.rs:1138](../../../src/app/select.rs#L1138)
+
+```rust
+pub fn selection_coverage(&mut self) -> Option<image::GrayImage>
+```
+
+The active drawing's selected pixels as a brush tip's coverage (255 paints): how opaque they are, whatever their colour. A float gives what it shows. `None` with nothing selected.
+
 ### `AppState::paste_selection`
-[src/app/select.rs:1135](../../../src/app/select.rs#L1135)
+[src/app/select.rs:1162](../../../src/app/select.rs#L1162)
 
 ```rust
 pub fn paste_selection(&mut self)
@@ -1292,7 +1310,7 @@ one layer go onto the active drawing (any frame or layer). Pixels copied from se
 onto those layers' current drawings, moving together.
 
 ### `AppState::set_tool`
-[src/app/select.rs:1188](../../../src/app/select.rs#L1188)
+[src/app/select.rs:1215](../../../src/app/select.rs#L1215)
 
 ```rust
 pub fn set_tool(&mut self, t: ActiveTool)
@@ -1303,7 +1321,7 @@ transform box and half-drawn polygons belong to the Lasso), stores the old tool'
 new one's.
 
 ### `AppState::make_float`
-[src/app/select.rs:1204](../../../src/app/select.rs#L1204)
+[src/app/select.rs:1231](../../../src/app/select.rs#L1231)
 
 ```rust
 pub fn make_float(&mut self) -> bool
@@ -1313,7 +1331,7 @@ Lifts the selection into floating pixels if it isn't already — used by the arr
 pixels without a press. Returns whether there is a float now.
 
 ### `AppState::make_float_from`
-[src/app/select.rs:1220](../../../src/app/select.rs#L1220)
+[src/app/select.rs:1247](../../../src/app/select.rs#L1247)
 
 ```rust
 fn make_float_from(&mut self, clip: &Mask) -> bool
@@ -1323,7 +1341,7 @@ Cuts a float through `clip` (the lead drawing's view of the selection), plus a "
 each other selected layer. Nothing is erased from any drawing until the float first moves.
 
 ### `AppState::orient_selection`
-[src/app/select.rs:1268](../../../src/app/select.rs#L1268)
+[src/app/select.rs:1295](../../../src/app/select.rs#L1295)
 
 ```rust
 pub(super) fn orient_selection(&mut self, o: crate::doc::orient::Orient) -> bool
@@ -1334,7 +1352,7 @@ it can still be moved, and the whole thing lands (or Ctrl+Z restores it) as one 
 if there was nothing selected.
 
 ### `AppState::land_float`
-[src/app/select.rs:1290](../../../src/app/select.rs#L1290)
+[src/app/select.rs:1317](../../../src/app/select.rs#L1317)
 
 ```rust
 pub fn land_float(&mut self)
@@ -1344,7 +1362,7 @@ pub fn land_float(&mut self)
 call when nothing is in hand, so many edit functions call it first.
 
 ### `AppState::land_float_only`
-[src/app/select.rs:1299](../../../src/app/select.rs#L1299)
+[src/app/select.rs:1326](../../../src/app/select.rs#L1326)
 
 ```rust
 pub(super) fn land_float_only(&mut self)
@@ -1355,7 +1373,7 @@ selection to where they landed, and records the lift + stamp + selection change 
 so one Ctrl+Z puts everything back.
 
 ### `AppState::land_follower`
-[src/app/select.rs:1374](../../../src/app/select.rs#L1374)
+[src/app/select.rs:1401](../../../src/app/select.rs#L1401)
 
 ```rust
 fn land_follower(&mut self, fl: &Follower, stamp: bool) -> Option<undo::Command>
@@ -1365,7 +1383,7 @@ For one follower float: records its lift and, if `stamp`, paints its pixels wher
 its undo patch for the caller's single step.
 
 ### `AppState::layer_drawings`
-[src/app/select.rs:1400](../../../src/app/select.rs#L1400)
+[src/app/select.rs:1427](../../../src/app/select.rs#L1427)
 
 ```rust
 pub fn layer_drawings(&self, li: usize) -> Vec<(crate::doc::layer::CellId, usize)>
@@ -1375,7 +1393,7 @@ Every distinct drawing on layer `li` with the first frame it appears on. A drawi
 frames appears once, so an edit applied "to each drawing" happens once per drawing.
 
 ### `AppState::land_on_other_drawings`
-[src/app/select.rs:1417](../../../src/app/select.rs#L1417)
+[src/app/select.rs:1444](../../../src/app/select.rs#L1444)
 
 ```rust
 fn land_on_other_drawings(&mut self, sel: &Selection) -> Vec<undo::Command>
@@ -1385,7 +1403,7 @@ For "apply to all frames": repeats the float's move on every other drawing of it
 through the same selection and moved the same way. Returns their undo patches.
 
 ### `AppState::cancel_float`
-[src/app/select.rs:1469](../../../src/app/select.rs#L1469)
+[src/app/select.rs:1496](../../../src/app/select.rs#L1496)
 
 ```rust
 pub(super) fn cancel_float(&mut self) -> bool
@@ -1395,7 +1413,7 @@ What Ctrl+Z does while pixels float: puts them back where they were lifted from 
 float. Nothing had been recorded yet, so the history is untouched. Returns `true` if there was a float.
 
 ### `AppState::nudge_selection`
-[src/app/select.rs:1514](../../../src/app/select.rs#L1514)
+[src/app/select.rs:1541](../../../src/app/select.rs#L1541)
 
 ```rust
 pub fn nudge_selection(&mut self, dx: i32, dy: i32)
@@ -1405,7 +1423,7 @@ Arrow keys: moves the float by whole pixels. Whole-pixel moves never need resamp
 lossless.
 
 ### `AppState::drag_selection`
-[src/app/select.rs:1529](../../../src/app/select.rs#L1529)
+[src/app/select.rs:1556](../../../src/app/select.rs#L1556)
 
 ```rust
 pub(super) fn drag_selection(&mut self, drag: SelDrag, x: f32, y: f32)
@@ -1416,7 +1434,7 @@ from the pose recorded at the press, so the result depends only on where the poi
 in whole pixels; Shift pressed part-way locks to horizontal/vertical.
 
 ### `AppState::touch_selection`
-[src/app/select.rs:1571](../../../src/app/select.rs#L1571)
+[src/app/select.rs:1598](../../../src/app/select.rs#L1598)
 
 ```rust
 fn touch_selection(&mut self)
@@ -1427,7 +1445,7 @@ followers), then moves the followers along. Shared by every gesture so a first r
 like a first move.
 
 ### `AppState::lift_followers`
-[src/app/select.rs:1586](../../../src/app/select.rs#L1586)
+[src/app/select.rs:1613](../../../src/app/select.rs#L1613)
 
 ```rust
 fn lift_followers(&mut self)
@@ -1437,7 +1455,7 @@ Erases each follower's source pixels once, keeping a copy of what was there (onl
 bounding box) so it can be restored or recorded.
 
 ### `AppState::pose_followers`
-[src/app/select.rs:1609](../../../src/app/select.rs#L1609)
+[src/app/select.rs:1636](../../../src/app/select.rs#L1636)
 
 ```rust
 fn pose_followers(&mut self)
@@ -1446,7 +1464,7 @@ fn pose_followers(&mut self)
 Gives every follower the same on-screen movement as the lead float.
 
 ### `AppState::drop_followers`
-[src/app/select.rs:1620](../../../src/app/select.rs#L1620)
+[src/app/select.rs:1647](../../../src/app/select.rs#L1647)
 
 ```rust
 fn drop_followers(&mut self)
@@ -1457,7 +1475,7 @@ the `Vec` out and leaves an empty one in its place — needed because the method
 `&mut self` method with it.
 
 ### `AppState::retire_follower_texs`
-[src/app/select.rs:1625](../../../src/app/select.rs#L1625)
+[src/app/select.rs:1652](../../../src/app/select.rs#L1652)
 
 ```rust
 fn retire_follower_texs(&mut self, followers: Vec<Follower>)
@@ -1467,7 +1485,7 @@ Parks the followers' textures in `retired_textures` (freed next frame rather tha
 have been drawn this frame). `filter_map(|fl| fl.tex)` keeps only the followers that had a texture.
 
 ### `AppState::lift_selection_source`
-[src/app/select.rs:1632](../../../src/app/select.rs#L1632)
+[src/app/select.rs:1659](../../../src/app/select.rs#L1659)
 
 ```rust
 fn lift_selection_source(&mut self, cell: crate::doc::layer::CellId)
@@ -1477,7 +1495,7 @@ Erases the source region behind the float, once. Not recorded yet: the drawing a
 `float_pre`, and landing records lift and stamp together.
 
 ### `AppState::land_float_if_orphaned`
-[src/app/select.rs:1660](../../../src/app/select.rs#L1660)
+[src/app/select.rs:1687](../../../src/app/select.rs#L1687)
 
 ```rust
 fn land_float_if_orphaned(&mut self)
@@ -1487,7 +1505,7 @@ Lands a float whose drawing is no longer the one showing (you changed frame or l
 hover over a drawing they don't belong to.
 
 ### `AppState::retire_float_tex`
-[src/app/select.rs:1675](../../../src/app/select.rs#L1675)
+[src/app/select.rs:1702](../../../src/app/select.rs#L1702)
 
 ```rust
 fn retire_float_tex(&mut self)
@@ -1496,7 +1514,7 @@ fn retire_float_tex(&mut self)
 Parks the floating pixels' texture handle in `retired_textures`.
 
 ### `AppState::clear_selection_state`
-[src/app/select.rs:1683](../../../src/app/select.rs#L1683)
+[src/app/select.rs:1710](../../../src/app/select.rs#L1710)
 
 ```rust
 pub(super) fn clear_selection_state(&mut self)
@@ -1506,7 +1524,7 @@ Forgets the selection, float and all, without writing anything back — for File
 drawings it pointed at are gone.
 
 ### `AppState::sync_tint`
-[src/app/select.rs:1698](../../../src/app/select.rs#L1698)
+[src/app/select.rs:1725](../../../src/app/select.rs#L1725)
 
 ```rust
 pub(super) fn sync_tint(&mut self, ctx: &egui::Context)
@@ -1523,86 +1541,86 @@ Run with `cargo test app::select::tests` · 59 tests
 
 | Test | What it checks |
 |---|---|
-| [`a_selection_is_one_undo_step`](../../../src/app/select.rs#L1815) | A selection is one undo step. |
-| [`strokes_stay_inside_the_selection`](../../../src/app/select.rs#L1827) | Strokes stay inside the selection. |
-| [`a_moved_layer_is_clipped_where_the_selection_is_on_screen`](../../../src/app/select.rs#L1839) | The selection lives in document space: on a layer shifted 10 px right, the clip lands 10 px left in the layer's own pixels. |
-| [`dragging_inside_moves_the_pixels_and_the_selection_follows`](../../../src/app/select.rs#L1852) | Dragging inside moves the pixels and the selection follows. |
-| [`shift_partway_holds_a_move_to_an_axis`](../../../src/app/select.rs#L1876) | Shift pressed partway through a move holds the float to the line through the press, whichever way it has gone further; let go, it follows the pointer again. Every step stays in whole pixels. |
-| [`shift_partway_squares_a_rectangle_selection`](../../../src/app/select.rs#L1898) | Shift partway squares a rectangle selection. |
-| [`the_move_key_partway_slides_a_rectangle_selection`](../../../src/app/select.rs#L1910) | The move key partway slides a rectangle selection. |
-| [`the_centre_key_partway_grows_an_ellipse_selection_from_the_press`](../../../src/app/select.rs#L1924) | The centre key partway grows an ellipse selection from the press. |
-| [`a_held_mode_with_shift_in_it_doesnt_square`](../../../src/app/select.rs#L1941) | A selection mode held as the drag starts has Shift in it: that Shift chose the mode, so the box isn't squared. |
-| [`the_stroke_snapshot_stays_the_cell_through_every_kind_of_edit`](../../../src/app/select.rs#L1973) | The stroke snapshot stays the cell through every kind of edit. |
-| [`all_frames_moves_every_drawing_once_in_one_undo`](../../../src/app/select.rs#L2058) | All frames moves every drawing once in one undo. |
-| [`flipping_a_selection_lands_as_one_undo`](../../../src/app/select.rs#L2093) | Flipping a selection lands as one undo. |
-| [`alt_toggled_mid_drag_switches_pivot_without_drift`](../../../src/app/select.rs#L2113) | Alt pressed and let go mid-drag switches the pivot back and forth, and every frame is solved from the press, so nothing creeps. |
-| [`undo_while_floating_puts_the_flip_back`](../../../src/app/select.rs#L2142) | Undo while floating puts the flip back. |
-| [`all_frames_lands_the_flip_on_every_drawing`](../../../src/app/select.rs#L2157) | All frames lands the flip on every drawing. |
-| [`without_all_frames_only_this_drawing_moves`](../../../src/app/select.rs#L2186) | Without all frames only this drawing moves. |
-| [`pasted_pixels_land_on_one_drawing_even_with_all_frames`](../../../src/app/select.rs#L2199) | Pasted pixels land on one drawing even with all frames. |
-| [`a_keyed_layer_moves_the_same_on_screen`](../../../src/app/select.rs#L2216) | Frame 1's layer is keyed 15 px right, so its drawing's square sits at 85..125 in its own pixels to show up where the others do. The move is the same on screen: 30 px right in every drawing. |
-| [`a_rotation_lands_identically_on_every_drawing`](../../../src/app/select.rs#L2239) | A rotation lands identically on every drawing. |
-| [`undo_while_floating_puts_the_pixels_back_untouched`](../../../src/app/select.rs#L2274) | Undo while floating puts the pixels back untouched. |
-| [`the_selection_survives_frame_and_layer_changes`](../../../src/app/select.rs#L2290) | The selection survives frame and layer changes. |
-| [`clear_empties_only_the_selection_and_can_be_undone`](../../../src/app/select.rs#L2301) | Clear empties only the selection and can be undone. |
-| [`switching_tool_by_key_lands_the_float`](../../../src/app/select.rs#L2314) | Switching tool by key lands the float. |
-| [`a_structural_edit_lands_the_float_first`](../../../src/app/select.rs#L2325) | A structural edit lands the float first. |
-| [`a_new_project_forgets_the_selection`](../../../src/app/select.rs#L2336) | A new project forgets the selection. |
-| [`held_modes_add_remove_and_intersect`](../../../src/app/select.rs#L2344) | Held modes add remove and intersect. |
-| [`a_polygon_takes_a_corner_per_click`](../../../src/app/select.rs#L2363) | On the lasso a tap starts a polygon, a corner per tap after. |
-| [`the_lasso_draws_freehand_and_mixes_stretches_into_a_polygon`](../../../src/app/select.rs#L2384) | A drag on the lasso is freehand; between tapped corners a drag adds a freehand stretch, and the shape keeps going until it is closed. |
-| [`a_click_deselects_in_replace_mode_only`](../../../src/app/select.rs#L2417) | A click deselects in replace mode only. |
-| [`grow_and_fill_act_on_the_selection`](../../../src/app/select.rs#L2427) | Grow and fill act on the selection. |
-| [`fill_selection_paints_at_the_fill_tools_opacity`](../../../src/app/select.rs#L2442) | Fill selection paints at the fill tools opacity. |
-| [`fill_selection_takes_the_fill_tools_grain`](../../../src/app/select.rs#L2465) | Fill selection takes the fill tools grain. |
-| [`delete_erases_inside_and_keeps_the_selection`](../../../src/app/select.rs#L2487) | Delete erases inside and keeps the selection. |
-| [`modifiers_on_the_canvas_pick_the_selection_mode`](../../../src/app/select.rs#L2500) | The same, driven through the real canvas: a Ctrl+Shift drag adds, and Ctrl alone still zooms while the Lasso is up. |
-| [`a_wand_click_picks_what_joins_it_as_one_undo_step`](../../../src/app/select.rs#L2596) | A wand click picks what joins it as one undo step. |
-| [`held_modes_combine_wand_picks`](../../../src/app/select.rs#L2611) | Held modes combine wand picks. |
-| [`any_paint_takes_the_lines_and_the_colour_inside_together`](../../../src/app/select.rs#L2625) | Any paint takes the lines and the colour inside together. |
-| [`a_click_inside_the_selection_picks_again_and_a_drag_moves_it`](../../../src/app/select.rs#L2636) | A click inside the selection picks again and a drag moves it. |
-| [`dragging_a_wand_press_retunes_it_live_and_lands_once`](../../../src/app/select.rs#L2657) | Dragging a wand press retunes it live and lands once. |
-| [`esc_mid_press_puts_the_old_selection_back`](../../../src/app/select.rs#L2681) | Esc mid press puts the old selection back. |
-| [`a_wand_click_off_the_drawing_picks_nothing`](../../../src/app/select.rs#L2696) | A wand click off the drawing picks nothing. |
-| [`a_wand_pick_lands_where_a_moved_layer_shows_it`](../../../src/app/select.rs#L2707) | A wand pick lands where a moved layer shows it. |
-| [`all_visible_picks_by_the_lines_on_another_layer`](../../../src/app/select.rs#L2720) | All visible picks by the lines on another layer. |
-| [`the_canvas_drags_a_wand_press_in_screen_points`](../../../src/app/select.rs#L2735) | The canvas hands a press and its drag to the wand in screen points. |
-| [`a_move_takes_every_picked_layer_along_in_one_undo`](../../../src/app/select.rs#L2811) | A move takes every picked layer along in one undo. |
-| [`undo_while_floating_puts_every_layer_back`](../../../src/app/select.rs#L2834) | Undo while floating puts every layer back. |
-| [`a_press_that_never_moves_lifts_nothing_anywhere`](../../../src/app/select.rs#L2846) | A press that never moves lifts nothing anywhere. |
-| [`hidden_locked_and_unpicked_layers_stay_put`](../../../src/app/select.rs#L2856) | Hidden locked and unpicked layers stay put. |
-| [`a_picked_group_moves_its_layers`](../../../src/app/select.rs#L2880) | A picked group moves its layers. |
-| [`a_moved_picked_layer_moves_the_same_on_screen`](../../../src/app/select.rs#L2896) | A moved picked layer moves the same on screen. |
-| [`all_frames_reaches_every_drawing_of_every_picked_layer`](../../../src/app/select.rs#L2915) | All frames reaches every drawing of every picked layer. |
-| [`a_flip_turns_every_picked_layer`](../../../src/app/select.rs#L2937) | A flip turns every picked layer. |
-| [`delete_and_clear_work_on_every_picked_layer`](../../../src/app/select.rs#L2955) | Delete and clear work on every picked layer. |
-| [`fill_selection_fills_every_picked_layer_in_one_undo`](../../../src/app/select.rs#L2978) | Fill selection fills every picked layer in one undo. |
-| [`a_fill_with_auto_key_keys_every_picked_layer`](../../../src/app/select.rs#L2992) | A fill with auto key keys every picked layer. |
-| [`pasted_pixels_go_back_on_the_layers_they_came_from`](../../../src/app/select.rs#L3008) | Pasted pixels go back on the layers they came from. |
-| [`pixels_copied_off_one_layer_paste_onto_the_active_one`](../../../src/app/select.rs#L3024) | Pixels copied off one layer paste onto the active one. |
-| [`with_none_of_its_layers_left_a_paste_lands_on_the_active_one`](../../../src/app/select.rs#L3040) | With none of its layers left a paste lands on the active one. |
-| [`wand_timing`](../../../src/app/select.rs#L3062) | What a magic select press costs, end to end, on a 1080p and an 8K frame: a click on the bare background, one inside a ring, and drag steps, each with the frame after it. `cargo test --release wand_timing -- --ignored --nocapture`. |
+| [`a_selection_is_one_undo_step`](../../../src/app/select.rs#L1842) | A selection is one undo step. |
+| [`strokes_stay_inside_the_selection`](../../../src/app/select.rs#L1854) | Strokes stay inside the selection. |
+| [`a_moved_layer_is_clipped_where_the_selection_is_on_screen`](../../../src/app/select.rs#L1866) | The selection lives in document space: on a layer shifted 10 px right, the clip lands 10 px left in the layer's own pixels. |
+| [`dragging_inside_moves_the_pixels_and_the_selection_follows`](../../../src/app/select.rs#L1879) | Dragging inside moves the pixels and the selection follows. |
+| [`shift_partway_holds_a_move_to_an_axis`](../../../src/app/select.rs#L1903) | Shift pressed partway through a move holds the float to the line through the press, whichever way it has gone further; let go, it follows the pointer again. Every step stays in whole pixels. |
+| [`shift_partway_squares_a_rectangle_selection`](../../../src/app/select.rs#L1925) | Shift partway squares a rectangle selection. |
+| [`the_move_key_partway_slides_a_rectangle_selection`](../../../src/app/select.rs#L1937) | The move key partway slides a rectangle selection. |
+| [`the_centre_key_partway_grows_an_ellipse_selection_from_the_press`](../../../src/app/select.rs#L1951) | The centre key partway grows an ellipse selection from the press. |
+| [`a_held_mode_with_shift_in_it_doesnt_square`](../../../src/app/select.rs#L1968) | A selection mode held as the drag starts has Shift in it: that Shift chose the mode, so the box isn't squared. |
+| [`the_stroke_snapshot_stays_the_cell_through_every_kind_of_edit`](../../../src/app/select.rs#L2000) | The stroke snapshot stays the cell through every kind of edit. |
+| [`all_frames_moves_every_drawing_once_in_one_undo`](../../../src/app/select.rs#L2085) | All frames moves every drawing once in one undo. |
+| [`flipping_a_selection_lands_as_one_undo`](../../../src/app/select.rs#L2120) | Flipping a selection lands as one undo. |
+| [`alt_toggled_mid_drag_switches_pivot_without_drift`](../../../src/app/select.rs#L2140) | Alt pressed and let go mid-drag switches the pivot back and forth, and every frame is solved from the press, so nothing creeps. |
+| [`undo_while_floating_puts_the_flip_back`](../../../src/app/select.rs#L2169) | Undo while floating puts the flip back. |
+| [`all_frames_lands_the_flip_on_every_drawing`](../../../src/app/select.rs#L2184) | All frames lands the flip on every drawing. |
+| [`without_all_frames_only_this_drawing_moves`](../../../src/app/select.rs#L2213) | Without all frames only this drawing moves. |
+| [`pasted_pixels_land_on_one_drawing_even_with_all_frames`](../../../src/app/select.rs#L2226) | Pasted pixels land on one drawing even with all frames. |
+| [`a_keyed_layer_moves_the_same_on_screen`](../../../src/app/select.rs#L2243) | Frame 1's layer is keyed 15 px right, so its drawing's square sits at 85..125 in its own pixels to show up where the others do. The move is the same on screen: 30 px right in every drawing. |
+| [`a_rotation_lands_identically_on_every_drawing`](../../../src/app/select.rs#L2266) | A rotation lands identically on every drawing. |
+| [`undo_while_floating_puts_the_pixels_back_untouched`](../../../src/app/select.rs#L2301) | Undo while floating puts the pixels back untouched. |
+| [`the_selection_survives_frame_and_layer_changes`](../../../src/app/select.rs#L2317) | The selection survives frame and layer changes. |
+| [`clear_empties_only_the_selection_and_can_be_undone`](../../../src/app/select.rs#L2328) | Clear empties only the selection and can be undone. |
+| [`switching_tool_by_key_lands_the_float`](../../../src/app/select.rs#L2341) | Switching tool by key lands the float. |
+| [`a_structural_edit_lands_the_float_first`](../../../src/app/select.rs#L2352) | A structural edit lands the float first. |
+| [`a_new_project_forgets_the_selection`](../../../src/app/select.rs#L2363) | A new project forgets the selection. |
+| [`held_modes_add_remove_and_intersect`](../../../src/app/select.rs#L2371) | Held modes add remove and intersect. |
+| [`a_polygon_takes_a_corner_per_click`](../../../src/app/select.rs#L2390) | On the lasso a tap starts a polygon, a corner per tap after. |
+| [`the_lasso_draws_freehand_and_mixes_stretches_into_a_polygon`](../../../src/app/select.rs#L2411) | A drag on the lasso is freehand; between tapped corners a drag adds a freehand stretch, and the shape keeps going until it is closed. |
+| [`a_click_deselects_in_replace_mode_only`](../../../src/app/select.rs#L2444) | A click deselects in replace mode only. |
+| [`grow_and_fill_act_on_the_selection`](../../../src/app/select.rs#L2454) | Grow and fill act on the selection. |
+| [`fill_selection_paints_at_the_fill_tools_opacity`](../../../src/app/select.rs#L2469) | Fill selection paints at the fill tools opacity. |
+| [`fill_selection_takes_the_fill_tools_grain`](../../../src/app/select.rs#L2492) | Fill selection takes the fill tools grain. |
+| [`delete_erases_inside_and_keeps_the_selection`](../../../src/app/select.rs#L2514) | Delete erases inside and keeps the selection. |
+| [`modifiers_on_the_canvas_pick_the_selection_mode`](../../../src/app/select.rs#L2527) | The same, driven through the real canvas: a Ctrl+Shift drag adds, and Ctrl alone still zooms while the Lasso is up. |
+| [`a_wand_click_picks_what_joins_it_as_one_undo_step`](../../../src/app/select.rs#L2623) | A wand click picks what joins it as one undo step. |
+| [`held_modes_combine_wand_picks`](../../../src/app/select.rs#L2638) | Held modes combine wand picks. |
+| [`any_paint_takes_the_lines_and_the_colour_inside_together`](../../../src/app/select.rs#L2652) | Any paint takes the lines and the colour inside together. |
+| [`a_click_inside_the_selection_picks_again_and_a_drag_moves_it`](../../../src/app/select.rs#L2663) | A click inside the selection picks again and a drag moves it. |
+| [`dragging_a_wand_press_retunes_it_live_and_lands_once`](../../../src/app/select.rs#L2684) | Dragging a wand press retunes it live and lands once. |
+| [`esc_mid_press_puts_the_old_selection_back`](../../../src/app/select.rs#L2708) | Esc mid press puts the old selection back. |
+| [`a_wand_click_off_the_drawing_picks_nothing`](../../../src/app/select.rs#L2723) | A wand click off the drawing picks nothing. |
+| [`a_wand_pick_lands_where_a_moved_layer_shows_it`](../../../src/app/select.rs#L2734) | A wand pick lands where a moved layer shows it. |
+| [`all_visible_picks_by_the_lines_on_another_layer`](../../../src/app/select.rs#L2747) | All visible picks by the lines on another layer. |
+| [`the_canvas_drags_a_wand_press_in_screen_points`](../../../src/app/select.rs#L2762) | The canvas hands a press and its drag to the wand in screen points. |
+| [`a_move_takes_every_picked_layer_along_in_one_undo`](../../../src/app/select.rs#L2838) | A move takes every picked layer along in one undo. |
+| [`undo_while_floating_puts_every_layer_back`](../../../src/app/select.rs#L2861) | Undo while floating puts every layer back. |
+| [`a_press_that_never_moves_lifts_nothing_anywhere`](../../../src/app/select.rs#L2873) | A press that never moves lifts nothing anywhere. |
+| [`hidden_locked_and_unpicked_layers_stay_put`](../../../src/app/select.rs#L2883) | Hidden locked and unpicked layers stay put. |
+| [`a_picked_group_moves_its_layers`](../../../src/app/select.rs#L2907) | A picked group moves its layers. |
+| [`a_moved_picked_layer_moves_the_same_on_screen`](../../../src/app/select.rs#L2923) | A moved picked layer moves the same on screen. |
+| [`all_frames_reaches_every_drawing_of_every_picked_layer`](../../../src/app/select.rs#L2942) | All frames reaches every drawing of every picked layer. |
+| [`a_flip_turns_every_picked_layer`](../../../src/app/select.rs#L2964) | A flip turns every picked layer. |
+| [`delete_and_clear_work_on_every_picked_layer`](../../../src/app/select.rs#L2982) | Delete and clear work on every picked layer. |
+| [`fill_selection_fills_every_picked_layer_in_one_undo`](../../../src/app/select.rs#L3005) | Fill selection fills every picked layer in one undo. |
+| [`a_fill_with_auto_key_keys_every_picked_layer`](../../../src/app/select.rs#L3019) | A fill with auto key keys every picked layer. |
+| [`pasted_pixels_go_back_on_the_layers_they_came_from`](../../../src/app/select.rs#L3035) | Pasted pixels go back on the layers they came from. |
+| [`pixels_copied_off_one_layer_paste_onto_the_active_one`](../../../src/app/select.rs#L3051) | Pixels copied off one layer paste onto the active one. |
+| [`with_none_of_its_layers_left_a_paste_lands_on_the_active_one`](../../../src/app/select.rs#L3067) | With none of its layers left a paste lands on the active one. |
+| [`wand_timing`](../../../src/app/select.rs#L3089) | What a magic select press costs, end to end, on a 1080p and an 8K frame: a click on the bare background, one inside a ring, and drag steps, each with the frame after it. `cargo test --release wand_timing -- --ignored --nocapture`. |
 
 **Test helpers** (used only by the tests above):
 
-- [`lasso`](../../../src/app/select.rs#L1760) — A fresh state with the Lasso up, drawing rectangles.
-- [`paint`](../../../src/app/select.rs#L1770) — Fill `x0..x1, y0..y1` of the active cell with `rgba`, outside the history — the drawing a test starts from.
-- [`px`](../../../src/app/select.rs#L1781) — Px.
-- [`drag`](../../../src/app/select.rs#L1789) — Drag the current selection shape from `a` to `b` in document space.
-- [`at`](../../../src/app/select.rs#L1798) — At.
-- [`ink_line`](../../../src/app/select.rs#L1803) — An Ink stroke along `y`, from `x0` to `x1`, in cell space.
-- [`assert_pre_mirrors`](../../../src/app/select.rs#L1952) — Once an edit lands, the stroke snapshot either is the cell it names, byte for byte, or names none: the next edit trusts it uncopied.
-- [`stroke_with`](../../../src/app/select.rs#L1962) — Stroke with.
-- [`px_on`](../../../src/app/select.rs#L2027) — Pixel of layer 0's drawing on frame `f`, in that drawing's own pixels.
-- [`new_drawing`](../../../src/app/select.rs#L2035) — Next frame, with a drawing of its own.
-- [`animated`](../../../src/app/select.rs#L2044) — Three drawings on frames 0-2 with a red square at 100..140 in each, frame 3 holding the third; the playhead back on frame 0.
-- [`two_stripes`](../../../src/app/select.rs#L2087) — Red on the left, blue on the right, inside a selection around both: flipped, they trade sides about the selection's centre.
-- [`wand`](../../../src/app/select.rs#L2572) — A fresh state with the Lasso up as the magic select.
-- [`ring`](../../../src/app/select.rs#L2579) — A one-pixel square outline from `(a, a)` to `(b, b)` on the active cell.
-- [`click`](../../../src/app/select.rs#L2586) — Click.
-- [`area`](../../../src/app/select.rs#L2591) — Area.
-- [`px_at`](../../../src/app/select.rs#L2784) — Layer `li`'s pixel at `(x, y)` on frame `f`.
-- [`paint_on`](../../../src/app/select.rs#L2792) — Paint on layer `li` instead of the active one.
-- [`two_layers`](../../../src/app/select.rs#L2800) — A red square on layer 0 and a blue one on layer 1, both at 100..140; layer 1 active, layer 0 picked with it, a selection around the squares.
+- [`lasso`](../../../src/app/select.rs#L1787) — A fresh state with the Lasso up, drawing rectangles.
+- [`paint`](../../../src/app/select.rs#L1797) — Fill `x0..x1, y0..y1` of the active cell with `rgba`, outside the history — the drawing a test starts from.
+- [`px`](../../../src/app/select.rs#L1808) — Px.
+- [`drag`](../../../src/app/select.rs#L1816) — Drag the current selection shape from `a` to `b` in document space.
+- [`at`](../../../src/app/select.rs#L1825) — At.
+- [`ink_line`](../../../src/app/select.rs#L1830) — An Ink stroke along `y`, from `x0` to `x1`, in cell space.
+- [`assert_pre_mirrors`](../../../src/app/select.rs#L1979) — Once an edit lands, the stroke snapshot either is the cell it names, byte for byte, or names none: the next edit trusts it uncopied.
+- [`stroke_with`](../../../src/app/select.rs#L1989) — Stroke with.
+- [`px_on`](../../../src/app/select.rs#L2054) — Pixel of layer 0's drawing on frame `f`, in that drawing's own pixels.
+- [`new_drawing`](../../../src/app/select.rs#L2062) — Next frame, with a drawing of its own.
+- [`animated`](../../../src/app/select.rs#L2071) — Three drawings on frames 0-2 with a red square at 100..140 in each, frame 3 holding the third; the playhead back on frame 0.
+- [`two_stripes`](../../../src/app/select.rs#L2114) — Red on the left, blue on the right, inside a selection around both: flipped, they trade sides about the selection's centre.
+- [`wand`](../../../src/app/select.rs#L2599) — A fresh state with the Lasso up as the magic select.
+- [`ring`](../../../src/app/select.rs#L2606) — A one-pixel square outline from `(a, a)` to `(b, b)` on the active cell.
+- [`click`](../../../src/app/select.rs#L2613) — Click.
+- [`area`](../../../src/app/select.rs#L2618) — Area.
+- [`px_at`](../../../src/app/select.rs#L2811) — Layer `li`'s pixel at `(x, y)` on frame `f`.
+- [`paint_on`](../../../src/app/select.rs#L2819) — Paint on layer `li` instead of the active one.
+- [`two_layers`](../../../src/app/select.rs#L2827) — A red square on layer 0 and a blue one on layer 1, both at 100..140; layer 1 active, layer 0 picked with it, a selection around the squares.
 
-**Test-only types and constants:** [`RED`](../../../src/app/select.rs#L2024), [`BLUE`](../../../src/app/select.rs#L2083)
+**Test-only types and constants:** [`RED`](../../../src/app/select.rs#L2051), [`BLUE`](../../../src/app/select.rs#L2110)

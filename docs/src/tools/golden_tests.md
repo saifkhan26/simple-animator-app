@@ -1,6 +1,6 @@
 # `src/tools/golden_tests.rs` — golden-image tests for every brush (test-only)
 
-> **Source:** [src/tools/golden_tests.rs](../../../src/tools/golden_tests.rs) · **Module:** `crate::tools::golden_tests` · **Size:** 845 lines · Line links as of commit `ce06659`
+> **Source:** [src/tools/golden_tests.rs](../../../src/tools/golden_tests.rs) · **Module:** `crate::tools::golden_tests` · **Size:** 908 lines · Line links as of commit `105fb23`
 
 ## What this file is for
 
@@ -114,7 +114,7 @@ One golden case: its name, whether its hash depends on the CPU's `rcp` instructi
 | `run` | `Box<dyn Fn() -> Canvas>` | Draws the case and returns the resulting canvas. |
 
 ### `const PERF_TABLE`
-[src/tools/golden_tests.rs:653](../../../src/tools/golden_tests.rs#L653)
+[src/tools/golden_tests.rs:716](../../../src/tools/golden_tests.rs#L716)
 
 ```rust
 const PERF_TABLE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/tools/testdata/perf_baseline.txt");
@@ -228,7 +228,7 @@ The full matrix of golden cases (brushes × gestures × grounds × holds × smoo
 and fill cases).
 
 ### `tool_name`
-[src/tools/golden_tests.rs:476](../../../src/tools/golden_tests.rs#L476)
+[src/tools/golden_tests.rs:539](../../../src/tools/golden_tests.rs#L539)
 
 ```rust
 fn tool_name(t: ActiveTool) -> &'static str
@@ -237,7 +237,7 @@ fn tool_name(t: ActiveTool) -> &'static str
 A tool's short name for case names.
 
 ### `app_stroke`
-[src/tools/golden_tests.rs:487](../../../src/tools/golden_tests.rs#L487)
+[src/tools/golden_tests.rs:550](../../../src/tools/golden_tests.rs#L550)
 
 ```rust
 fn app_stroke(tool: Action, brush: BrushSettings) -> Canvas
@@ -247,7 +247,7 @@ A stroke through a whole `AppState` (as the app runs it), returning the drawing 
 after undo — so undo is checked too.
 
 ### `variant`
-[src/tools/golden_tests.rs:526](../../../src/tools/golden_tests.rs#L526)
+[src/tools/golden_tests.rs:589](../../../src/tools/golden_tests.rs#L589)
 
 ```rust
 fn variant(rcp: bool) -> String
@@ -256,7 +256,7 @@ fn variant(rcp: bool) -> String
 Which hash column a case uses: `portable`, `exact` (with `exact-rcp`) or `rcp-<cpu signature>`.
 
 ### `load_table`
-[src/tools/golden_tests.rs:536](../../../src/tools/golden_tests.rs#L536)
+[src/tools/golden_tests.rs:599](../../../src/tools/golden_tests.rs#L599)
 
 ```rust
 fn load_table() -> HashMap<(String, String), u64>
@@ -265,7 +265,7 @@ fn load_table() -> HashMap<(String, String), u64>
 Reads the TSV hash table into a map from (case, variant) to hash, skipping blank and `#` lines.
 
 ### `dump`
-[src/tools/golden_tests.rs:548](../../../src/tools/golden_tests.rs#L548)
+[src/tools/golden_tests.rs:611](../../../src/tools/golden_tests.rs#L611)
 
 ```rust
 fn dump(name: &str, c: &Canvas)
@@ -281,7 +281,7 @@ Run with `cargo test tools::golden_tests` · 4 tests
 
 | Test | What it checks |
 |---|---|
-| [`golden_strokes`](../../../src/tools/golden_tests.rs#L558) | Golden strokes. |
-| [`noise_render`](../../../src/tools/golden_tests.rs#L613) | Writes airbrush strokes with and without midtone noise, three passes of the S each, over white, as `brush_noise_render.png` into `SNAPSHOT_DIR`: Airbrush; Grainy airbrush; noise size 2.5; noise from the paper; stipple; and the grainy airbrush as an eraser on black. `SNAPSHOT_DIR=... cargo test -- --ignored noise_render` |
-| [`perf_brushes_1080p`](../../../src/tools/golden_tests.rs#L666) | Stroke timings on a 1080p cell, against this machine's recorded baseline. Release only means anything:  ```text cargo test --release perf_ -- --ignored --nocapture     # report PERF_RECORD=1 cargo test --release perf_ -- --ignored   # add missing rows PERF_RERECORD=1 cargo test --release perf_ -- --ignored # re-baseline this machine PERF_STRICT=1 cargo test --release perf_ -- --ignored   # fail beyond +15% ``` |
-| [`a_grainy_pencil_ring_holds_the_bucket`](../../../src/tools/golden_tests.rs#L808) | Paper grain and noise riddle a pencil line with pixels under half covered. The bucket pressed inside a ring drawn with one fills the ring, and not the page round it. |
+| [`golden_strokes`](../../../src/tools/golden_tests.rs#L621) | Golden strokes. |
+| [`noise_render`](../../../src/tools/golden_tests.rs#L676) | Writes airbrush strokes with and without midtone noise, three passes of the S each, over white, as `brush_noise_render.png` into `SNAPSHOT_DIR`: Airbrush; Grainy airbrush; noise size 2.5; noise from the paper; stipple; and the grainy airbrush as an eraser on black. `SNAPSHOT_DIR=... cargo test -- --ignored noise_render` |
+| [`perf_brushes_1080p`](../../../src/tools/golden_tests.rs#L729) | Stroke timings on a 1080p cell, against this machine's recorded baseline. Release only means anything:  ```text cargo test --release perf_ -- --ignored --nocapture     # report PERF_RECORD=1 cargo test --release perf_ -- --ignored   # add missing rows PERF_RERECORD=1 cargo test --release perf_ -- --ignored # re-baseline this machine PERF_STRICT=1 cargo test --release perf_ -- --ignored   # fail beyond +15% ``` |
+| [`a_grainy_pencil_ring_holds_the_bucket`](../../../src/tools/golden_tests.rs#L871) | Paper grain and noise riddle a pencil line with pixels under half covered. The bucket pressed inside a ring drawn with one fills the ring, and not the page round it. |

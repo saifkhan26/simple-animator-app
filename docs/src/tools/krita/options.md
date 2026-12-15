@@ -1,6 +1,6 @@
 # `src/tools/krita/options.rs` — the list of curve options a Krita brush reads
 
-> **Source:** [src/tools/krita/options.rs](../../../../src/tools/krita/options.rs) · **Module:** `crate::tools::krita::options` · **Size:** 32 lines · Line links as of commit `ce06659`
+> **Source:** [src/tools/krita/options.rs](../../../../src/tools/krita/options.rs) · **Module:** `crate::tools::krita::options` · **Size:** 40 lines · Line links as of commit `105fb23`
 
 ## What this file is for
 
@@ -175,6 +175,42 @@ pub const TEXTURE_STRENGTH: OptionSpec = spec("Texture/Strength/", true, 0.0, 1.
 ```
 
 The texture **Strength** option: how strongly the paper texture shapes each dab, 0–1.
+
+### `const MIRROR`
+[src/tools/krita/options.rs:34](../../../../src/tools/krita/options.rs#L34)
+
+```rust
+pub const MIRROR: OptionSpec = spec("Mirror", true, 0.0, 1.0);
+```
+
+`KisMirrorOptionData`: whether a dab is flipped. Which ways is `HorizontalMirrorEnabled` / `VerticalMirrorEnabled`, beside it.
+
+### `const HUE`
+[src/tools/krita/options.rs:37](../../../../src/tools/krita/options.rs#L37)
+
+```rust
+pub const HUE: OptionSpec = spec("h", true, 0.0, 1.0);
+```
+
+`KisHueOptionData`, `KisSaturationOptionData`, `KisValueOptionData`: the paint colour nudged per dab.
+
+### `const SATURATION`
+[src/tools/krita/options.rs:38](../../../../src/tools/krita/options.rs#L38)
+
+```rust
+pub const SATURATION: OptionSpec = spec("s", true, 0.0, 1.0);
+```
+
+The Saturation option of colour jitter (see `hsv.rs`): keys `Pressures`, `sSensor`, `sValue` in a preset.
+
+### `const VALUE`
+[src/tools/krita/options.rs:39](../../../../src/tools/krita/options.rs#L39)
+
+```rust
+pub const VALUE: OptionSpec = spec("v", true, 0.0, 1.0);
+```
+
+The Value (brightness) option of colour jitter (see `hsv.rs`): keys `Pressurev`, `vSensor`, `vValue`.
 
 ## Free functions
 

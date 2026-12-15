@@ -1,6 +1,6 @@
 # `src/ui/krita_editor.rs` — the Krita brush editor
 
-> **Source:** [src/ui/krita_editor.rs](../../../src/ui/krita_editor.rs) · **Module:** `crate::ui::krita_editor` · **Size:** 489 lines · Line links as of commit `ce06659`
+> **Source:** [src/ui/krita_editor.rs](../../../src/ui/krita_editor.rs) · **Module:** `crate::ui::krita_editor` · **Size:** 816 lines · Line links as of commit `105fb23`
 
 ## What this file is for
 
@@ -60,6 +60,17 @@ const MODES: [&str; 5] = ["Multiply", "Add", "Maximum", "Minimum", "Difference"]
 
 The ways two sensors' values can combine (multiply, add, max, min, difference).
 
+### `enum TipChange`
+[src/ui/krita_editor.rs:470](../../../src/ui/krita_editor.rs#L470)
+
+What the tip menu did to the user's tips.
+
+| Variant | Meaning |
+|---|---|
+| `Added(String)` | Made, and to be picked. |
+| `Renamed(String, String)` | A tip renamed: old file name, new file name. Edits naming it follow it. |
+| `Deleted(Vec<String>)` | Tips deleted, by file name. Edits naming them go back to their preset's tip. |
+
 ## Free functions
 
 ### `sensor_name`
@@ -92,7 +103,7 @@ then the save row, painting mode, tip, texture and each curve option; stores any
 brush.
 
 ### `save_row`
-[src/ui/krita_editor.rs:125](../../../src/ui/krita_editor.rs#L125)
+[src/ui/krita_editor.rs:136](../../../src/ui/krita_editor.rs#L136)
 
 ```rust
 fn save_row(ui: &mut egui::Ui, name: &str, o: &mut Vec<(String, String)>, save_as: &mut Option<String>)
@@ -101,7 +112,7 @@ fn save_row(ui: &mut egui::Ui, name: &str, o: &mut Vec<(String, String)>, save_a
 Reset, and Save as new with its name field.
 
 ### `painting`
-[src/ui/krita_editor.rs:169](../../../src/ui/krita_editor.rs#L169)
+[src/ui/krita_editor.rs:180](../../../src/ui/krita_editor.rs#L180)
 
 ```rust
 fn painting(ui: &mut egui::Ui, base: &Preset, cur: &Preset, o: &mut Vec<(String, String)>) -> bool
@@ -110,16 +121,24 @@ fn painting(ui: &mut egui::Ui, base: &Preset, cur: &Preset, o: &mut Vec<(String,
 Build-up or wash, and wash's flow. Returns whether it washes.
 
 ### `tip`
-[src/ui/krita_editor.rs:205](../../../src/ui/krita_editor.rs#L205)
+[src/ui/krita_editor.rs:216](../../../src/ui/krita_editor.rs#L216)
 
 ```rust
-fn tip(ui: &mut egui::Ui, base: &Preset, cur: &Preset, o: &mut Vec<(String, String)>, tips: &[String], diameter: f64) -> bool
+fn tip(
+    state: &mut AppState,
+    ui: &mut egui::Ui,
+    base: &Preset,
+    cur: &Preset,
+    o: &mut Vec<(String, String)>,
+    tips: &[String],
+    diameter: f64,
+) -> bool
 ```
 
 The tip: which, its shape if generated, angle and spacing. Returns whether it is generated.
 
 ### `texture`
-[src/ui/krita_editor.rs:334](../../../src/ui/krita_editor.rs#L334)
+[src/ui/krita_editor.rs:386](../../../src/ui/krita_editor.rs#L386)
 
 ```rust
 fn texture(ui: &mut egui::Ui, base: &Preset, cur: &Preset, o: &mut Vec<(String, String)>) -> bool
@@ -128,7 +147,7 @@ fn texture(ui: &mut egui::Ui, base: &Preset, cur: &Preset, o: &mut Vec<(String, 
 The paper texture, for a preset that has one. Returns whether it is on.
 
 ### `option`
-[src/ui/krita_editor.rs:377](../../../src/ui/krita_editor.rs#L377)
+[src/ui/krita_editor.rs:429](../../../src/ui/krita_editor.rs#L429)
 
 ```rust
 fn option(ui: &mut egui::Ui, base: &Preset, cur: &Preset, o: &mut Vec<(String, String)>, spec: &OptionSpec, label: &str, strength: bool)
@@ -136,8 +155,89 @@ fn option(ui: &mut egui::Ui, base: &Preset, cur: &Preset, o: &mut Vec<(String, S
 
 One curve option: on or off, strength, the sensors it reads, and the curve of the one picked.
 
+### `write_option`
+[src/ui/krita_editor.rs:459](../../../src/ui/krita_editor.rs#L459)
+
+```rust
+fn write_option(base: &Preset, o: &mut Vec<(String, String)>, spec: &OptionSpec, d: &OptionData)
+```
+
+Keep an option's changed data as overrides.
+
+### `add_tip_menu`
+[src/ui/krita_editor.rs:480](../../../src/ui/krita_editor.rs#L480)
+
+```rust
+fn add_tip_menu(state: &mut AppState, ui: &mut egui::Ui) -> Option<anyhow::Result<TipChange>>
+```
+
+The "+" beside the tip list: a tip of your own, from a picture or from what is selected (it joins the tips every brush can pick), and My tips, where the ones made so far are renamed or deleted.
+
+### `my_tips`
+[src/ui/krita_editor.rs:537](../../../src/ui/krita_editor.rs#L537)
+
+```rust
+fn my_tips(state: &mut AppState, ui: &mut egui::Ui, mine: &[String]) -> Option<anyhow::Result<TipChange>>
+```
+
+The tips the user made, each with its name to edit and a delete, and Delete all, asked first. Brushes already saved keep their own copy of a tip, so they paint on whatever happens here.
+
+### `retip`
+[src/ui/krita_editor.rs:593](../../../src/ui/krita_editor.rs#L593)
+
+```rust
+fn retip(o: &mut Vec<(String, String)>, from: &str, to: Option<&str>)
+```
+
+Overrides `o` that name tip `from` follow it to `to`, or, with `None`, are dropped, so the brush goes back to its preset's own tip.
+
+### `retip_others`
+[src/ui/krita_editor.rs:613](../../../src/ui/krita_editor.rs#L613)
+
+```rust
+fn retip_others(state: &mut AppState, from: &str, to: Option<&str>)
+```
+
+`retip` for the pen slots' and other tools' brushes; the brush in hand is the editor's to write back.
+
+### `colour_options`
+[src/ui/krita_editor.rs:624](../../../src/ui/krita_editor.rs#L624)
+
+```rust
+fn colour_options(ui: &mut egui::Ui, base: &Preset, cur: &Preset, o: &mut Vec<(String, String)>)
+```
+
+Hue, Saturation and Value under one fold: the colour varying dab by dab, about the paint colour.
+
+### `follows_stroke`
+[src/ui/krita_editor.rs:644](../../../src/ui/krita_editor.rs#L644)
+
+```rust
+fn follows_stroke(d: &OptionData) -> bool
+```
+
+Whether Rotation follows the stroke's direction.
+
+### `follow_stroke`
+[src/ui/krita_editor.rs:650](../../../src/ui/krita_editor.rs#L650)
+
+```rust
+fn follow_stroke(ui: &mut egui::Ui, base: &Preset, cur: &Preset, o: &mut Vec<(String, String)>)
+```
+
+The tip turned to the way the stroke goes, like a chisel or a stick of charcoal: Rotation following Direction, without digging into Response.
+
+### `flip_axes`
+[src/ui/krita_editor.rs:693](../../../src/ui/krita_editor.rs#L693)
+
+```rust
+fn flip_axes(ui: &mut egui::Ui, base: &Preset, cur: &Preset, o: &mut Vec<(String, String)>)
+```
+
+Which ways Flip turns the tip over, under its option. On with neither picked would flip nothing, so left/right is picked for it.
+
 ### `option_body`
-[src/ui/krita_editor.rs:412](../../../src/ui/krita_editor.rs#L412)
+[src/ui/krita_editor.rs:714](../../../src/ui/krita_editor.rs#L714)
 
 ```rust
 fn option_body(ui: &mut egui::Ui, d: &mut OptionData, spec: &OptionSpec, strength: bool)
@@ -145,3 +245,13 @@ fn option_body(ui: &mut egui::Ui, d: &mut OptionData, spec: &OptionSpec, strengt
 
 The inside of one curve option: strength slider, "use same curve" and combine mode, a checkbox per sensor, and the
 curve editor for the picked sensor.
+
+## Tests
+
+### `mod tests`
+
+Run with `cargo test ui::krita_editor::tests` · 1 tests
+
+| Test | What it checks |
+|---|---|
+| [`edits_follow_a_renamed_tip_and_drop_a_deleted_one`](../../../src/ui/krita_editor.rs#L799) | An edit naming a tip follows it to its new name, and lets go of it once the tip is deleted; other overrides stay. |

@@ -1,6 +1,6 @@
 # `src/ui/brush_picker.rs` — the brush picker grid
 
-> **Source:** [src/ui/brush_picker.rs](../../../src/ui/brush_picker.rs) · **Module:** `crate::ui::brush_picker` · **Size:** 263 lines · Line links as of commit `ce06659`
+> **Source:** [src/ui/brush_picker.rs](../../../src/ui/brush_picker.rs) · **Module:** `crate::ui::brush_picker` · **Size:** 420 lines · Line links as of commit `105fb23`
 
 ## What this file is for
 
@@ -135,8 +135,56 @@ pub fn brush_grid(state: &mut AppState, ui: &mut egui::Ui)
 
 Draws the search box and the grid of brush groups, then applies a click (`pick`) after drawing.
 
+### `delete_confirm`
+[src/ui/brush_picker.rs:151](../../../src/ui/brush_picker.rs#L151)
+
+```rust
+fn delete_confirm(state: &mut AppState, ui: &mut egui::Ui, asked: Option<String>)
+```
+
+Deleting a brush, once asked: a row under the grid naming it, to say yes or no. Deleted, its folder is gone for good, and anything that painted with it falls back to the built-in Pencil-5 (see `forget_brush`).
+
+### `forget_brush`
+[src/ui/brush_picker.rs:197](../../../src/ui/brush_picker.rs#L197)
+
+```rust
+pub fn forget_brush(state: &mut AppState, id: &str)
+```
+
+Every brush that painted with library brush `id` (the one in hand, the pen slots', the other tools') stops naming it: it paints the built-in Pencil-5, as one whose brush has gone missing would anyway.
+
+### `new_brush_menu`
+[src/ui/brush_picker.rs:218](../../../src/ui/brush_picker.rs#L218)
+
+```rust
+pub fn new_brush_menu(state: &mut AppState, ui: &mut egui::Ui)
+```
+
+A menu button making a brush whose tip is a picture or the selection: a new Krita preset under Imported that turns its tip to the stroke's direction (see `BrushLibrary::new_brush`), picked at once so the editor shows it. One button, so it shares a row with Import.
+
+### `brush_from_picture`
+[src/ui/brush_picker.rs:262](../../../src/ui/brush_picker.rs#L262)
+
+```rust
+fn brush_from_picture(state: &mut AppState, path: &std::path::Path) -> anyhow::Result<String>
+```
+
+**New brush ▸ From picture…**: opens the picture, turns it into tip coverage (`tips::coverage_of_picture`),
+saves it as one of the user's tips and makes a new brush on it named after the file. Returns the new brush's
+library id, or why it couldn't (unreadable picture, nothing in it to paint).
+
+### `brush_from_selection`
+[src/ui/brush_picker.rs:270](../../../src/ui/brush_picker.rs#L270)
+
+```rust
+fn brush_from_selection(state: &mut AppState) -> anyhow::Result<String>
+```
+
+**New brush ▸ From selection**: the same as [`brush_from_picture`](#brush_from_picture), but the tip is what is
+selected on the current layer (`AppState::selection_coverage`): the more opaque a pixel, the more it paints.
+
 ### `pen_brush_grid`
-[src/ui/brush_picker.rs:147](../../../src/ui/brush_picker.rs#L147)
+[src/ui/brush_picker.rs:280](../../../src/ui/brush_picker.rs#L280)
 
 ```rust
 pub fn pen_brush_grid(state: &mut AppState, ui: &mut egui::Ui, slot: usize)
@@ -145,7 +193,7 @@ pub fn pen_brush_grid(state: &mut AppState, ui: &mut egui::Ui, slot: usize)
 The grid in a pen slot's right-click menu: the same brushes, picked into that slot whether it is in hand or not, with a search box of its own.
 
 ### `search_box`
-[src/ui/brush_picker.rs:163](../../../src/ui/brush_picker.rs#L163)
+[src/ui/brush_picker.rs:296](../../../src/ui/brush_picker.rs#L296)
 
 ```rust
 fn search_box(ui: &mut egui::Ui, text: &mut String)
@@ -156,17 +204,24 @@ panel's grid (`state.brush_search`) and a pen slot's menu (`state.pen_menu_searc
 its own search.
 
 ### `groups`
-[src/ui/brush_picker.rs:172](../../../src/ui/brush_picker.rs#L172)
+[src/ui/brush_picker.rs:308](../../../src/ui/brush_picker.rs#L308)
 
 ```rust
-fn groups(state: &AppState, ui: &mut egui::Ui, needle: &str, current: Option<&str>, picked: &mut Option<String>)
+fn groups(
+    state: &AppState,
+    ui: &mut egui::Ui,
+    needle: &str,
+    current: Option<&str>,
+    picked: &mut Option<String>,
+    mut delete: Option<&mut Option<String>>,
+)
 ```
 
 Draws each library group whose brushes match the search text, as rows of tiles; records a clicked id in
 `picked`. `current` is the Krita preset of the brush being picked for, which its tile is marked as.
 
 ### `sensor_name`
-[src/ui/brush_picker.rs:210](../../../src/ui/brush_picker.rs#L210)
+[src/ui/brush_picker.rs:361](../../../src/ui/brush_picker.rs#L361)
 
 ```rust
 fn sensor_name(k: SensorKind) -> &'static str
@@ -175,7 +230,7 @@ fn sensor_name(k: SensorKind) -> &'static str
 A sensor's human name for the summary ("pressure", "tilt direction", …).
 
 ### `describe`
-[src/ui/brush_picker.rs:227](../../../src/ui/brush_picker.rs#L227)
+[src/ui/brush_picker.rs:378](../../../src/ui/brush_picker.rs#L378)
 
 ```rust
 pub fn describe(b: &PixelBrush) -> Vec<String>

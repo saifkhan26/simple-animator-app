@@ -1,6 +1,6 @@
 # `src/tools/perspective.rs` — perspective grids: geometry, walls, snapping
 
-> **Source:** [src/tools/perspective.rs](../../../src/tools/perspective.rs) · **Module:** `crate::tools::perspective` · **Size:** 3332 lines · Line links as of commit `ce06659`
+> **Source:** [src/tools/perspective.rs](../../../src/tools/perspective.rs) · **Module:** `crate::tools::perspective` · **Size:** 3332 lines · Line links as of commit `105fb23`
 
 ## What this file is for
 
