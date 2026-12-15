@@ -1173,13 +1173,15 @@ fn panel_window(
     if !state.panel_shown(id) {
         return;
     }
-    let (icon, title) = panel_meta(id);
-    let title = theme::icon_text(icon, title);
+    let (icon, label) = panel_meta(id);
+    let title = theme::icon_text(icon, label);
     let area = panel_area(state, id);
-    let mut shown = true;
-    let mut window = egui::Window::new(title.as_str())
+    // egui's title bar still lays the panel out, moves it and folds it on a
+    // double-click; `panel_header` draws over it. The title it measures is
+    // the one every size helper here works from, drawn clear.
+    let clear_title = egui::RichText::new(title.as_str()).color(Color32::TRANSPARENT);
+    let mut window = egui::Window::new(clear_title)
         .id(area)
-        .open(&mut shown)
         .default_pos(default_pos)
         .default_width(width)
         .default_open(open)
@@ -1247,9 +1249,87 @@ fn panel_window(
         drag_by_title_only(ui);
         panel_content(state, ctx, ui, id)
     });
-    if !shown {
+    if panel_header(ctx, area, icon, label, &title, open) {
         state.set_panel_shown(id, false);
     }
+}
+
+/// A panel's title bar, drawn over egui's: the title as a tab on the left,
+/// fold and close on the right. Returns whether close was clicked.
+///
+/// egui's own bar is still there underneath, so its sizes and the helpers
+/// that work from them (`title_budget`, [`title_bar_width`]) hold, and a
+/// drag on the bar still moves the panel. Drawn on the panel's own layer
+/// after it, so its buttons are hit before egui's.
+fn panel_header(ctx: &egui::Context, area: egui::Id, icon: &str, label: &str, title: &str, default_open: bool) -> bool {
+    let Some(outer) = egui::AreaState::load(ctx, area).filter(|s| s.size.is_some()).map(|s| s.rect()) else {
+        return false;
+    };
+    let m = floating_frame().inner_margin;
+    let bar_h = title_budget(ctx, title) + m.top + m.bottom;
+    let bar = Rect::from_min_size(outer.min, egui::vec2(outer.width(), bar_h));
+    let collapsing_id = area.with("collapsing");
+    let mut fold = egui::collapsing_header::CollapsingState::load_with_default_open(ctx, collapsing_id, default_open);
+    let open = fold.is_open();
+    let layer = egui::LayerId::new(egui::Order::Middle, area);
+    let mut ui = egui::Ui::new(ctx.clone(), layer, area.with("header"), egui::UiBuilder::new().max_rect(bar));
+    let painter = ui.painter().clone();
+
+    // The bar, inside the frame's outline: folded, it is the whole panel.
+    let r = theme::WINDOW_ROUNDING - 1.0;
+    let rounding = if open { egui::Rounding { nw: r, ne: r, sw: 0.0, se: 0.0 } } else { egui::Rounding::same(r) };
+    let inner = Rect::from_min_max(bar.min + egui::vec2(1.0, 1.0), egui::pos2(bar.max.x - 1.0, bar.max.y - if open { 0.0 } else { 1.0 }));
+    painter.rect_filled(inner, rounding, theme::well());
+    if open {
+        painter.hline(bar.x_range(), bar.bottom(), Stroke::new(1.0, theme::stroke_thin()));
+    }
+
+    // The title as a tab. It takes clicks, so egui's fold arrow under it
+    // never does; a double-click folds, as egui's own bar would.
+    let font = egui::FontId::proportional(11.5);
+    let icon_font = egui::FontId::proportional(12.5);
+    let text = if open { theme::text() } else { theme::text_muted() };
+    let icon_g = ctx.fonts(|f| f.layout_no_wrap(icon.to_owned(), icon_font, text));
+    let label_g = ctx.fonts(|f| f.layout_no_wrap(label.to_owned(), font, text));
+    const PAD: f32 = 8.0;
+    const GAP: f32 = 6.0;
+    const BUTTON: f32 = 20.0;
+    let room = (bar.width() - 2.0 * BUTTON - 3.0 * 6.0).max(0.0);
+    let tab_w = (PAD + icon_g.size().x + GAP + label_g.size().x + PAD).min(room);
+    let tab = Rect::from_center_size(
+        egui::pos2(bar.left() + 6.0 + tab_w / 2.0, bar.center().y),
+        egui::vec2(tab_w, 20.0),
+    );
+    let tab_resp = ui.interact(tab, area.with("header_tab"), Sense::click());
+    if open {
+        painter.rect(tab, 4.0, theme::bg_inactive(), Stroke::new(1.0, theme::stroke_thin()));
+    }
+    let clip = painter.with_clip_rect(tab.shrink2(egui::vec2(PAD - 2.0, 0.0)));
+    let x = tab.left() + PAD;
+    clip.galley(egui::pos2(x, tab.center().y - icon_g.size().y / 2.0), icon_g.clone(), text);
+    let lx = x + icon_g.size().x + GAP;
+    clip.galley(egui::pos2(lx, tab.center().y - label_g.size().y / 2.0), label_g, text);
+
+    // Close, and fold beside it.
+    let button = |ui: &mut egui::Ui, at: f32, id: &str, icon: &str, tip: &str| {
+        let rect = Rect::from_center_size(egui::pos2(at, bar.center().y), egui::vec2(BUTTON, BUTTON));
+        let resp = ui.interact(rect, area.with(id), Sense::click());
+        if resp.hovered() {
+            painter.rect_filled(rect, 4.0, theme::bg_hover());
+        }
+        let color = if resp.hovered() { theme::text() } else { theme::text_muted() };
+        painter.text(rect.center(), egui::Align2::CENTER_CENTER, icon, egui::FontId::proportional(13.0), color);
+        resp.on_hover_text(tip).clicked()
+    };
+    let close_x = bar.right() - 6.0 - BUTTON / 2.0;
+    let closed = button(&mut ui, close_x, "header_close", ic::X, "Close. Open it again from the Panels menu.");
+    let (fold_icon, fold_tip) = if open { (ic::CARET_DOWN, "Fold") } else { (ic::CARET_RIGHT, "Unfold") };
+    let folded = button(&mut ui, close_x - BUTTON - 2.0, "header_fold", fold_icon, fold_tip);
+    if folded || tab_resp.double_clicked() {
+        fold.set_open(!open);
+        fold.store(ctx);
+    }
+    closed
 }
 
 /// The egui id a panel's window is kept under: its key, plus the layout
@@ -1875,8 +1955,12 @@ fn size_slider(state: &mut AppState, ui: &mut egui::Ui, label: &str, hover: Opti
 fn size_marks(ui: &egui::Ui, row: Rect, m: &crate::app::brush_sizes::SizeMemory) -> Vec<egui::Shape> {
     let w = ui.spacing().slider_width;
     let h = ui.text_style_height(&egui::TextStyle::Body).max(ui.spacing().interact_size.y);
-    // egui keeps the handle's centre a handle radius in from either end.
-    let r = h / 2.5;
+    // egui keeps the handle's centre a handle radius in from either end;
+    // a flat handle's radius is its half width.
+    let r = match ui.style().visuals.handle_shape {
+        egui::style::HandleShape::Circle => h / 2.5,
+        egui::style::HandleShape::Rect { aspect_ratio } => h / 2.5 * aspect_ratio,
+    };
     let (x0, x1, y) = (row.left() + r, row.left() + w - r, row.center().y);
     let (lo, hi) = (*BRUSH_SIZES.start(), *BRUSH_SIZES.end());
     let x_at = |s: f32| x0 + (x1 - x0) * ((s - lo) / (hi - lo)).clamp(0.0, 1.0);
@@ -6585,8 +6669,8 @@ pub(crate) fn floating_frame() -> Frame {
     Frame::window(&egui::Style::default())
         .fill(theme::bg_panel())
         .stroke(Stroke::new(1.0, theme::stroke_thin()))
-        .inner_margin(Margin::same(10.0))
-        .rounding(egui::Rounding::same(10.0))
+        .inner_margin(Margin::same(8.0))
+        .rounding(egui::Rounding::same(theme::WINDOW_ROUNDING))
         .shadow(theme::window_shadow())
 }
 
@@ -14548,14 +14632,19 @@ mod panel_padding_tests {
         let opened = rect(&ctx, layers);
         // The right column's left edge out, then back in past the
         // narrowest: its right edge stays at the padding throughout.
-        for (by, wide) in [(-200.0, opened.width() + 202.0), (900.0, opened.width())] {
+        for (by, wide) in [(-200.0, Some(opened.width() + 202.0)), (900.0, None)] {
             let start = rect(&ctx, layers);
             let (held, after) =
                 drag_edge(&ctx, &mut state, layers, pos2(start.left() - 2.0, start.center().y), vec2(by, 0.0));
             for r in held.iter().chain([&after]) {
                 assert!(near(r.right(), SCREEN.right() - 8.0) && near(r.top(), start.top()), "{start:?} → {r:?}");
             }
-            assert!((after.width() - wide).abs() <= 1.0, "{start:?} → {after:?}");
+            match wide {
+                Some(w) => assert!((after.width() - w).abs() <= 1.0, "{start:?} → {after:?}"),
+                // At its narrowest, which its content sets: no wider than it
+                // opened, and there it stays.
+                None => assert!(after.width() <= opened.width() + 1.0 && after.width() > 150.0, "{start:?} → {after:?}"),
+            }
         }
         // Its right edge out, past the padding: nowhere to go.
         let start = rect(&ctx, layers);
@@ -14579,7 +14668,7 @@ mod panel_padding_tests {
         for r in held.iter().chain([&after]) {
             assert!(near(r.left(), 8.0) && near(r.top(), start.top()), "{start:?} → {r:?}");
         }
-        assert!(near(after.width(), TOOLS_MAX_W + 20.0), "{after:?}");
+        assert!(near(after.width(), TOOLS_MAX_W + floating_frame().inner_margin.sum().x), "{after:?}");
     }
 }
 
@@ -14725,12 +14814,15 @@ mod size_strip_tests {
             .collect()
     }
 
-    /// The Size slider's handle: the circle on the marks' row.
+    /// The Size slider's handle: the upright block on the marks' row (the
+    /// rail and its fill are flat).
     fn handle_x(shapes: &[egui::epaint::ClippedShape], y: f32) -> f32 {
         all(shapes)
             .into_iter()
             .find_map(|s| match s {
-                egui::Shape::Circle(c) if (c.center.y - y).abs() < 1.0 => Some(c.center.x),
+                egui::Shape::Rect(r) if (r.rect.center().y - y).abs() < 1.0 && r.rect.height() > r.rect.width() => {
+                    Some(r.rect.center().x)
+                }
                 _ => None,
             })
             .expect("the Size handle")
@@ -14768,7 +14860,10 @@ mod size_strip_tests {
         let all = all(&shapes);
         let handle = all
             .iter()
-            .position(|s| matches!(s, egui::Shape::Circle(c) if (c.center.y - pins[0].y).abs() < 1.0))
+            .position(|s| {
+                matches!(s, egui::Shape::Rect(r)
+                    if (r.rect.center().y - pins[0].y).abs() < 1.0 && r.rect.height() > r.rect.width())
+            })
             .expect("the handle");
         let pin = all
             .iter()
@@ -15290,6 +15385,14 @@ mod timeline_panel_tests {
     #[test]
     fn dragging_the_top_or_bottom_edge_moves_just_that_edge() {
         let (mut state, ctx) = setup();
+        // Alone: let go near another panel, it would settle a padding from
+        // it, which is another test's business.
+        for id in PanelId::ALL.into_iter().filter(|&p| p != PanelId::Timeline) {
+            state.set_panel_shown(id, false);
+        }
+        for _ in 0..2 {
+            frame(&ctx, &mut state, vec![]);
+        }
         let before = panel(&ctx);
         let from = pos2(before.center().x, before.min.y + 1.0);
         drag(&ctx, &mut state, from, vec2(0.0, -30.0));
@@ -16877,6 +16980,8 @@ mod shortcut_clash_tests {
     #[test]
     fn the_keys_tab_groups_and_searches() {
         let (mut state, ctx) = setup();
+        // The Tools panel's title would read as the list's Tools group.
+        state.set_panel_shown(PanelId::Tools, false);
         let t = texts(&settle(&ctx, &mut state));
         assert!(t.iter().any(|x| x == "Tools"), "{t:?}");
         assert!(!t.iter().any(|x| x == "Brush and colour"), "below the fold: {t:?}");
@@ -17472,8 +17577,9 @@ mod color_panel_layout_tests {
         assert!(!brush.intersects(rect(PanelId::Timeline)), "{brush:?}");
         assert!(egui::AreaState::load(&ctx, egui::Id::new(panel_key(PanelId::Color))).is_none());
         assert!(!PanelId::ALL.contains(&PanelId::Color), "not in the Panels menu");
-        // 200 points inside, 20 of frame: no row may push it wider.
-        assert!((brush.width() - 220.0).abs() < 0.5, "{brush:?}");
+        // 200 points inside, and the frame: no row may push it wider.
+        let frame = floating_frame().inner_margin.sum().x;
+        assert!((brush.width() - (200.0 + frame)).abs() < 0.5, "{brush:?}");
     }
 }
 
@@ -18218,8 +18324,9 @@ mod window_layout_tests {
         drag_right_edge(&ctx, id, left + 420.0, &mut show);
         let shapes = settle(&ctx, &mut show);
         let panel = window(&ctx, id);
+        // The selected row, not a slider's fill, which shares its colour.
         let rows = fills(&shapes, theme::accent_dim());
-        let row = rows.first().expect("the selected row is filled");
+        let row = rows.iter().find(|r| r.height() > 10.0).expect("the selected row is filled");
         assert!(row.max.x > panel.max.x - 14.0, "row {row:?} stops short of {panel:?}");
         assert!((panel.width() - 420.0).abs() < 2.0, "{panel:?}");
     }
@@ -18266,21 +18373,12 @@ mod window_layout_tests {
         assert!((back.height() - before.height()).abs() < 1.0, "{before:?} → {back:?}");
     }
 
-    /// The middle of the × egui paints at the right of a window's title bar.
+    /// The middle of the panel header's close ×, at the right of its bar.
     fn close_x(shapes: &Shapes, win: Rect) -> Pos2 {
-        fn walk(shape: &egui::Shape, out: &mut Vec<Pos2>) {
-            match shape {
-                egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
-                egui::Shape::LineSegment { points: [a, b], .. } => out.push(pos2((a.x + b.x) / 2.0, (a.y + b.y) / 2.0)),
-                _ => {}
-            }
-        }
-        let mut mids = Vec::new();
-        for s in shapes {
-            walk(&s.shape, &mut mids);
-        }
-        mids.into_iter()
-            .filter(|c| win.contains(*c) && c.y < win.min.y + 36.0)
+        texts(shapes)
+            .into_iter()
+            .filter(|(t, r)| t == ic::X && win.contains(r.center()) && r.center().y < win.min.y + 36.0)
+            .map(|(_, r)| r.center())
             .max_by(|a, b| a.x.total_cmp(&b.x))
             .expect("a close × in the title bar")
     }

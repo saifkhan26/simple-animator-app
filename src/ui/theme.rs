@@ -119,6 +119,38 @@ impl Palette {
         light: false,
     };
 
+    /// Neutral charcoal with no tint, and a soft sage accent kept for what
+    /// is active: the playhead, the picked tool, a toggle that is on.
+    /// Selections are a quiet grey. Fields and buttons sit a step below the
+    /// panel.
+    pub const STUDIO: Palette = Palette {
+        bg_base: Color32::from_rgb(36, 36, 36),
+        bg_panel: Color32::from_rgba_premultiplied(27, 27, 27, 245),
+        bg_surface: Color32::from_rgb(21, 21, 21),
+        bg_inactive: Color32::from_rgb(44, 44, 44),
+        bg_hover: Color32::from_rgb(50, 50, 50),
+        faint_bg: Color32::from_rgb(32, 32, 32),
+        extreme_bg: Color32::from_rgb(17, 17, 17),
+        text: Color32::from_rgb(216, 216, 216),
+        text_muted: Color32::from_rgb(142, 142, 142),
+        text_hover: Color32::WHITE,
+        // Dark on the sage: white on it barely reads.
+        accent_text: Color32::from_rgb(16, 24, 20),
+        stroke_thin: Color32::from_rgb(50, 50, 50),
+        accent: Color32::from_rgb(158, 199, 176),
+        accent_hover: Color32::from_rgb(186, 219, 200),
+        accent_dim: Color32::from_rgb(62, 66, 64),
+        well: Color32::from_rgb(22, 22, 22),
+        row_line: Color32::from_rgb(34, 34, 34),
+        bar: Color32::from_rgb(60, 60, 60),
+        bar_hover: Color32::from_rgb(76, 76, 76),
+        warn: Color32::from_rgb(232, 138, 96),
+        key_layer: Color32::from_rgb(120, 160, 220),
+        key_camera: Color32::from_rgb(255, 190, 90),
+        sheen: Color32::WHITE,
+        light: false,
+    };
+
     /// Light grey surfaces and dark text.
     pub const PAPER: Palette = Palette {
         bg_base: Color32::from_rgb(200, 202, 207),
@@ -217,6 +249,10 @@ impl Palette {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Scheme {
+    /// The look new installs start in. Older builds don't know its name,
+    /// so prefs keep it under [`Scheme::key`] and write Graphite where those
+    /// builds read: see [`Scheme::legacy`].
+    Studio,
     #[default]
     Graphite,
     Midnight,
@@ -226,11 +262,12 @@ pub enum Scheme {
 }
 
 impl Scheme {
-    pub const ALL: [Scheme; 4] = [Scheme::Graphite, Scheme::Midnight, Scheme::Paper, Scheme::Custom];
-    pub const PRESETS: [Scheme; 3] = [Scheme::Graphite, Scheme::Midnight, Scheme::Paper];
+    pub const ALL: [Scheme; 5] = [Scheme::Studio, Scheme::Graphite, Scheme::Midnight, Scheme::Paper, Scheme::Custom];
+    pub const PRESETS: [Scheme; 4] = [Scheme::Studio, Scheme::Graphite, Scheme::Midnight, Scheme::Paper];
 
     pub fn label(self) -> &'static str {
         match self {
+            Scheme::Studio => "Studio",
             Scheme::Graphite => "Graphite",
             Scheme::Midnight => "Midnight",
             Scheme::Paper => "Paper",
@@ -241,10 +278,36 @@ impl Scheme {
     /// The palette this scheme draws in; `custom` is only read by Custom.
     pub fn palette(self, custom: BaseColors) -> Palette {
         match self {
+            Scheme::Studio => Palette::STUDIO,
             Scheme::Graphite => Palette::GRAPHITE,
             Scheme::Midnight => Palette::MIDNIGHT,
             Scheme::Paper => Palette::PAPER,
             Scheme::Custom => Palette::derive(custom),
+        }
+    }
+
+    /// The name prefs keep it under.
+    pub fn key(self) -> &'static str {
+        match self {
+            Scheme::Studio => "studio",
+            Scheme::Graphite => "graphite",
+            Scheme::Midnight => "midnight",
+            Scheme::Paper => "paper",
+            Scheme::Custom => "custom",
+        }
+    }
+
+    /// The scheme prefs keep as `key`, else `legacy`: the field older
+    /// prefs (and older builds) have.
+    pub fn from_prefs(key: &str, legacy: Scheme) -> Scheme {
+        Scheme::ALL.into_iter().find(|s| s.key() == key).unwrap_or(legacy)
+    }
+
+    /// What builds that don't know Studio read in its place.
+    pub fn legacy(self) -> Scheme {
+        match self {
+            Scheme::Studio => Scheme::Graphite,
+            s => s,
         }
     }
 }
@@ -310,7 +373,7 @@ macro_rules! tokens {
 }
 
 tokens!(
-    bg_base, bg_panel, bg_surface, bg_hover, text, text_muted, accent_text, stroke_thin, accent,
+    bg_base, bg_panel, bg_surface, bg_inactive, bg_hover, text, text_muted, accent_text, stroke_thin, accent,
     accent_hover, accent_dim, well, row_line, bar, bar_hover, warn, key_layer, key_camera,
 );
 
@@ -353,6 +416,9 @@ pub const fn white_alpha(a: u8) -> Color32 {
     Color32::from_rgba_premultiplied(a, a, a, a)
 }
 
+/// Corner radius of floating panels and windows.
+pub const WINDOW_ROUNDING: f32 = 6.0;
+
 pub fn install(ctx: &egui::Context) {
     let mut fonts = FontDefinitions::default();
     egui_phosphor::add_to_fonts(&mut fonts, egui_phosphor::Variant::Regular);
@@ -367,6 +433,7 @@ pub fn install(ctx: &egui::Context) {
     style.spacing.window_margin = Margin::same(9.0);
     style.spacing.menu_margin = Margin::same(6.0);
     style.spacing.slider_width = 124.0;
+    style.spacing.slider_rail_height = 4.0;
     style.spacing.interact_size = egui::vec2(26.0, 22.0);
     style.spacing.icon_width = 15.0;
     style.spacing.icon_spacing = 6.0;
@@ -407,7 +474,7 @@ fn visuals() -> Visuals {
     v.override_text_color = Some(p.text);
     v.window_fill = p.bg_panel;
     v.window_stroke = Stroke::new(1.0, p.stroke_thin);
-    v.window_rounding = Rounding::same(10.0);
+    v.window_rounding = Rounding::same(WINDOW_ROUNDING);
     v.window_shadow = window_shadow();
     v.popup_shadow = Shadow {
         offset: egui::vec2(0.0, 4.0),
@@ -415,7 +482,10 @@ fn visuals() -> Visuals {
         spread: 0.0,
         color: Color32::from_black_alpha(if p.light { 44 } else { 110 }),
     };
-    v.menu_rounding = Rounding::same(8.0);
+    v.menu_rounding = Rounding::same(6.0);
+    // Sliders: a thin rail filled up to a flat handle.
+    v.slider_trailing_fill = true;
+    v.handle_shape = egui::style::HandleShape::Rect { aspect_ratio: 0.45 };
     v.panel_fill = p.bg_base;
     v.faint_bg_color = p.faint_bg;
     v.extreme_bg_color = p.extreme_bg;
@@ -424,7 +494,7 @@ fn visuals() -> Visuals {
     v.selection.stroke = Stroke::new(1.0, p.accent);
     v.hyperlink_color = p.accent;
 
-    let rounding = Rounding::same(6.0);
+    let rounding = Rounding::same(4.0);
     v.widgets.noninteractive.rounding = rounding;
     v.widgets.inactive.rounding = rounding;
     v.widgets.hovered.rounding = rounding;
@@ -444,7 +514,15 @@ fn visuals() -> Visuals {
 
     v.widgets.inactive.fg_stroke = Stroke::new(1.0, p.text);
     v.widgets.hovered.fg_stroke = Stroke::new(1.0, p.text_hover);
-    v.widgets.active.fg_stroke = Stroke::new(1.0, p.accent_text);
+    // egui draws strong text (a layer's name, say) in the pressed widget's
+    // text colour, so that colour has to read on the panel: the hover one.
+    // Where it wouldn't read on the accent either, a press fills with the
+    // dim accent instead, the accent outline still round it.
+    v.widgets.active.fg_stroke = Stroke::new(1.0, p.text_hover);
+    if contrast(p.text_hover, p.accent) < 3.0 {
+        v.widgets.active.bg_fill = p.accent_dim;
+        v.widgets.active.weak_bg_fill = p.accent_dim;
+    }
     v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, p.text_muted);
 
     v.widgets.noninteractive.bg_stroke = Stroke::new(0.5, p.stroke_thin);
@@ -457,12 +535,20 @@ fn visuals() -> Visuals {
     v
 }
 
-/// Tooltip-decorated icon-only button. 26×22 minimum.
+/// Tooltip-decorated icon-only button, 28×22: no frame until the pointer
+/// is over it.
 pub fn icon_button(ui: &mut egui::Ui, icon: &str, tooltip: &str) -> egui::Response {
+    // A frameless button has no padding either; its hover fill goes in a
+    // slot kept under it, filled once it is known to be hovered.
+    let under = ui.painter().add(egui::Shape::Noop);
     let resp = ui.add(
         egui::Button::new(egui::RichText::new(icon).size(15.0))
+            .frame(false)
             .min_size(egui::vec2(28.0, 22.0)),
     );
+    if resp.hovered() && resp.enabled() {
+        ui.painter().set(under, egui::Shape::rect_filled(resp.rect, 4.0, bg_hover()));
+    }
     if tooltip.is_empty() {
         resp
     } else {
@@ -545,6 +631,7 @@ mod tests {
             ("text on hover", p.text, p.bg_hover, 4.5),
             ("muted on panel", p.text_muted, panel, 3.0),
             ("accent text on accent", p.accent_text, p.accent, 3.0),
+            ("strong text on panel", p.text_hover, panel, 4.5),
             ("accent on panel", p.accent, panel, 3.0),
             ("warn on panel", p.warn, panel, 3.0),
             ("camera key on well", p.key_camera, p.well, 1.8),
@@ -553,6 +640,24 @@ mod tests {
             let c = contrast(fg, bg);
             assert!(c >= min, "{name}: {what} is {c:.2}, wants {min}");
         }
+    }
+
+    /// A pressed widget's text reads on its fill, and strong text, which
+    /// egui draws in that colour, on the panel.
+    #[test]
+    fn pressed_and_strong_text_read() {
+        let ctx = egui::Context::default();
+        install(&ctx);
+        for s in Scheme::PRESETS {
+            let p = s.palette(BaseColors::default());
+            apply(&ctx, p);
+            let v = &ctx.style().visuals;
+            let a = &v.widgets.active;
+            assert!(contrast(a.fg_stroke.color, a.bg_fill) >= 3.0, "{}: pressed", s.label());
+            let panel = over(p.bg_panel, p.bg_base);
+            assert!(contrast(v.strong_text_color(), panel) >= 4.5, "{}: strong", s.label());
+        }
+        apply(&ctx, Palette::GRAPHITE);
     }
 
     #[test]

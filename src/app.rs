@@ -580,9 +580,15 @@ struct UiPrefs {
     panel_padding: u8,
     /// The colours the UI is drawn in, and the five a Custom scheme is
     /// made from — kept while another scheme is picked, so switching back
-    /// finds them as they were.
+    /// finds them as they were. `color_scheme` is what builds before
+    /// Studio read, so it never holds Studio (see [`Scheme::legacy`]);
+    /// `ui_scheme` holds the scheme by [`Scheme::key`].
     color_scheme: Scheme,
     custom_colors: BaseColors,
+    /// Missing from prefs written before Studio, which keep the scheme
+    /// they had; a fresh install has none and starts on Studio.
+    #[serde(default)]
+    ui_scheme: String,
     /// Minutes between autosaves; 0 = off. See [`autosave::Autosave`].
     autosave_minutes: u32,
     /// The Settings tab last open, by [`SettingsTab::key`].
@@ -738,6 +744,7 @@ impl Default for UiPrefs {
             panel_padding: DEFAULT_PANEL_PADDING,
             color_scheme: Scheme::default(),
             custom_colors: BaseColors::default(),
+            ui_scheme: Scheme::Studio.key().to_owned(),
             autosave_minutes: autosave::DEFAULT_AUTOSAVE_MINUTES,
             settings_tab: SettingsTab::default().key().to_string(),
             color_format: ColorFormat::default().key().to_string(),
@@ -2240,7 +2247,7 @@ impl AppState {
             panel_layout_gen: prefs.panel_layout_gen,
             panel_padding: prefs.panel_padding,
             panel_padding_laid: prefs.panel_padding,
-            color_scheme: prefs.color_scheme,
+            color_scheme: Scheme::from_prefs(&prefs.ui_scheme, prefs.color_scheme),
             custom_colors: prefs.custom_colors,
             show_mini_timeline: prefs.show_mini_timeline,
             show_new_project: false,
@@ -8559,7 +8566,8 @@ impl eframe::App for AppState {
                 hidden_panels: self.hidden_panels.iter().copied().filter(|&p| p != PanelId::Mix).collect(),
                 panel_layout_gen: self.panel_layout_gen,
                 panel_padding: self.panel_padding,
-                color_scheme: self.color_scheme,
+                color_scheme: self.color_scheme.legacy(),
+                ui_scheme: self.color_scheme.key().to_owned(),
                 custom_colors: self.custom_colors,
                 autosave_minutes: self.autosave.minutes,
                 settings_tab: self.settings_tab.key().to_string(),
@@ -12356,7 +12364,7 @@ mod tests {
     fn the_color_scheme_and_custom_colors_outlast_a_restart() {
         use eframe::App as _;
         let mut st = AppState::for_test();
-        assert_eq!(st.color_scheme, Scheme::Graphite, "what the app always looked like");
+        assert_eq!(st.color_scheme, Scheme::Studio, "a fresh install starts on Studio");
         st.color_scheme = Scheme::Custom;
         st.custom_colors.accent = [250, 120, 60];
         let mut storage = MemStorage::default();
@@ -12365,6 +12373,21 @@ mod tests {
         let back = AppState::with_prefs(prefs, 8192, None);
         assert_eq!(back.color_scheme, Scheme::Custom);
         assert_eq!(back.custom_colors, st.custom_colors);
+
+        // Studio is kept, and builds that don't know it read Graphite.
+        let mut st = AppState::for_test();
+        st.color_scheme = Scheme::Studio;
+        let mut storage = MemStorage::default();
+        st.save(&mut storage);
+        let prefs: UiPrefs = eframe::get_value(&storage, UI_PREFS_KEY).unwrap();
+        assert_eq!(prefs.color_scheme, Scheme::Graphite);
+        assert_eq!(AppState::with_prefs(prefs, 8192, None).color_scheme, Scheme::Studio);
+
+        // Prefs from before Studio keep the scheme they had.
+        let old: UiPrefs = toml::from_str("color_scheme = \"midnight\"").unwrap();
+        assert_eq!(AppState::with_prefs(old, 8192, None).color_scheme, Scheme::Midnight);
+        let old: UiPrefs = toml::from_str("show_panels = true").unwrap();
+        assert_eq!(AppState::with_prefs(old, 8192, None).color_scheme, Scheme::Graphite);
     }
 
     /// Picking a colour off the screen changes the colour and nothing else.

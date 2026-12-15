@@ -452,6 +452,9 @@ fn texts(shapes: &Shapes) -> Vec<Text> {
     fn walk(shape: &egui::Shape, clip: Rect, out: &mut Vec<Text>) {
         match shape {
             egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, clip, out)),
+            // Text drawn clear (a panel's egui title, under its own header)
+            // can't be seen to overlap anything.
+            egui::Shape::Text(t) if t.galley.job.sections.iter().all(|s| s.format.color.a() == 0) => {}
             egui::Shape::Text(t) if !t.galley.text().trim().is_empty() => out.push(Text {
                 text: t.galley.text().to_string(),
                 rect: t.visual_bounding_rect(),
@@ -1166,6 +1169,11 @@ fn snapshots() {
     let Some(dir) = std::env::var_os("SNAPSHOT_DIR").map(std::path::PathBuf::from) else {
         return;
     };
+    // In the scheme a fresh install starts in, or the one SNAPSHOT_SCHEME
+    // names (graphite, midnight, paper).
+    let scheme = std::env::var("SNAPSHOT_SCHEME").unwrap_or_default();
+    let scheme = theme::Scheme::from_prefs(&scheme, theme::Scheme::Studio);
+    theme::apply(&egui::Context::default(), scheme.palette(theme::BaseColors::default()));
     // Blender: the grab dialog, File ▸ Blender open, linked, and Settings.
     let mut rig = Rig::new(Win::BlenderGrab);
     rig.state.blender.fake_peer("5.3.0", "shot_010_layout.blend");
