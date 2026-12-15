@@ -1265,12 +1265,17 @@ fn panel_header(ctx: &egui::Context, area: egui::Id, icon: &str, label: &str, ti
     let Some(outer) = egui::AreaState::load(ctx, area).filter(|s| s.size.is_some()).map(|s| s.rect()) else {
         return false;
     };
-    let m = floating_frame().inner_margin;
-    let bar_h = title_budget(ctx, title) + m.top + m.bottom;
-    let bar = Rect::from_min_size(outer.min, egui::vec2(outer.width(), bar_h));
     let collapsing_id = area.with("collapsing");
     let mut fold = egui::collapsing_header::CollapsingState::load_with_default_open(ctx, collapsing_id, default_open);
     let open = fold.is_open();
+    // Open, egui's bar is its title's height and the content starts under
+    // it. Folded, the window is egui's title row, which is at least a
+    // widget tall: the bar fills it, so the tab sits in its middle.
+    let m = floating_frame().inner_margin;
+    let title_h = title_budget(ctx, title);
+    let row_h = if open { title_h } else { title_h.max(ctx.style().spacing.interact_size.y) };
+    let bar_h = (row_h + m.top + m.bottom).min(outer.height());
+    let bar = Rect::from_min_size(outer.min, egui::vec2(outer.width(), bar_h));
     let layer = egui::LayerId::new(egui::Order::Middle, area);
     let mut ui = egui::Ui::new(ctx.clone(), layer, area.with("header"), egui::UiBuilder::new().max_rect(bar));
     let painter = ui.painter().clone();
@@ -18381,6 +18386,31 @@ mod window_layout_tests {
             .map(|(_, r)| r.center())
             .max_by(|a, b| a.x.total_cmp(&b.x))
             .expect("a close × in the title bar")
+    }
+
+    /// The header's tab sits in the middle of its bar, folded or open:
+    /// folded, egui makes the window a widget-tall row, taller than the
+    /// title, and the bar has to fill all of it.
+    #[test]
+    fn a_panel_header_sits_in_the_middle_of_its_bar() {
+        for open in [false, true] {
+            let (ctx, mut state) = setup();
+            let id = egui::Id::new(panel_key(PanelId::Camera));
+            let mut show =
+                |ctx: &egui::Context| panel_window(&mut state, ctx, PanelId::Camera, [20.0, 20.0], 252.0, open, None, None);
+            let shapes = settle(&ctx, &mut show);
+            let win = window(&ctx, id);
+            let label = texts(&shapes).into_iter().find(|(t, _)| t == "Camera").expect("the tab's title").1;
+            let close = texts(&shapes).into_iter().find(|(t, _)| t == ic::X).expect("the close cross").1;
+            let bar = if open {
+                floating_frame().inner_margin.sum().y + title_budget(&ctx, &theme::icon_text(ic::VIDEO_CAMERA, "Camera"))
+            } else {
+                win.height()
+            };
+            let mid = win.top() + bar / 2.0;
+            assert!((label.center().y - mid).abs() < 1.5, "open {open}: title {label:?} in {win:?}, bar {bar}");
+            assert!((close.center().y - mid).abs() < 1.5, "open {open}: close {close:?} in {win:?}, bar {bar}");
+        }
     }
 
     #[test]
