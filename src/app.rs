@@ -7877,15 +7877,20 @@ impl AppState {
             Action::ZoomReset => self.view.zoom = 1.0,
             Action::PanReset => self.view.pan = egui::Vec2::ZERO,
             Action::RotateReset => {
-                self.view.rotation = 0.0;
                 // Un-mirror too: rotation and flip are the two ways the view
                 // stops matching the document, and one reset for both means a
-                // forgotten flip can't survive a "straighten up".
-                self.view.flip_x = false;
-                self.view.flip_y = false;
+                // forgotten flip can't survive a "straighten up". Unflipped
+                // about the middle of the screen, as it was flipped.
+                if self.view.flip_x {
+                    self.flip_view(true);
+                }
+                if self.view.flip_y {
+                    self.flip_view(false);
+                }
+                self.view.rotation = 0.0;
             }
-            Action::FlipHorizontal => self.view.flip_x = !self.view.flip_x,
-            Action::FlipVertical => self.view.flip_y = !self.view.flip_y,
+            Action::FlipHorizontal => self.flip_view(true),
+            Action::FlipVertical => self.flip_view(false),
             Action::SymmetryLeftRight => self.toggle_mirror_left_right(),
             Action::SymmetryTopBottom => self.toggle_mirror_top_bottom(),
             Action::SymmetryRadial => self.toggle_radial(),

@@ -9808,6 +9808,10 @@ impl Xform {
                 -(cam.tx * cs - cam.ty * sn) * s,
                 -(cam.tx * sn + cam.ty * cs) * s,
             );
+            // A flipped view mirrors about the camera's centre, the middle
+            // of the screen here, as it does about the screen's own outside
+            // the camera (`AppState::flip_view`).
+            let pan = AppState::mirror_pan(pan, -cam.rot, (state.view.flip_x, state.view.flip_y));
             (s, -cam.rot, pan)
         } else {
             (
@@ -13165,6 +13169,51 @@ mod perspective_tests {
         level(&state, "through the camera");
         state.lock_screen_axes = false;
         assert_eq!(state.lock_basis_doc(), 0.0, "the canvas's own, however it shows");
+    }
+
+    /// Flipping the view keeps what is in the middle of the screen there and
+    /// mirrors the rest round it, wherever the canvas is panned or turned,
+    /// and through the camera; flipping back puts it all where it was.
+    #[test]
+    fn the_view_flips_about_the_middle_of_the_screen() {
+        let mut state = AppState::for_test();
+        let mid = SCREEN.center();
+        let near = |a: egui::Pos2, b: egui::Pos2| (a - b).length() < 0.01;
+        for (rot, action) in [(0.0f32, Action::FlipHorizontal), (0.7, Action::FlipHorizontal), (-1.9, Action::FlipVertical)] {
+            state.view.rotation = rot;
+            state.view.pan = egui::vec2(-300.0, 80.0);
+            state.view.zoom = 1.7;
+            let before = Xform::new(&state, SCREEN);
+            let centre = before.screen_to_doc(mid);
+            let aside = before.doc_to_screen(centre.0 + 40.0, centre.1 + 25.0);
+            state.dispatch(action);
+            let after = Xform::new(&state, SCREEN);
+            let (x, y) = centre;
+            assert!(near(after.doc_to_screen(x, y), mid), "turned {rot}: the middle stays");
+            if rot == 0.0 {
+                // Mirrored across the screen's vertical through the middle.
+                let moved = after.doc_to_screen(centre.0 + 40.0, centre.1 + 25.0);
+                assert!(near(moved, egui::pos2(2.0 * mid.x - aside.x, aside.y)), "{aside:?} -> {moved:?}");
+            }
+            state.dispatch(action);
+            assert!((state.view.pan - egui::vec2(-300.0, 80.0)).length() < 1e-3, "back where it was");
+            assert!(!state.view.flip_x && !state.view.flip_y);
+        }
+        // Reset unflips about the middle too.
+        state.view.rotation = 0.0;
+        state.dispatch(Action::FlipHorizontal);
+        let centre = Xform::new(&state, SCREEN).screen_to_doc(mid);
+        state.dispatch(Action::RotateReset);
+        assert!(!state.view.flip_x);
+        assert!(near(Xform::new(&state, SCREEN).doc_to_screen(centre.0, centre.1), mid));
+        // Through an off-centre, rolled camera: its middle stays.
+        state.project.camera.tx = 150.0;
+        state.project.camera.ty = -60.0;
+        state.project.camera.rot = 0.3;
+        state.camera_look_through = true;
+        let centre = Xform::new(&state, SCREEN).screen_to_doc(mid);
+        state.dispatch(Action::FlipHorizontal);
+        assert!(near(Xform::new(&state, SCREEN).doc_to_screen(centre.0, centre.1), mid), "through the camera");
     }
 
     #[test]

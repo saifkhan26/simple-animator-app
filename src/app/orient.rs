@@ -11,6 +11,37 @@ use super::AppState;
 use crate::doc::orient::Orient;
 
 impl AppState {
+    /// `pan` mirrored the way flipping the view on `flip` (horizontal,
+    /// vertical) mirrors the canvas, under a view turned by `rotation`: turned
+    /// into the canvas's frame, the flipped axes negated, turned back. The
+    /// screen transform mirrors about the canvas's own centre, which the pan
+    /// carries, so mirroring the pan too makes a flip pivot on the middle of
+    /// the screen.
+    pub fn mirror_pan(pan: egui::Vec2, rotation: f32, flip: (bool, bool)) -> egui::Vec2 {
+        let (s, c) = rotation.sin_cos();
+        let (mut u, mut v) = (pan.x * c + pan.y * s, -pan.x * s + pan.y * c);
+        if flip.0 {
+            u = -u;
+        }
+        if flip.1 {
+            v = -v;
+        }
+        egui::vec2(u * c - v * s, u * s + v * c)
+    }
+
+    /// Flip the view (not the art), across the canvas's own horizontal or
+    /// vertical, about the middle of the screen: what is there stays, the
+    /// rest mirrors round it, wherever the canvas is panned. Flipping back
+    /// puts everything where it was.
+    pub fn flip_view(&mut self, horizontal: bool) {
+        self.view.pan = Self::mirror_pan(self.view.pan, self.view.rotation, (horizontal, !horizontal));
+        if horizontal {
+            self.view.flip_x = !self.view.flip_x;
+        } else {
+            self.view.flip_y = !self.view.flip_y;
+        }
+    }
+
     /// Flip or turn what the selection says to. A float, or a selection with
     /// edges, has its pixels turned in place about its own centre. Otherwise
     /// — nothing selected, or Select All — the current drawing is, about the
