@@ -1,6 +1,6 @@
 # `src/app/button_drag.rs` — what middle/right-button drags do on the canvas
 
-> **Source:** [src/app/button_drag.rs](../../../src/app/button_drag.rs) · **Module:** `crate::app::button_drag` · **Size:** 1252 lines · Line links as of commit `4d6fee6`
+> **Source:** [src/app/button_drag.rs](../../../src/app/button_drag.rs) · **Module:** `crate::app::button_drag` · **Size:** 1253 lines · Line links as of commit `9524108`
 
 ## What this file is for
 
@@ -601,7 +601,7 @@ Run with `cargo test app::button_drag`.
 | [`tool_adjust_steps_the_buckets_gap_and_expand_without_filling`](../../../src/app/button_drag.rs#L947) | With Fill active, tool adjust steps gap and expand, shows them in the readout, and paints nothing / adds no undo step. |
 | [`the_pie_picks_the_swatch_it_is_let_go_over`](../../../src/app/button_drag.rs#L966) | Letting go over a pie swatch picks its colour; letting go in the centre hole keeps the colour. |
 | [`a_pinned_wheel_s_set_leads_the_pie`](../../../src/app/button_drag.rs#L987) | With the colour wheel pinned, its harmony set fills the inner ring and the pinned swatches move to the outer ring. |
-| [`esc_puts_everything_back_and_swallows_the_rest`](../../../src/app/button_drag.rs#L1017) | Esc returns a scrub to its start frame and ignores further motion; Esc during tool adjust restores the size. |
+| [`esc_puts_everything_back_and_swallows_the_rest`](../../../src/app/button_drag.rs#L1018) | Esc returns a scrub to its start frame and ignores further motion; Esc during tool adjust restores the size. |
 
 **Test helpers:** `timeline` ([line 308](../../../src/app/button_drag.rs#L308)) — a test
 `AppState` with 12 frames and drawings on frames 0, 3, 6 and 9 (holds between).
@@ -627,23 +627,23 @@ Run with `cargo test app::button_drag::tests` · 24 tests
 | [`tool_adjust_steps_the_buckets_gap_and_expand_without_filling`](../../../src/app/button_drag.rs#L947) | Tool adjust steps the buckets gap and expand without filling. |
 | [`the_pie_picks_the_swatch_it_is_let_go_over`](../../../src/app/button_drag.rs#L966) | The pie picks the swatch it is let go over. |
 | [`a_pinned_wheel_s_set_leads_the_pie`](../../../src/app/button_drag.rs#L987) | With the wheel pinned its set has the inner ring to itself, and the pinned swatches move out round it. |
-| [`esc_puts_everything_back_and_swallows_the_rest`](../../../src/app/button_drag.rs#L1017) | Esc puts everything back and swallows the rest. |
-| [`tool_adjust_grows_and_shrinks_a_selection_as_one_undo_step`](../../../src/app/button_drag.rs#L1058) | Tool adjust grows and shrinks a selection as one undo step. |
-| [`tool_adjust_feathers_a_selection_going_up_and_not_down`](../../../src/app/button_drag.rs#L1079) | Tool adjust feathers a selection going up and not down. |
-| [`esc_puts_back_a_selection_shrunk_away_and_a_still_press_records_nothing`](../../../src/app/button_drag.rs#L1092) | Esc puts back a selection shrunk away and a still press records nothing. |
-| [`tool_adjust_with_nothing_selected_says_so`](../../../src/app/button_drag.rs#L1114) | Tool adjust with nothing selected says so. |
-| [`tool_adjust_tunes_the_magic_select_before_its_click`](../../../src/app/button_drag.rs#L1125) | Tool adjust tunes the magic select before its click. |
-| [`perf_selection_adjust`](../../../src/app/button_drag.rs#L1148) | How long each step of a selection tool adjust takes on a big ellipse: grow, shrink and feather, outline included. `cargo test --release perf_selection_adjust -- --ignored --nocapture` |
-| [`tool_adjust_sets_a_guides_lines_and_opacity`](../../../src/app/button_drag.rs#L1194) | Tool adjust sets a guides lines and opacity. |
-| [`tool_adjust_steps_each_guides_own_count`](../../../src/app/button_drag.rs#L1215) | Tool adjust steps each guides own count. |
-| [`tool_adjust_leaves_a_locked_guide_alone_and_esc_puts_one_back`](../../../src/app/button_drag.rs#L1233) | Tool adjust leaves a locked guide alone and esc puts one back. |
+| [`esc_puts_everything_back_and_swallows_the_rest`](../../../src/app/button_drag.rs#L1018) | Esc puts everything back and swallows the rest. |
+| [`tool_adjust_grows_and_shrinks_a_selection_as_one_undo_step`](../../../src/app/button_drag.rs#L1059) | Tool adjust grows and shrinks a selection as one undo step. |
+| [`tool_adjust_feathers_a_selection_going_up_and_not_down`](../../../src/app/button_drag.rs#L1080) | Tool adjust feathers a selection going up and not down. |
+| [`esc_puts_back_a_selection_shrunk_away_and_a_still_press_records_nothing`](../../../src/app/button_drag.rs#L1093) | Esc puts back a selection shrunk away and a still press records nothing. |
+| [`tool_adjust_with_nothing_selected_says_so`](../../../src/app/button_drag.rs#L1115) | Tool adjust with nothing selected says so. |
+| [`tool_adjust_tunes_the_magic_select_before_its_click`](../../../src/app/button_drag.rs#L1126) | Tool adjust tunes the magic select before its click. |
+| [`perf_selection_adjust`](../../../src/app/button_drag.rs#L1149) | How long each step of a selection tool adjust takes on a big ellipse: grow, shrink and feather, outline included. `cargo test --release perf_selection_adjust -- --ignored --nocapture` |
+| [`tool_adjust_sets_a_guides_lines_and_opacity`](../../../src/app/button_drag.rs#L1195) | Tool adjust sets a guides lines and opacity. |
+| [`tool_adjust_steps_each_guides_own_count`](../../../src/app/button_drag.rs#L1216) | Tool adjust steps each guides own count. |
+| [`tool_adjust_leaves_a_locked_guide_alone_and_esc_puts_one_back`](../../../src/app/button_drag.rs#L1234) | Tool adjust leaves a locked guide alone and esc puts one back. |
 
 **Test helpers** (used only by the tests above):
 
 - [`timeline`](../../../src/app/button_drag.rs#L710) — Twelve frames, with drawings on frames 0, 3, 6 and 9 of the active layer and holds between.
-- [`steps`](../../../src/app/button_drag.rs#L1037) — Screen points out from the press to `n` steps of a stepped value.
-- [`selected`](../../../src/app/button_drag.rs#L1042) — The Lasso drawing rectangles, with pixels 10..30 both ways selected.
-- [`sel_at`](../../../src/app/button_drag.rs#L1053) — Sel at.
-- [`guide`](../../../src/app/button_drag.rs#L1185) — The Perspective tool with one fresh guide of `kind`, active.
+- [`steps`](../../../src/app/button_drag.rs#L1038) — Screen points out from the press to `n` steps of a stepped value.
+- [`selected`](../../../src/app/button_drag.rs#L1043) — The Lasso drawing rectangles, with pixels 10..30 both ways selected.
+- [`sel_at`](../../../src/app/button_drag.rs#L1054) — Sel at.
+- [`guide`](../../../src/app/button_drag.rs#L1186) — The Perspective tool with one fresh guide of `kind`, active.
 
 **Test-only types and constants:** [`AT`](../../../src/app/button_drag.rs#L728)
