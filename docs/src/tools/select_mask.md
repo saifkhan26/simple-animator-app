@@ -1,6 +1,6 @@
 # `src/tools/select_mask.rs` — the selection mask in document space
 
-> **Source:** [src/tools/select_mask.rs](../../../src/tools/select_mask.rs) · **Module:** `crate::tools::select_mask` · **Size:** 1940 lines · Line links as of commit `88f969c`
+> **Source:** [src/tools/select_mask.rs](../../../src/tools/select_mask.rs) · **Module:** `crate::tools::select_mask` · **Size:** 1940 lines · Line links as of commit `82d81b9`
 
 ## What this file is for
 

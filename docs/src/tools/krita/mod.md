@@ -1,6 +1,6 @@
 # `src/tools/krita/mod.rs` — Krita's pixel brush engine, ported
 
-> **Source:** [src/tools/krita/mod.rs](../../../../src/tools/krita/mod.rs) · **Module:** `crate::tools::krita` · **Size:** 1962 lines · Line links as of commit `88f969c`
+> **Source:** [src/tools/krita/mod.rs](../../../../src/tools/krita/mod.rs) · **Module:** `crate::tools::krita` · **Size:** 1962 lines · Line links as of commit `82d81b9`
 
 ## What this file is for
 

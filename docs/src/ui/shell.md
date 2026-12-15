@@ -1,6 +1,6 @@
 # `src/ui/shell.rs` — TITLE
 
-> **Source:** [src/ui/shell.rs](../../../src/ui/shell.rs) · **Module:** `crate::ui::shell` · **Size:** 20669 lines · Line links as of commit `88f969c`
+> **Source:** [src/ui/shell.rs](../../../src/ui/shell.rs) · **Module:** `crate::ui::shell` · **Size:** 20669 lines · Line links as of commit `82d81b9`
 
 ## What this file is for
 

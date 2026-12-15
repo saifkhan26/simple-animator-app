@@ -1,6 +1,6 @@
 # `src/input/pointer.rs` — one pointer sample (position, pressure, tilt, time)
 
-> **Source:** [src/input/pointer.rs](../../../src/input/pointer.rs) · **Module:** `crate::input::pointer` · **Size:** 64 lines · Line links as of commit `88f969c`
+> **Source:** [src/input/pointer.rs](../../../src/input/pointer.rs) · **Module:** `crate::input::pointer` · **Size:** 64 lines · Line links as of commit `82d81b9`
 
 ## What this file is for
 
