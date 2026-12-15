@@ -811,7 +811,7 @@ pub fn enclose_fill(
                         continue;
                     }
                     taken[k] = true;
-                    let (piece, gb) = gap_flood(&field, &plain, w, h, (px, py), opts.gap);
+                    let (piece, gb) = gap_flood_in(&field, &plain, w, h, (px, py), opts.gap, true);
                     if gb.2 < gb.0 {
                         continue;
                     }
@@ -1036,6 +1036,27 @@ pub(super) fn gap_flood(
     seed: (i32, i32),
     gap: u8,
 ) -> (Vec<bool>, Bbox) {
+    gap_flood_in(field, plain, cw, ch, seed, gap, false)
+}
+
+/// [`gap_flood`], with `stay` keeping the climb to the hilltop on the plain
+/// flood. A plain flood cut short (Enclose stops its floods a little way
+/// past the lasso) has open space beyond it that the field still counts, and
+/// a climb that walks out into it finds a hilltop the flood never reached:
+/// the piece is then little more than the climb's own path, and a lasso
+/// round one shape took thousands of them. Elsewhere the plain flood runs
+/// until walls stop it, so the climb never leaves it and `stay` changes
+/// nothing; it is left off there.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn gap_flood_in(
+    field: &Field,
+    plain: &[bool],
+    cw: i32,
+    ch: i32,
+    seed: (i32, i32),
+    gap: u8,
+    stay: bool,
+) -> (Vec<bool>, Bbox) {
     let (fx, fy, w, h) = (field.x0, field.y0, field.w, field.h);
     let dist = &field.dist[..];
     let at = |x: i32, y: i32| dist[(y * w + x) as usize];
@@ -1062,10 +1083,11 @@ pub(super) fn gap_flood(
     let mut seen: Vec<bool> = Vec::new();
     let mut flat: Vec<(i32, i32)> = Vec::new();
     let mut p = seed;
+    let on = |q: (i32, i32)| !stay || label[(q.1 * w + q.0) as usize] != OUT;
     loop {
-        let best =
-            neighbours(p.0, p.1, w, h)
-                .fold(p, |b, q| if at(q.0, q.1) > at(b.0, b.1) { q } else { b });
+        let best = neighbours(p.0, p.1, w, h)
+            .filter(|&q| on(q))
+            .fold(p, |b, q| if at(q.0, q.1) > at(b.0, b.1) { q } else { b });
         if best != p {
             p = best;
             path.push(p);
@@ -1084,7 +1106,7 @@ pub(super) fn gap_flood(
         let mut up = None;
         while let Some(q) = queue.pop_front() {
             flat.push(q);
-            for r in neighbours(q.0, q.1, w, h) {
+            for r in neighbours(q.0, q.1, w, h).filter(|&r| on(r)) {
                 let d = at(r.0, r.1);
                 if d > level {
                     up = up.or(Some(r));
@@ -3237,6 +3259,32 @@ mod tests {
             last = g;
         }
         assert_eq!(last, MAX_GAP);
+    }
+
+    /// A plain flood cut short (as Enclose's are, a little past the lasso)
+    /// leaves open space past its edge that the wall field still counts.
+    /// Kept to the flood, one gap flood takes the whole open area; let loose,
+    /// the climb walks out to a hilltop the flood never reached and brings
+    /// back little more than its own path, which a lasso round one closed
+    /// shape then repeated thousands of times.
+    #[test]
+    fn a_gap_flood_kept_to_a_cut_short_flood_takes_its_whole_area() {
+        // A ring in the middle of a canvas much bigger than the window.
+        let (w, h) = (900u32, 600u32);
+        let b = lines(w, h, |x, y| (((x - 450) as f32).hypot((y - 300) as f32) - 40.0).abs() <= 1.5);
+        let px = b.pixels();
+        let src: &[u8] = px.as_ref();
+        let (wi, hi) = (w as i32, h as i32);
+        let win = (380, 230, 520, 370);
+        let in_win = |x: i32, y: i32| x >= win.0 && y >= win.1 && x <= win.2 && y <= win.3;
+        let seed = (385, 235);
+        let (plain, pb) = span_flood(wi, hi, seed, |x, y| in_win(x, y) && is_clear(src, wi, x, y, [0; 4], 24));
+        let field = wall_distance(wi, hi, pb, 16, |x, y| is_clear(src, wi, x, y, [0; 4], 24));
+        let count = |m: &[bool]| m.iter().filter(|&&b| b).count();
+        let (kept, _) = gap_flood_in(&field, &plain, wi, hi, seed, 6, true);
+        assert!(count(&kept) * 10 > count(&plain) * 9, "{} of {}", count(&kept), count(&plain));
+        let (loose, _) = gap_flood(&field, &plain, wi, hi, seed, 6);
+        assert!(count(&loose) * 10 < count(&plain), "the loose climb walks out: {} of {}", count(&loose), count(&plain));
     }
 
     /// Enclose & fill's cost with a lasso over many shut-in areas, for the
