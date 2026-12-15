@@ -718,8 +718,10 @@ pub fn enclose_fill(
     let src = boundary.unwrap_or(pre);
     let tol = opts.tolerance;
     let open = |x: i32, y: i32| is_clear(src, w, x, y, CLEAR, tol);
-    let edged = |core: Option<&[bool]>, area: Vec<bool>, b: Bbox| {
-        soft_edges(src, w, h, area, b, tol, |i| core.is_some_and(|c| c[i]))
+    // One label map for every area's soft edges, wiped back as it goes.
+    let mut label = vec![UNSEEN; (w * h) as usize];
+    let mut edged = |core: Option<&[bool]>, area: Vec<bool>, b: Bbox| {
+        soft_edges_in(&mut label, src, w, h, area, b, tol, |i| core.is_some_and(|c| c[i]))
     };
     let inside = |x: i32, y: i32| lasso.at(x as u32, y as u32) > 0;
     // Shut in: every pixel of it inside the lasso.
@@ -773,19 +775,29 @@ pub fn enclose_fill(
         }
     };
     let mut seen = vec![false; (lw * lh) as usize];
+    // One cell-sized bitmap each for the plain flood and the area grown from
+    // it, made once and cleared box by box: a lasso over a busy drawing shuts
+    // in hundreds of areas, and a fresh pair per area cost more than the
+    // floods themselves.
+    let mut plain = vec![false; (w * h) as usize];
+    let mut spare = vec![false; (w * h) as usize];
     for y in ly0..ly0 + lh {
         for x in lx0..lx0 + lw {
             if seen[((y - ly0) * lw + x - lx0) as usize] || !inside(x, y) || !open(x, y) {
                 continue;
             }
-            let (plain, pb) = span_flood(w, h, (x, y), |a, b| in_win(a, b) && open(a, b));
+            let pb = span_flood_into(&mut plain, w, h, (x, y), |a, b| in_win(a, b) && open(a, b));
             see(&mut seen, &plain, pb);
-            let (area, ab) = edged(None, plain.clone(), pb);
-            if held(&area, ab) {
+            copy_box(&plain, &mut spare, w, pb);
+            let (mut area, ab) = edged(None, std::mem::take(&mut spare), pb);
+            let shut = held(&area, ab);
+            if shut {
                 fill_area(canvas, &area, ab);
-                continue;
             }
-            if opts.gap == 0 {
+            clear_box(&mut area, w, ab);
+            spare = area;
+            if shut || opts.gap == 0 {
+                clear_box(&mut plain, w, pb);
                 continue;
             }
             // Open to the outside, perhaps only through gaps: the pieces of
@@ -811,6 +823,7 @@ pub fn enclose_fill(
                     }
                 }
             }
+            clear_box(&mut plain, w, pb);
         }
     }
     let rect = to_rect(done?);
@@ -892,10 +905,25 @@ fn blend_toward(canvas: &mut Canvas, x: i32, y: i32, color: [u8; 4], t: f32) {
 pub(super) fn span_flood(
     w: i32,
     h: i32,
-    (x, y): (i32, i32),
+    seed: (i32, i32),
     pass: impl Fn(i32, i32) -> bool,
 ) -> (Vec<bool>, Bbox) {
     let mut visited = vec![false; (w * h) as usize];
+    let bbox = span_flood_into(&mut visited, w, h, seed, pass);
+    (visited, bbox)
+}
+
+/// [`span_flood`] into `visited`, a `w * h` bitmap that is all `false`
+/// where the flood can reach, so a caller flooding many small areas reuses
+/// one (clearing each area's box after, see [`clear_box`]) rather than
+/// making a whole cell's worth per area. Returns the bounding box.
+pub(super) fn span_flood_into(
+    visited: &mut [bool],
+    w: i32,
+    h: i32,
+    (x, y): (i32, i32),
+    pass: impl Fn(i32, i32) -> bool,
+) -> Bbox {
     let mut queue: VecDeque<(i32, i32)> = VecDeque::new();
     queue.push_back((x, y));
 
@@ -953,7 +981,25 @@ pub(super) fn span_flood(
         max_y = max_y.max(sy);
     }
 
-    (visited, (min_x, min_y, max_x, max_y))
+    (min_x, min_y, max_x, max_y)
+}
+
+/// Set `bbox` of a `w`-wide bitmap back to all `false`.
+fn clear_box(mask: &mut [bool], w: i32, b: Bbox) {
+    if b.2 < b.0 {
+        return;
+    }
+    for y in b.1..=b.3 {
+        mask[(y * w + b.0) as usize..=(y * w + b.2) as usize].fill(false);
+    }
+}
+
+/// Copy `bbox` of `from` into `to`, both `w` wide.
+fn copy_box(from: &[bool], to: &mut [bool], w: i32, b: Bbox) {
+    for y in b.1..=b.3 {
+        let r = (y * w + b.0) as usize..=(y * w + b.2) as usize;
+        to[r.clone()].copy_from_slice(&from[r]);
+    }
 }
 
 /// The in-bounds 4-neighbours of `(x, y)`.
@@ -1230,12 +1276,27 @@ fn soft_edges(
     src: &[u8],
     w: i32,
     h: i32,
+    ours: Vec<bool>,
+    bbox: Bbox,
+    lo: u8,
+    theirs: impl Fn(usize) -> bool,
+) -> (Vec<bool>, Bbox) {
+    soft_edges_in(&mut Vec::new(), src, w, h, ours, bbox, lo, theirs)
+}
+
+/// [`soft_edges`] reusing `label` (see [`soft_pixels_in`]).
+#[allow(clippy::too_many_arguments)]
+fn soft_edges_in(
+    label: &mut Vec<u8>,
+    src: &[u8],
+    w: i32,
+    h: i32,
     mut ours: Vec<bool>,
     bbox: Bbox,
     lo: u8,
     theirs: impl Fn(usize) -> bool,
 ) -> (Vec<bool>, Bbox) {
-    let soft = soft_pixels(Cover::rgba(src), w, h, bytemuck::cast_slice(&ours), 1, bbox, lo, theirs);
+    let soft = soft_pixels_in(label, Cover::rgba(src), w, h, bytemuck::cast_slice(&ours), 1, bbox, lo, theirs);
     let bbox = take(&mut ours, w, bbox, &soft);
     (ours, bbox)
 }
@@ -1253,8 +1314,33 @@ pub(super) fn soft_pixels(
     lo: u8,
     theirs: impl Fn(usize) -> bool,
 ) -> Vec<u32> {
+    soft_pixels_in(&mut Vec::new(), cover, w, h, ours, mine, bbox, lo, theirs)
+}
+
+/// [`soft_pixels`] working in `label`: a cell's worth of [`UNSEEN`], which
+/// it leaves all [`UNSEEN`] again, so a caller sorting out many small fills
+/// reuses one rather than making a cell's worth per fill; or empty, to have
+/// one made (and left as it ends up).
+#[allow(clippy::too_many_arguments)]
+fn soft_pixels_in(
+    label: &mut Vec<u8>,
+    cover: Cover,
+    w: i32,
+    h: i32,
+    ours: &[u8],
+    mine: u8,
+    bbox: Bbox,
+    lo: u8,
+    theirs: impl Fn(usize) -> bool,
+) -> Vec<u32> {
     if lo >= SOFT_EDGE || bbox.2 < bbox.0 {
         return Vec::new();
+    }
+    // A map made here is dropped by the caller, so only one handed in is
+    // wiped after.
+    let reused = label.len() == ours.len();
+    if !reused {
+        *label = vec![UNSEEN; ours.len()];
     }
     let rim = rim(ours, mine, w, h, bbox);
     let mut e = Edges {
@@ -1265,7 +1351,8 @@ pub(super) fn soft_pixels(
         ours,
         mine,
         theirs,
-        label: vec![UNSEEN; ours.len()],
+        label: std::mem::take(label),
+        labelled: (i32::MAX, i32::MAX, -1, -1),
         soft: Vec::new(),
         todo: Vec::new(),
         patch: Vec::new(),
@@ -1282,8 +1369,19 @@ pub(super) fn soft_pixels(
     if e.shared {
         e.share();
     }
-    let Edges { label, mut soft, .. } = e;
-    soft.retain(|&i| label[i as usize] != OTHER);
+    let Edges {
+        label: mut used,
+        labelled,
+        mut soft,
+        ..
+    } = e;
+    soft.retain(|&i| used[i as usize] != OTHER);
+    if reused && labelled.2 >= labelled.0 {
+        for y in labelled.1..=labelled.3 {
+            used[(y * w + labelled.0) as usize..=(y * w + labelled.2) as usize].fill(UNSEEN);
+        }
+    }
+    *label = used;
     soft
 }
 
@@ -1398,6 +1496,9 @@ struct Edges<'a, F> {
     mine: u8,
     theirs: F,
     label: Vec<u8>,
+    /// The box round every pixel given a label, so a reused `label` can be
+    /// wiped back to [`UNSEEN`] there and nowhere else.
+    labelled: Bbox,
     /// Every pixel labelled [`SOFT`], in the order found.
     soft: Vec<u32>,
     /// Soft pixels whose neighbours are still to look at.
@@ -1411,6 +1512,13 @@ struct Edges<'a, F> {
 impl<F: Fn(usize) -> bool> Edges<'_, F> {
     fn ours(&self, i: usize) -> bool {
         self.ours[i] == self.mine
+    }
+
+    /// Note that pixel `i` is getting a label.
+    fn mark(&mut self, i: usize) {
+        let (x, y) = (i as i32 % self.w, i as i32 / self.w);
+        let b = &mut self.labelled;
+        *b = (b.0.min(x), b.1.min(y), b.2.max(x), b.3.max(y));
     }
 
     /// How covered the neighbourhood of `i` is, on average: what the
@@ -1432,6 +1540,7 @@ impl<F: Fn(usize) -> bool> Edges<'_, F> {
         if self.ours(i) || self.label[i] != UNSEEN {
             return;
         }
+        self.mark(i);
         let a = self.cover.at(i);
         if a > SOFT_EDGE {
             self.label[i] = BODY;
@@ -1459,6 +1568,7 @@ impl<F: Fn(usize) -> bool> Edges<'_, F> {
                     OTHER => other = true,
                     UNSEEN if !self.ours(q) && self.cover.at(q) <= self.lo => {
                         other |= (self.theirs)(q);
+                        self.mark(q);
                         self.label[q] = PATCH;
                         self.patch.push(q as u32);
                     }
@@ -3127,6 +3237,41 @@ mod tests {
             last = g;
         }
         assert_eq!(last, MAX_GAP);
+    }
+
+    /// Enclose & fill's cost with a lasso over many shut-in areas, for the
+    /// record: `cargo test --release enclose_timing -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn enclose_timing() {
+        use std::time::Instant;
+        for (w, h, cell) in [(1920u32, 1080u32, 40i32), (1920, 1080, 120), (3840, 2160, 60)] {
+            // A grid of lines: (w / cell) × (h / cell) closed squares, the
+            // kind of many-celled drawing a lasso sweeps over.
+            let b = lines(w, h, |x, y| x % cell < 3 || y % cell < 3);
+            let pre = vec![0u8; (w * h * 4) as usize];
+            let shape = Mask {
+                x: 30,
+                y: 30,
+                w: w - 60,
+                h: h - 60,
+                cov: vec![255; ((w - 60) * (h - 60)) as usize],
+            };
+            for gap in [0u8, 6] {
+                let mut canvas = Canvas::new(w, h);
+                let o = FillOptions { gap, ..opts(0) };
+                let t = Instant::now();
+                let r = enclose_fill(&mut canvas, &pre, Some(b.pixels().as_ref()), &shape, &o, false, None);
+                let painted = canvas.pixels().chunks_exact(4).filter(|p| p[3] > 0).count();
+                println!(
+                    "enclose {w}x{h}, {}-px squares ({} areas), gap {gap}: {:.0} ms, {painted} px, {:?}",
+                    cell,
+                    (w as i32 / cell) * (h as i32 / cell),
+                    t.elapsed().as_secs_f64() * 1e3,
+                    r.is_some()
+                );
+            }
+        }
     }
 
     /// Cost at a 1080p frame, for the record: `cargo test --release fill_timing
