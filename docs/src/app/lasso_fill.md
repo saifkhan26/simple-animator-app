@@ -1,6 +1,6 @@
 # `src/app/lasso_fill.rs` — the Fill tool's lasso mode
 
-> **Source:** [src/app/lasso_fill.rs](../../../src/app/lasso_fill.rs) · **Module:** `crate::app::lasso_fill` · **Size:** 509 lines · Line links as of commit `277d39b`
+> **Source:** [src/app/lasso_fill.rs](../../../src/app/lasso_fill.rs) · **Module:** `crate::app::lasso_fill` · **Size:** 509 lines · Line links as of commit `434d990`
 
 ## What this file is for
 

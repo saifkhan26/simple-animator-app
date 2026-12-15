@@ -1,6 +1,6 @@
 # `src/blender_link.rs` — the small server the Blender add-on connects to
 
-> **Source:** [src/blender_link.rs](../../src/blender_link.rs) · **Module:** `crate::blender_link` · **Size:** 712 lines · Line links as of commit `277d39b`
+> **Source:** [src/blender_link.rs](../../src/blender_link.rs) · **Module:** `crate::blender_link` · **Size:** 712 lines · Line links as of commit `434d990`
 
 ## What this file is for
 

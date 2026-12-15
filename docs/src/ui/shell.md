@@ -1,6 +1,6 @@
 # `src/ui/shell.rs` — TITLE
 
-> **Source:** [src/ui/shell.rs](../../../src/ui/shell.rs) · **Module:** `crate::ui::shell` · **Size:** 20412 lines · Line links as of commit `277d39b`
+> **Source:** [src/ui/shell.rs](../../../src/ui/shell.rs) · **Module:** `crate::ui::shell` · **Size:** 20415 lines · Line links as of commit `434d990`
 
 ## What this file is for
 
@@ -5527,7 +5527,7 @@ Run with `cargo test ui::shell::color_panel_layout_tests` · 2 tests
 | Test | What it checks |
 |---|---|
 | [`the_wheel_follows_the_brush_panel_s_height`](../../../src/ui/shell.rs#L17632) | The wheel opens at the size it always did, and takes the panel's height from there: taller grows it until the width stops it, shorter shrinks it, and a wider panel leaves it alone. Round throughout, and the panel never grows by itself. |
-| [`the_brush_panel_holds_the_wheel_and_fits_a_1080p_screen`](../../../src/ui/shell.rs#L17683) | On a 1080p screen the Brush panel opens under Tools, ends above the bottom edge and clear of the Timeline, is exactly 220 px wide (no row pushes it wider), and there is no separate Color panel, not even in the Panels menu. |
+| [`the_brush_panel_holds_the_wheel_and_fits_a_1080p_screen`](../../../src/ui/shell.rs#L17686) | On a 1080p screen the Brush panel opens under Tools, ends above the bottom edge and clear of the Timeline, is exactly 220 px wide (no row pushes it wider), and there is no separate Color panel, not even in the Panels menu. |
 
 **Test helpers** (used only by the tests above):
 
@@ -5541,30 +5541,30 @@ Run with `cargo test ui::shell::camera_panel_tests` · 13 tests
 
 | Test | What it checks |
 |---|---|
-| [`the_panel_jumps_from_camera_key_to_camera_key`](../../../src/ui/shell.rs#L17779) | With camera keys on frames 3 and 7, the panel's next/previous-key buttons jump the playhead 3 → 7 → 3, and the (unbound by default) next/prev camera-key actions do the same. |
-| [`a_preset_gives_the_camera_a_frame_of_its_own`](../../../src/ui/shell.rs#L17800) | Clicking "Full HD" sets the output size to 1920 × 1080 and the header says so, while the canvas stays 3840 × 2160 and the camera doesn't move. |
-| [`portrait_stands_the_frame_on_end_and_presets_keep_it_so`](../../../src/ui/shell.rs#L17814) | "Portrait" swaps the frame to 1080 × 1920, a later preset (HD 720p) stays portrait (720 × 1280), and "Landscape" turns it back. |
-| [`looking_through_fits_the_camera_s_frame`](../../../src/ui/shell.rs#L17828) | Looking through the camera fits the whole canvas to the view when the camera has no frame of its own, and fits just the 1920 × 1080 frame (centred on the canvas) when it has one. |
-| [`the_framing_buttons_frame_the_canvas`](../../../src/ui/shell.rs#L17847) | For a 1080p frame on the 4K canvas, "Fit" sets zoom 0.5 and centres, "1:1" sets zoom 1 and leaves the position, "Centre" recentres; a square frame fills by height and fits by width; each button is one undo step. |
-| [`the_last_size_set_is_one_click_away_in_a_new_project`](../../../src/ui/shell.rs#L17882) | The last frame size set is remembered for the session; a "Last: 1080×1920" button is not offered while that size is in use, but appears in a newly loaded project (which opens on its canvas size) and applies it. |
-| [`keep_inside_canvas_holds_the_panel_s_edits`](../../../src/ui/shell.rs#L17900) | With "Keep inside canvas" on (the default), panning or zooming the camera is clamped so the frame stays on the canvas; after clicking it off, a pan can go past the edge. |
-| [`the_panel_turns_the_free_camera_box_on_and_off`](../../../src/ui/shell.rs#L17917) | The "Free shape" toggle turns the free-shape camera box mode on and off. |
-| [`the_overlay_is_drawn_inside_the_frame`](../../../src/ui/shell.rs#L17927) | `camera_overlay_lines` returns 14 guide lines (4 thirds lines, 8 safe-area edges, 2 centre lines), all inside the frame, with the thirds a third in and title-safe a tenth in. |
-| [`the_loops_section_says_how_long_the_move_will_run`](../../../src/ui/shell.rs#L17951) | The folded "Over loops" section opens on click; it says "Needs two camera keys" when there aren't two, then how long the stretched move runs ("plays once over 300 frames (12.5s)", 594 with ping-pong), and the header shows the setting ("Over loops · 3×"). |
-| [`the_smooth_path_tick_sets_the_session_option`](../../../src/ui/shell.rs#L17975) | The "Smooth path through keys" checkbox turns the camera's smooth-path option on and off. |
-| [`the_export_dialog_counts_a_stretched_move`](../../../src/ui/shell.rs#L17986) | The MP4 export dialog reports 100 frames for a plain 100-frame move, and 300 frames plus a note that "The camera's move spans 3 loops (Loop)" once the move is stretched over 3 loops. |
-| [`match_canvas_hands_the_frame_back`](../../../src/ui/shell.rs#L18022) | "Match canvas" does nothing when the camera has no frame of its own, and after "Full HD" it removes the frame so output is the canvas size again. |
+| [`the_panel_jumps_from_camera_key_to_camera_key`](../../../src/ui/shell.rs#L17782) | With camera keys on frames 3 and 7, the panel's next/previous-key buttons jump the playhead 3 → 7 → 3, and the (unbound by default) next/prev camera-key actions do the same. |
+| [`a_preset_gives_the_camera_a_frame_of_its_own`](../../../src/ui/shell.rs#L17803) | Clicking "Full HD" sets the output size to 1920 × 1080 and the header says so, while the canvas stays 3840 × 2160 and the camera doesn't move. |
+| [`portrait_stands_the_frame_on_end_and_presets_keep_it_so`](../../../src/ui/shell.rs#L17817) | "Portrait" swaps the frame to 1080 × 1920, a later preset (HD 720p) stays portrait (720 × 1280), and "Landscape" turns it back. |
+| [`looking_through_fits_the_camera_s_frame`](../../../src/ui/shell.rs#L17831) | Looking through the camera fits the whole canvas to the view when the camera has no frame of its own, and fits just the 1920 × 1080 frame (centred on the canvas) when it has one. |
+| [`the_framing_buttons_frame_the_canvas`](../../../src/ui/shell.rs#L17850) | For a 1080p frame on the 4K canvas, "Fit" sets zoom 0.5 and centres, "1:1" sets zoom 1 and leaves the position, "Centre" recentres; a square frame fills by height and fits by width; each button is one undo step. |
+| [`the_last_size_set_is_one_click_away_in_a_new_project`](../../../src/ui/shell.rs#L17885) | The last frame size set is remembered for the session; a "Last: 1080×1920" button is not offered while that size is in use, but appears in a newly loaded project (which opens on its canvas size) and applies it. |
+| [`keep_inside_canvas_holds_the_panel_s_edits`](../../../src/ui/shell.rs#L17903) | With "Keep inside canvas" on (the default), panning or zooming the camera is clamped so the frame stays on the canvas; after clicking it off, a pan can go past the edge. |
+| [`the_panel_turns_the_free_camera_box_on_and_off`](../../../src/ui/shell.rs#L17920) | The "Free shape" toggle turns the free-shape camera box mode on and off. |
+| [`the_overlay_is_drawn_inside_the_frame`](../../../src/ui/shell.rs#L17930) | `camera_overlay_lines` returns 14 guide lines (4 thirds lines, 8 safe-area edges, 2 centre lines), all inside the frame, with the thirds a third in and title-safe a tenth in. |
+| [`the_loops_section_says_how_long_the_move_will_run`](../../../src/ui/shell.rs#L17954) | The folded "Over loops" section opens on click; it says "Needs two camera keys" when there aren't two, then how long the stretched move runs ("plays once over 300 frames (12.5s)", 594 with ping-pong), and the header shows the setting ("Over loops · 3×"). |
+| [`the_smooth_path_tick_sets_the_session_option`](../../../src/ui/shell.rs#L17978) | The "Smooth path through keys" checkbox turns the camera's smooth-path option on and off. |
+| [`the_export_dialog_counts_a_stretched_move`](../../../src/ui/shell.rs#L17989) | The MP4 export dialog reports 100 frames for a plain 100-frame move, and 300 frames plus a note that "The camera's move spans 3 loops (Loop)" once the move is stretched over 3 loops. |
+| [`match_canvas_hands_the_frame_back`](../../../src/ui/shell.rs#L18025) | "Match canvas" does nothing when the camera has no frame of its own, and after "Full HD" it removes the frame so output is the canvas size again. |
 
 **Test helpers** (used only by the tests above):
 
-- [`frame`](../../../src/ui/shell.rs#L17722) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
-- [`walk`](../../../src/ui/shell.rs#L17727) — Walk.
-- [`click`](../../../src/ui/shell.rs#L17752) — a press and its release, one frame each.
-- [`setup`](../../../src/ui/shell.rs#L17769) — a test state with a 1920 × 1080 project loaded and a themed context.
-- [`two_keys`](../../../src/ui/shell.rs#L17938) — makes a 100-frame loop with camera keys on frame 0 and frame 99 (moved 500 px), playhead back on 0.
-- [`walk`](../../../src/ui/shell.rs#L17991) — Walk.
+- [`frame`](../../../src/ui/shell.rs#L17725) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
+- [`walk`](../../../src/ui/shell.rs#L17730) — Walk.
+- [`click`](../../../src/ui/shell.rs#L17755) — a press and its release, one frame each.
+- [`setup`](../../../src/ui/shell.rs#L17772) — a test state with a 1920 × 1080 project loaded and a themed context.
+- [`two_keys`](../../../src/ui/shell.rs#L17941) — makes a 100-frame loop with camera keys on frame 0 and frame 99 (moved 500 px), playhead back on 0.
+- [`walk`](../../../src/ui/shell.rs#L17994) — Walk.
 
-**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L17717)
+**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L17720)
 
 ### `mod camera_frame_drag_tests`
 
@@ -5572,29 +5572,29 @@ Run with `cargo test ui::shell::camera_frame_drag_tests` · 10 tests
 
 | Test | What it checks |
 |---|---|
-| [`with_camera_edit_off_a_drag_over_the_frame_draws`](../../../src/ui/shell.rs#L18089) | With no camera mode on, a drag across the camera frame is an ordinary pencil stroke (pixels painted, camera untouched, one undo step). |
-| [`in_camera_edit_mode_a_drag_inside_the_frame_moves_the_camera_instead`](../../../src/ui/shell.rs#L18099) | In camera edit mode, a drag inside the frame moves the camera by the drag (120, 40 in document units), paints nothing, adds one undo step and clears the drag state. |
-| [`in_camera_edit_mode_a_drag_clear_of_the_frame_still_draws`](../../../src/ui/shell.rs#L18114) | In camera edit mode, a drag outside the frame still paints and leaves the camera alone. |
-| [`a_box_drawn_inside_the_frame_keys_the_camera_into_it`](../../../src/ui/shell.rs#L18139) | In draw-camera mode on frame 12, dragging a box keys the old camera on frame 0 and the box (kept to the frame's 16:9 shape) on frame 12, both easing in and out, paints nothing, in one undo step; frame 6 is in between, and undo removes both keys. |
-| [`a_box_over_a_key_replaces_it`](../../../src/ui/shell.rs#L18175) | A box on a frame that already has a camera key replaces that key and keeps its ease; on a frame without one it adds just one new key (no extra frame-0 key once keys exist), and the previous key shows as a ghost. |
-| [`a_free_box_drawn_on_the_canvas_sizes_the_camera`](../../../src/ui/shell.rs#L18204) | With "Free shape" on, the dragged box (400 × 300) becomes the camera's output size whatever its shape, with one key. |
-| [`a_tap_centres_and_a_box_brought_back_does_nothing`](../../../src/ui/shell.rs#L18219) | A tap in draw-camera mode centres the camera on that point at its current size (one key, one undo); a drag that comes back to where it began shows a box mid-way but keys nothing and adds no undo step. |
-| [`the_ghost_and_the_box_are_drawn`](../../../src/ui/shell.rs#L18277) | Draw-camera mode adds a dashed ghost of the frame the camera comes from (many more line segments), and while a box is being dragged two more four-cornered outlines appear (the two-tone box) on the next frame. |
-| [`draw_camera_and_camera_edit_put_each_other_out`](../../../src/ui/shell.rs#L18308) | Turning on draw-camera mode turns camera edit off, and the reverse, since both claim the plain drag. |
-| [`while_playing_a_press_in_draw_camera_mode_does_nothing`](../../../src/ui/shell.rs#L18319) | During playback, a drag in draw-camera mode neither keys the camera nor paints. |
+| [`with_camera_edit_off_a_drag_over_the_frame_draws`](../../../src/ui/shell.rs#L18092) | With no camera mode on, a drag across the camera frame is an ordinary pencil stroke (pixels painted, camera untouched, one undo step). |
+| [`in_camera_edit_mode_a_drag_inside_the_frame_moves_the_camera_instead`](../../../src/ui/shell.rs#L18102) | In camera edit mode, a drag inside the frame moves the camera by the drag (120, 40 in document units), paints nothing, adds one undo step and clears the drag state. |
+| [`in_camera_edit_mode_a_drag_clear_of_the_frame_still_draws`](../../../src/ui/shell.rs#L18117) | In camera edit mode, a drag outside the frame still paints and leaves the camera alone. |
+| [`a_box_drawn_inside_the_frame_keys_the_camera_into_it`](../../../src/ui/shell.rs#L18142) | In draw-camera mode on frame 12, dragging a box keys the old camera on frame 0 and the box (kept to the frame's 16:9 shape) on frame 12, both easing in and out, paints nothing, in one undo step; frame 6 is in between, and undo removes both keys. |
+| [`a_box_over_a_key_replaces_it`](../../../src/ui/shell.rs#L18178) | A box on a frame that already has a camera key replaces that key and keeps its ease; on a frame without one it adds just one new key (no extra frame-0 key once keys exist), and the previous key shows as a ghost. |
+| [`a_free_box_drawn_on_the_canvas_sizes_the_camera`](../../../src/ui/shell.rs#L18207) | With "Free shape" on, the dragged box (400 × 300) becomes the camera's output size whatever its shape, with one key. |
+| [`a_tap_centres_and_a_box_brought_back_does_nothing`](../../../src/ui/shell.rs#L18222) | A tap in draw-camera mode centres the camera on that point at its current size (one key, one undo); a drag that comes back to where it began shows a box mid-way but keys nothing and adds no undo step. |
+| [`the_ghost_and_the_box_are_drawn`](../../../src/ui/shell.rs#L18280) | Draw-camera mode adds a dashed ghost of the frame the camera comes from (many more line segments), and while a box is being dragged two more four-cornered outlines appear (the two-tone box) on the next frame. |
+| [`draw_camera_and_camera_edit_put_each_other_out`](../../../src/ui/shell.rs#L18311) | Turning on draw-camera mode turns camera edit off, and the reverse, since both claim the plain drag. |
+| [`while_playing_a_press_in_draw_camera_mode_does_nothing`](../../../src/ui/shell.rs#L18322) | During playback, a drag in draw-camera mode neither keys the camera nor paints. |
 
 **Test helpers** (used only by the tests above):
 
-- [`run`](../../../src/ui/shell.rs#L18040) — runs one frame on the 1400 × 900 screen that calls the given `show` function, and returns the shapes.
-- [`drag`](../../../src/ui/shell.rs#L18050) — press at `from`, move by `by` over 10 frames, release, settle a frame.
-- [`setup`](../../../src/ui/shell.rs#L18067) — a test state with a 1920 × 1080 project loaded and a themed context.
-- [`painted`](../../../src/ui/shell.rs#L18082) — counts the pixels with any alpha in a cell.
-- [`keyed_box`](../../../src/ui/shell.rs#L18124) — the document-space top-left and bottom-right corners of the camera frame keyed on a given frame.
-- [`near`](../../../src/ui/shell.rs#L18131) — whether two points are within 1 unit on both axes.
-- [`tally`](../../../src/ui/shell.rs#L18253) — runs a frame and counts closed four-point outlines and line segments painted.
-- [`walk`](../../../src/ui/shell.rs#L18254) — Walk.
+- [`run`](../../../src/ui/shell.rs#L18043) — runs one frame on the 1400 × 900 screen that calls the given `show` function, and returns the shapes.
+- [`drag`](../../../src/ui/shell.rs#L18053) — press at `from`, move by `by` over 10 frames, release, settle a frame.
+- [`setup`](../../../src/ui/shell.rs#L18070) — a test state with a 1920 × 1080 project loaded and a themed context.
+- [`painted`](../../../src/ui/shell.rs#L18085) — counts the pixels with any alpha in a cell.
+- [`keyed_box`](../../../src/ui/shell.rs#L18127) — the document-space top-left and bottom-right corners of the camera frame keyed on a given frame.
+- [`near`](../../../src/ui/shell.rs#L18134) — whether two points are within 1 unit on both axes.
+- [`tally`](../../../src/ui/shell.rs#L18256) — runs a frame and counts closed four-point outlines and line segments painted.
+- [`walk`](../../../src/ui/shell.rs#L18257) — Walk.
 
-**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L18038)
+**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L18041)
 
 ### `mod window_layout_tests`
 
@@ -5602,34 +5602,34 @@ Run with `cargo test ui::shell::window_layout_tests` · 12 tests
 
 | Test | What it checks |
 |---|---|
-| [`a_narrowed_timeline_keeps_its_frame_counter_off_the_buttons`](../../../src/ui/shell.rs#L18425) | Dragging the Timeline panel narrow (to 300 px) keeps the frame counter (clock icon) to the right of the last toolbar button instead of on top of it, and the panel stops before getting narrower than its toolbar. |
-| [`a_layer_row_spans_a_widened_layers_panel`](../../../src/ui/shell.rs#L18443) | After widening the Layers panel to 420 px, the selected row's highlight reaches (nearly) the panel's right edge. |
-| [`x_sheet_stripes_reach_the_panel_edge`](../../../src/ui/shell.rs#L18461) | After widening the X-sheet panel to 400 px, its alternating row stripes all reach the panel's right edge. |
-| [`dragging_settings_sideways_keeps_its_height`](../../../src/ui/shell.rs#L18482) | Widening the Settings window by 80 px, and then dragging it back, changes only its width, never its height (and it can't go narrower than it opened). |
-| [`a_panel_header_sits_in_the_middle_of_its_bar`](../../../src/ui/shell.rs#L18516) | The header's tab sits in the middle of its bar, folded or open: folded, egui makes the window a widget-tall row, taller than the title, and the bar has to fill all of it. |
-| [`a_panel_closes_from_its_title_bar_and_the_reset_brings_it_back_fresh`](../../../src/ui/shell.rs#L18538) | Clicking the × in the Layers panel's title bar hides it and nothing of it is drawn; "reset panel layout" brings it back as a fresh window (a new area id) at its first spot. |
-| [`picking_a_scheme_in_settings_restyles_the_app`](../../../src/ui/shell.rs#L18567) | Clicking the "Paper" colour-scheme card switches the scheme and restyles egui and the theme colours at once; "Custom" shows the five colour pickers ("Buttons and fields"…) and uses colours derived from them; setting text colour equal to the panel colour shows a "hard to read" warning. |
-| [`the_pies_tab_sets_a_pies_key`](../../../src/ui/shell.rs#L18623) | A pie's key is set from the Pies tab: its button arms the same capture the Keys tab uses. |
-| [`the_color_format_is_picked_under_appearance`](../../../src/ui/shell.rs#L18648) | Settings > Appearance picks how colours are written, and the rest of the app is drawn in it from the next frame on. |
-| [`settings_tabs_switch_and_keep_the_window_size`](../../../src/ui/shell.rs#L18678) | Each tab shows its own sections, a click on a tab switches to it, and the window keeps its size whichever tab is showing. |
-| [`a_long_file_name_is_cut_in_the_middle`](../../../src/ui/shell.rs#L18725) | `ellipsize_middle` leaves short names alone and cuts long ones in the middle with "…" to exactly the asked length, keeping the extension (or the stem's end if there is none), counting characters rather than bytes (Japanese names work). |
-| [`cleanup_layers_leave_the_layers_panel_its_size`](../../../src/ui/shell.rs#L18748) | Adding six cleanup layers in a chain (longer and longer names like "Body clean clean") never changes the Layers panel's size; the list scrolls instead, with the newest top row in view and the original "Body" scrolled away. |
+| [`a_narrowed_timeline_keeps_its_frame_counter_off_the_buttons`](../../../src/ui/shell.rs#L18428) | Dragging the Timeline panel narrow (to 300 px) keeps the frame counter (clock icon) to the right of the last toolbar button instead of on top of it, and the panel stops before getting narrower than its toolbar. |
+| [`a_layer_row_spans_a_widened_layers_panel`](../../../src/ui/shell.rs#L18446) | After widening the Layers panel to 420 px, the selected row's highlight reaches (nearly) the panel's right edge. |
+| [`x_sheet_stripes_reach_the_panel_edge`](../../../src/ui/shell.rs#L18464) | After widening the X-sheet panel to 400 px, its alternating row stripes all reach the panel's right edge. |
+| [`dragging_settings_sideways_keeps_its_height`](../../../src/ui/shell.rs#L18485) | Widening the Settings window by 80 px, and then dragging it back, changes only its width, never its height (and it can't go narrower than it opened). |
+| [`a_panel_header_sits_in_the_middle_of_its_bar`](../../../src/ui/shell.rs#L18519) | The header's tab sits in the middle of its bar, folded or open: folded, egui makes the window a widget-tall row, taller than the title, and the bar has to fill all of it. |
+| [`a_panel_closes_from_its_title_bar_and_the_reset_brings_it_back_fresh`](../../../src/ui/shell.rs#L18541) | Clicking the × in the Layers panel's title bar hides it and nothing of it is drawn; "reset panel layout" brings it back as a fresh window (a new area id) at its first spot. |
+| [`picking_a_scheme_in_settings_restyles_the_app`](../../../src/ui/shell.rs#L18570) | Clicking the "Paper" colour-scheme card switches the scheme and restyles egui and the theme colours at once; "Custom" shows the five colour pickers ("Buttons and fields"…) and uses colours derived from them; setting text colour equal to the panel colour shows a "hard to read" warning. |
+| [`the_pies_tab_sets_a_pies_key`](../../../src/ui/shell.rs#L18626) | A pie's key is set from the Pies tab: its button arms the same capture the Keys tab uses. |
+| [`the_color_format_is_picked_under_appearance`](../../../src/ui/shell.rs#L18651) | Settings > Appearance picks how colours are written, and the rest of the app is drawn in it from the next frame on. |
+| [`settings_tabs_switch_and_keep_the_window_size`](../../../src/ui/shell.rs#L18681) | Each tab shows its own sections, a click on a tab switches to it, and the window keeps its size whichever tab is showing. |
+| [`a_long_file_name_is_cut_in_the_middle`](../../../src/ui/shell.rs#L18728) | `ellipsize_middle` leaves short names alone and cuts long ones in the middle with "…" to exactly the asked length, keeping the extension (or the stem's end if there is none), counting characters rather than bytes (Japanese names work). |
+| [`cleanup_layers_leave_the_layers_panel_its_size`](../../../src/ui/shell.rs#L18751) | Adding six cleanup layers in a chain (longer and longer names like "Body clean clean") never changes the Layers panel's size; the list scrolls instead, with the newest top row in view and the original "Body" scrolled away. |
 
 **Test helpers** (used only by the tests above):
 
-- [`setup`](../../../src/ui/shell.rs#L18343) — a test state with a 1920 × 1080 project loaded and a themed context.
-- [`run`](../../../src/ui/shell.rs#L18351) — runs one frame on the 1400 × 900 screen that calls the given `show` function, and returns the shapes.
-- [`settle`](../../../src/ui/shell.rs#L18360) — four empty frames of `show`; returns the last frame's shapes.
-- [`window`](../../../src/ui/shell.rs#L18368) — reads a window's rectangle by its egui `Id`.
-- [`drag_right_edge`](../../../src/ui/shell.rs#L18373) — drags a window's right edge to x over 12 frames, releases, then settles.
-- [`texts`](../../../src/ui/shell.rs#L18393) — every painted text with its rectangle.
-- [`walk`](../../../src/ui/shell.rs#L18394) — Walk.
-- [`fills`](../../../src/ui/shell.rs#L18409) — every filled rectangle painted in a given colour.
-- [`walk`](../../../src/ui/shell.rs#L18410) — Walk.
-- [`close_x`](../../../src/ui/shell.rs#L18503) — the middle of the close × egui paints at the right of a window's title bar (the right-most line-segment midpoint in the top 36 px).
-- [`settle_layers`](../../../src/ui/shell.rs#L18740) — `settle` with the Layers panel alone drawn through `panel_window`.
+- [`setup`](../../../src/ui/shell.rs#L18346) — a test state with a 1920 × 1080 project loaded and a themed context.
+- [`run`](../../../src/ui/shell.rs#L18354) — runs one frame on the 1400 × 900 screen that calls the given `show` function, and returns the shapes.
+- [`settle`](../../../src/ui/shell.rs#L18363) — four empty frames of `show`; returns the last frame's shapes.
+- [`window`](../../../src/ui/shell.rs#L18371) — reads a window's rectangle by its egui `Id`.
+- [`drag_right_edge`](../../../src/ui/shell.rs#L18376) — drags a window's right edge to x over 12 frames, releases, then settles.
+- [`texts`](../../../src/ui/shell.rs#L18396) — every painted text with its rectangle.
+- [`walk`](../../../src/ui/shell.rs#L18397) — Walk.
+- [`fills`](../../../src/ui/shell.rs#L18412) — every filled rectangle painted in a given colour.
+- [`walk`](../../../src/ui/shell.rs#L18413) — Walk.
+- [`close_x`](../../../src/ui/shell.rs#L18506) — the middle of the close × egui paints at the right of a window's title bar (the right-most line-segment midpoint in the top 36 px).
+- [`settle_layers`](../../../src/ui/shell.rs#L18743) — `settle` with the Layers panel alone drawn through `panel_window`.
 
-**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L18339), [`Shapes`](../../../src/ui/shell.rs#L18341)
+**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L18342), [`Shapes`](../../../src/ui/shell.rs#L18344)
 
 ### `mod tool_adjust_table_tests`
 
@@ -5637,16 +5637,16 @@ Run with `cargo test ui::shell::tool_adjust_table_tests` · 1 tests
 
 | Test | What it checks |
 |---|---|
-| [`picking_in_the_table_remaps_and_a_taken_value_swaps`](../../../src/ui/shell.rs#L18838) | Picking in the table remaps and a taken value swaps. |
+| [`picking_in_the_table_remaps_and_a_taken_value_swaps`](../../../src/ui/shell.rs#L18841) | Picking in the table remaps and a taken value swaps. |
 
 **Test helpers** (used only by the tests above):
 
-- [`frame`](../../../src/ui/shell.rs#L18788) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
-- [`walk`](../../../src/ui/shell.rs#L18789) — Walk.
-- [`click`](../../../src/ui/shell.rs#L18816) — a press and its release, one frame each.
-- [`pick`](../../../src/ui/shell.rs#L18828) — Open the topmost dropdown showing `shown`, then pick `item` from it.
+- [`frame`](../../../src/ui/shell.rs#L18791) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
+- [`walk`](../../../src/ui/shell.rs#L18792) — Walk.
+- [`click`](../../../src/ui/shell.rs#L18819) — a press and its release, one frame each.
+- [`pick`](../../../src/ui/shell.rs#L18831) — Open the topmost dropdown showing `shown`, then pick `item` from it.
 
-**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L18784)
+**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L18787)
 
 ### `mod canvas_gpu_tests`
 
@@ -5654,23 +5654,23 @@ Run with `cargo test ui::shell::canvas_gpu_tests` · 6 tests
 
 | Test | What it checks |
 |---|---|
-| [`floats_draw_at_their_own_layers_depth`](../../../src/ui/shell.rs#L19022) | With two layers picked and part of each lifted into a floating selection, each float is painted just above its own layer (the bottom layer's float below the top layer's drawing), and the bottom float uses its layer's 50 % opacity (alpha 127). |
-| [`a_blend_mode_sends_the_art_through_one_stack_in_the_same_order`](../../../src/ui/shell.rs#L19091) | With a layer on show in a blend mode, all the artwork goes through one art stack — the reference, the ghosts, the layers, the group's image and the lifted pixels, exactly as and where the plain quads went — and only the blended layer's own pixels carry its mode. |
-| [`without_a_gpu_a_blend_mode_draws_as_normal`](../../../src/ui/shell.rs#L19121) | Without a GPU pipeline there is no stack: the artwork draws as it always did, every blend mode shown as Normal. |
-| [`a_blend_inside_a_group_needs_no_stack`](../../../src/ui/shell.rs#L19131) | A blend mode inside a group is blended into the group's merged image; the canvas draws that image Normal and needs no stack. |
-| [`gpu_path_draws_what_the_mesh_path_draws`](../../../src/ui/shell.rs#L19147) | On a scene with every kind of artwork, the GPU path paints exactly the same quads as the mesh path (same order, corners, tint and clip); without a GPU no callbacks are used; and with it, every piece (reference layer, merged group, plain and clipped layers, past/future/pinned ghosts, floating selection) goes through the pipeline. |
-| [`a_texture_refilled_whole_draws_as_a_mesh_that_frame`](../../../src/ui/shell.rs#L19192) | A texture re-uploaded in full this frame (marked in `fresh_full`) still has its old image on the GPU while the frame is built, so that frame it is drawn as a mesh and not through the pipeline. |
+| [`floats_draw_at_their_own_layers_depth`](../../../src/ui/shell.rs#L19025) | With two layers picked and part of each lifted into a floating selection, each float is painted just above its own layer (the bottom layer's float below the top layer's drawing), and the bottom float uses its layer's 50 % opacity (alpha 127). |
+| [`a_blend_mode_sends_the_art_through_one_stack_in_the_same_order`](../../../src/ui/shell.rs#L19094) | With a layer on show in a blend mode, all the artwork goes through one art stack — the reference, the ghosts, the layers, the group's image and the lifted pixels, exactly as and where the plain quads went — and only the blended layer's own pixels carry its mode. |
+| [`without_a_gpu_a_blend_mode_draws_as_normal`](../../../src/ui/shell.rs#L19124) | Without a GPU pipeline there is no stack: the artwork draws as it always did, every blend mode shown as Normal. |
+| [`a_blend_inside_a_group_needs_no_stack`](../../../src/ui/shell.rs#L19134) | A blend mode inside a group is blended into the group's merged image; the canvas draws that image Normal and needs no stack. |
+| [`gpu_path_draws_what_the_mesh_path_draws`](../../../src/ui/shell.rs#L19150) | On a scene with every kind of artwork, the GPU path paints exactly the same quads as the mesh path (same order, corners, tint and clip); without a GPU no callbacks are used; and with it, every piece (reference layer, merged group, plain and clipped layers, past/future/pinned ghosts, floating selection) goes through the pipeline. |
+| [`a_texture_refilled_whole_draws_as_a_mesh_that_frame`](../../../src/ui/shell.rs#L19195) | A texture re-uploaded in full this frame (marked in `fresh_full`) still has its old image on the GPU while the frame is built, so that frame it is drawn as a mesh and not through the pipeline. |
 
 **Test helpers** (used only by the tests above):
 
-- [`tokens`](../../../src/ui/shell.rs#L18885) — turns each painted shape into a `Token`: a 4-vertex mesh or a canvas `Recorded` callback becomes `Quad`, anything else `Other` (it also asserts each callback covers exactly its clip rect).
-- [`block`](../../../src/ui/shell.rs#L18911) — a new project-sized `Canvas` with a filled rectangle of one RGBA colour.
-- [`scene`](../../../src/ui/shell.rs#L18929) — builds a state with every kind of artwork at once: a reference layer, a group drawn merged at 60 % opacity, a plain layer with past, future and pinned onion ghosts, a layer clipped to it, and a lifted, moved floating selection; returns the state and the reference, group, plain and clipped layer indices.
-- [`paint`](../../../src/ui/shell.rs#L18998) — two full frames (textures synced, then drawn) at times 0 and 1 so ghosts get built; returns the second frame's shapes.
-- [`art_quads`](../../../src/ui/shell.rs#L19066) — The artwork's quads as the recording pipeline got them, in order.
-- [`stacks`](../../../src/ui/shell.rs#L19076) — Stacks.
+- [`tokens`](../../../src/ui/shell.rs#L18888) — turns each painted shape into a `Token`: a 4-vertex mesh or a canvas `Recorded` callback becomes `Quad`, anything else `Other` (it also asserts each callback covers exactly its clip rect).
+- [`block`](../../../src/ui/shell.rs#L18914) — a new project-sized `Canvas` with a filled rectangle of one RGBA colour.
+- [`scene`](../../../src/ui/shell.rs#L18932) — builds a state with every kind of artwork at once: a reference layer, a group drawn merged at 60 % opacity, a plain layer with past, future and pinned onion ghosts, a layer clipped to it, and a lifted, moved floating selection; returns the state and the reference, group, plain and clipped layer indices.
+- [`paint`](../../../src/ui/shell.rs#L19001) — two full frames (textures synced, then drawn) at times 0 and 1 so ghosts get built; returns the second frame's shapes.
+- [`art_quads`](../../../src/ui/shell.rs#L19069) — The artwork's quads as the recording pipeline got them, in order.
+- [`stacks`](../../../src/ui/shell.rs#L19079) — Stacks.
 
-**Test-only types and constants:** [`Token`](../../../src/ui/shell.rs#L18875)
+**Test-only types and constants:** [`Token`](../../../src/ui/shell.rs#L18878)
 
 ### `mod axis_lock_tests`
 
@@ -5678,17 +5678,17 @@ Run with `cargo test ui::shell::axis_lock_tests` · 3 tests
 
 | Test | What it checks |
 |---|---|
-| [`shift_after_the_press_holds_a_line_and_at_the_press_still_pans`](../../../src/ui/shell.rs#L19261) | Shift already held when the line tool's press lands is the pan hold (the view pans, nothing is drawn); Shift pressed once the line is under way snaps a slightly slanted line level through the press point. |
-| [`space_partway_slides_a_rect_and_alt_grows_one_from_the_press`](../../../src/ui/shell.rs#L19308) | With default keys (Space is also Play/Pause), pressing Space partway through a rectangle slides the whole rectangle with the pointer and doesn't start playback; Alt pressed partway makes the press point the centre (as far left as right) without rotating or panning the view. |
-| [`with_space_on_brush_size_space_partway_still_slides_a_rect`](../../../src/ui/shell.rs#L19389) | With plain Space bound to the brush-size hold and Ctrl+Space to play: Space down before the press resizes the brush and draws nothing, while Space pressed partway through a rectangle slides it, leaves the size alone and makes one undo step. |
+| [`shift_after_the_press_holds_a_line_and_at_the_press_still_pans`](../../../src/ui/shell.rs#L19264) | Shift already held when the line tool's press lands is the pan hold (the view pans, nothing is drawn); Shift pressed once the line is under way snaps a slightly slanted line level through the press point. |
+| [`space_partway_slides_a_rect_and_alt_grows_one_from_the_press`](../../../src/ui/shell.rs#L19311) | With default keys (Space is also Play/Pause), pressing Space partway through a rectangle slides the whole rectangle with the pointer and doesn't start playback; Alt pressed partway makes the press point the centre (as far left as right) without rotating or panning the view. |
+| [`with_space_on_brush_size_space_partway_still_slides_a_rect`](../../../src/ui/shell.rs#L19392) | With plain Space bound to the brush-size hold and Ctrl+Space to play: Space down before the press resizes the brush and draws nothing, while Space pressed partway through a rectangle slides it, leaves the size alone and makes one undo step. |
 
 **Test helpers** (used only by the tests above):
 
-- [`frame`](../../../src/ui/shell.rs#L19226) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
-- [`button`](../../../src/ui/shell.rs#L19239) — builds a primary-button press or release event with given modifiers.
-- [`alpha_at_doc`](../../../src/ui/shell.rs#L19248) — the alpha of the current cell's pixel under a document point (0 if there is no cell).
+- [`frame`](../../../src/ui/shell.rs#L19229) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
+- [`button`](../../../src/ui/shell.rs#L19242) — builds a primary-button press or release event with given modifiers.
+- [`alpha_at_doc`](../../../src/ui/shell.rs#L19251) — the alpha of the current cell's pixel under a document point (0 if there is no cell).
 
-**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L19223)
+**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L19226)
 
 ### `mod pen_slot_tests`
 
@@ -5696,22 +5696,22 @@ Run with `cargo test ui::shell::pen_slot_tests` · 6 tests
 
 | Test | What it checks |
 |---|---|
-| [`the_pens_and_the_eraser_lead_and_the_other_tools_follow`](../../../src/ui/shell.rs#L19531) | The pens and the eraser after them on the first row; every other tool on the second, the colour picker last. |
-| [`the_menu_sets_a_slots_icon_and_brush`](../../../src/ui/shell.rs#L19549) | The right-click menu gives the slot another icon and another brush, leaving the pen in hand alone. |
-| [`the_plus_adds_a_slot_and_opens_its_menu`](../../../src/ui/shell.rs#L19566) | The "+" adds a slot at the end, picks it and opens its menu; Remove there asks for a second click, then takes the slot out. |
-| [`duplicate_puts_a_copy_after_its_slot`](../../../src/ui/shell.rs#L19593) | Duplicate in a slot's menu puts a copy right after it, picked, with the copy's own menu open. |
-| [`six_slots_and_the_eraser_make_a_row_of_seven`](../../../src/ui/shell.rs#L19607) | Six slots and the eraser are a row of seven, like the tools under them, with no "+" left. |
-| [`the_tools_panel_opens_as_tall_as_its_start_height`](../../../src/ui/shell.rs#L19625) | How tall the Tools panel opens on the pencil: what the Brush panel under it is placed by before the panel has been laid out. |
+| [`the_pens_and_the_eraser_lead_and_the_other_tools_follow`](../../../src/ui/shell.rs#L19534) | The pens and the eraser after them on the first row; every other tool on the second, the colour picker last. |
+| [`the_menu_sets_a_slots_icon_and_brush`](../../../src/ui/shell.rs#L19552) | The right-click menu gives the slot another icon and another brush, leaving the pen in hand alone. |
+| [`the_plus_adds_a_slot_and_opens_its_menu`](../../../src/ui/shell.rs#L19569) | The "+" adds a slot at the end, picks it and opens its menu; Remove there asks for a second click, then takes the slot out. |
+| [`duplicate_puts_a_copy_after_its_slot`](../../../src/ui/shell.rs#L19596) | Duplicate in a slot's menu puts a copy right after it, picked, with the copy's own menu open. |
+| [`six_slots_and_the_eraser_make_a_row_of_seven`](../../../src/ui/shell.rs#L19610) | Six slots and the eraser are a row of seven, like the tools under them, with no "+" left. |
+| [`the_tools_panel_opens_as_tall_as_its_start_height`](../../../src/ui/shell.rs#L19628) | How tall the Tools panel opens on the pencil: what the Brush panel under it is placed by before the panel has been laid out. |
 
 **Test helpers** (used only by the tests above):
 
-- [`frame`](../../../src/ui/shell.rs#L19469) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
-- [`settle`](../../../src/ui/shell.rs#L19481) — four empty frames of `show`; returns the last frame's shapes.
-- [`text_rects`](../../../src/ui/shell.rs#L19489) — runs a frame and returns every painted text with its rectangle.
-- [`find`](../../../src/ui/shell.rs#L19490) — Find.
-- [`at`](../../../src/ui/shell.rs#L19504) — converts a document point to its screen position.
-- [`click`](../../../src/ui/shell.rs#L19509) — a press and its release, one frame each.
-- [`setup`](../../../src/ui/shell.rs#L19521) — a test state with a 1920 × 1080 project loaded and a themed context.
+- [`frame`](../../../src/ui/shell.rs#L19472) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
+- [`settle`](../../../src/ui/shell.rs#L19484) — four empty frames of `show`; returns the last frame's shapes.
+- [`text_rects`](../../../src/ui/shell.rs#L19492) — runs a frame and returns every painted text with its rectangle.
+- [`find`](../../../src/ui/shell.rs#L19493) — Find.
+- [`at`](../../../src/ui/shell.rs#L19507) — converts a document point to its screen position.
+- [`click`](../../../src/ui/shell.rs#L19512) — a press and its release, one frame each.
+- [`setup`](../../../src/ui/shell.rs#L19524) — a test state with a 1920 × 1080 project loaded and a themed context.
 
 ### `mod size_row_tests`
 
@@ -5719,11 +5719,11 @@ Run with `cargo test ui::shell::size_row_tests` · 1 tests
 
 | Test | What it checks |
 |---|---|
-| [`a_growing_size_never_widens_the_panel`](../../../src/ui/shell.rs#L19655) | Dragging the size up to the largest, a frame per step, on a pen and on Shape, lock on and off, leaves the panel the width it opened at. The lock icon after the slider was drawn wider than the room the slider left it, and from three-digit sizes on, the panel grew every frame. |
+| [`a_growing_size_never_widens_the_panel`](../../../src/ui/shell.rs#L19658) | Dragging the size up to the largest, a frame per step, on a pen and on Shape, lock on and off, leaves the panel the width it opened at. The lock icon after the slider was drawn wider than the room the slider left it, and from three-digit sizes on, the panel grew every frame. |
 
 **Test helpers** (used only by the tests above):
 
-- [`width`](../../../src/ui/shell.rs#L19639) — Width.
+- [`width`](../../../src/ui/shell.rs#L19642) — Width.
 
 ### `mod symmetry_ui_tests`
 
@@ -5731,15 +5731,15 @@ Run with `cargo test ui::shell::symmetry_ui_tests` · 3 tests
 
 | Test | What it checks |
 |---|---|
-| [`the_handles_show_only_with_the_axis`](../../../src/ui/shell.rs#L19699) | The handles show only with the axis. |
-| [`an_axis_off_screen_keeps_its_dot_in_view`](../../../src/ui/shell.rs#L19718) | An axis off screen keeps its dot in view. |
-| [`the_symmetry_labels_have_their_glyphs`](../../../src/ui/shell.rs#L19727) | The symmetry labels have their glyphs. |
+| [`the_handles_show_only_with_the_axis`](../../../src/ui/shell.rs#L19702) | The handles show only with the axis. |
+| [`an_axis_off_screen_keeps_its_dot_in_view`](../../../src/ui/shell.rs#L19721) | An axis off screen keeps its dot in view. |
+| [`the_symmetry_labels_have_their_glyphs`](../../../src/ui/shell.rs#L19730) | The symmetry labels have their glyphs. |
 
 **Test helpers** (used only by the tests above):
 
-- [`state`](../../../src/ui/shell.rs#L19692) — a test state with panels hidden, 12 frames, playhead on frame 0.
+- [`state`](../../../src/ui/shell.rs#L19695) — a test state with panels hidden, 12 frames, playhead on frame 0.
 
-**Test-only types and constants:** [`RECT`](../../../src/ui/shell.rs#L19687)
+**Test-only types and constants:** [`RECT`](../../../src/ui/shell.rs#L19690)
 
 ### `mod hold_tool_tests`
 
@@ -5747,23 +5747,23 @@ Run with `cargo test ui::shell::hold_tool_tests` · 6 tests
 
 | Test | What it checks |
 |---|---|
-| [`a_held_eraser_goes_back_to_the_pen_once_the_pen_lifts`](../../../src/ui/shell.rs#L19806) | A held eraser goes back to the pen once the pen lifts. |
-| [`a_tapped_tool_key_still_just_switches`](../../../src/ui/shell.rs#L19826) | A tapped tool key still just switches. |
-| [`holding_the_fill_key_leaves_its_mode_alone`](../../../src/ui/shell.rs#L19837) | Holding the fill key leaves its mode alone. |
-| [`the_pick_key_then_a_press_picks_and_draws_nothing`](../../../src/ui/shell.rs#L19874) | The pick key then a press picks and draws nothing. |
-| [`a_held_pick_key_picks_too`](../../../src/ui/shell.rs#L19898) | A held pick key picks too. |
-| [`esc_puts_the_pick_away_and_nothing_else`](../../../src/ui/shell.rs#L19913) | Esc puts the pick away and nothing else. |
+| [`a_held_eraser_goes_back_to_the_pen_once_the_pen_lifts`](../../../src/ui/shell.rs#L19809) | A held eraser goes back to the pen once the pen lifts. |
+| [`a_tapped_tool_key_still_just_switches`](../../../src/ui/shell.rs#L19829) | A tapped tool key still just switches. |
+| [`holding_the_fill_key_leaves_its_mode_alone`](../../../src/ui/shell.rs#L19840) | Holding the fill key leaves its mode alone. |
+| [`the_pick_key_then_a_press_picks_and_draws_nothing`](../../../src/ui/shell.rs#L19877) | The pick key then a press picks and draws nothing. |
+| [`a_held_pick_key_picks_too`](../../../src/ui/shell.rs#L19901) | A held pick key picks too. |
+| [`esc_puts_the_pick_away_and_nothing_else`](../../../src/ui/shell.rs#L19916) | Esc puts the pick away and nothing else. |
 
 **Test helpers** (used only by the tests above):
 
-- [`frame`](../../../src/ui/shell.rs#L19748) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
-- [`key`](../../../src/ui/shell.rs#L19767) — Key.
-- [`button`](../../../src/ui/shell.rs#L19777) — builds a primary-button press or release event with given modifiers.
-- [`state`](../../../src/ui/shell.rs#L19786) — a test state with panels hidden, 12 frames, playhead on frame 0.
-- [`stroke`](../../../src/ui/shell.rs#L19797) — presses at the first point, moves through the rest (one frame each), releases at the last, then runs a settle frame.
-- [`two_layers`](../../../src/ui/shell.rs#L19855) — Layer 1 inked opaque all over frame 0, under an empty layer 2 that is the active one; the pick on L.
+- [`frame`](../../../src/ui/shell.rs#L19751) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
+- [`key`](../../../src/ui/shell.rs#L19770) — Key.
+- [`button`](../../../src/ui/shell.rs#L19780) — builds a primary-button press or release event with given modifiers.
+- [`state`](../../../src/ui/shell.rs#L19789) — a test state with panels hidden, 12 frames, playhead on frame 0.
+- [`stroke`](../../../src/ui/shell.rs#L19800) — presses at the first point, moves through the rest (one frame each), releases at the last, then runs a settle frame.
+- [`two_layers`](../../../src/ui/shell.rs#L19858) — Layer 1 inked opaque all over frame 0, under an empty layer 2 that is the active one; the pick on L.
 
-**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L19746)
+**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L19749)
 
 ### `mod pie_menu_tests`
 
@@ -5771,21 +5771,21 @@ Run with `cargo test ui::shell::pie_menu_tests` · 5 tests
 
 | Test | What it checks |
 |---|---|
-| [`held_key_opens_at_the_pen_and_letting_go_over_a_wedge_runs_it`](../../../src/ui/shell.rs#L19981) | Held key opens at the pen and letting go over a wedge runs it. |
-| [`a_tap_stays_open_and_the_click_picks_without_drawing`](../../../src/ui/shell.rs#L19996) | A tap stays open and the click picks without drawing. |
-| [`esc_and_a_right_click_close_it_picking_nothing`](../../../src/ui/shell.rs#L20017) | Esc and a right click close it picking nothing. |
-| [`never_opens_over_a_stroke`](../../../src/ui/shell.rs#L20046) | Never opens over a stroke. |
-| [`a_right_drag_set_to_a_pie_picks_on_release`](../../../src/ui/shell.rs#L20059) | A right drag set to a pie picks on release. |
+| [`held_key_opens_at_the_pen_and_letting_go_over_a_wedge_runs_it`](../../../src/ui/shell.rs#L19984) | Held key opens at the pen and letting go over a wedge runs it. |
+| [`a_tap_stays_open_and_the_click_picks_without_drawing`](../../../src/ui/shell.rs#L19999) | A tap stays open and the click picks without drawing. |
+| [`esc_and_a_right_click_close_it_picking_nothing`](../../../src/ui/shell.rs#L20020) | Esc and a right click close it picking nothing. |
+| [`never_opens_over_a_stroke`](../../../src/ui/shell.rs#L20049) | Never opens over a stroke. |
+| [`a_right_drag_set_to_a_pie_picks_on_release`](../../../src/ui/shell.rs#L20062) | A right drag set to a pie picks on release. |
 
 **Test helpers** (used only by the tests above):
 
-- [`frame`](../../../src/ui/shell.rs#L19938) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
-- [`key`](../../../src/ui/shell.rs#L19951) — Key.
-- [`button`](../../../src/ui/shell.rs#L19961) — builds a primary-button press or release event with given modifiers.
-- [`wedge`](../../../src/ui/shell.rs#L19965) — Wedge.
-- [`state`](../../../src/ui/shell.rs#L19970) — a test state with panels hidden, 12 frames, playhead on frame 0.
+- [`frame`](../../../src/ui/shell.rs#L19941) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
+- [`key`](../../../src/ui/shell.rs#L19954) — Key.
+- [`button`](../../../src/ui/shell.rs#L19964) — builds a primary-button press or release event with given modifiers.
+- [`wedge`](../../../src/ui/shell.rs#L19968) — Wedge.
+- [`state`](../../../src/ui/shell.rs#L19973) — a test state with panels hidden, 12 frames, playhead on frame 0.
 
-**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L19934), [`AT`](../../../src/ui/shell.rs#L19935)
+**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L19937), [`AT`](../../../src/ui/shell.rs#L19938)
 
 ### `mod ui_glyph_tests`
 
@@ -5793,16 +5793,16 @@ Run with `cargo test ui::shell::ui_glyph_tests` · 2 tests
 
 | Test | What it checks |
 |---|---|
-| [`the_lexer_finds_strings_and_skips_tests_comments_and_lifetimes`](../../../src/ui/shell.rs#L20253) | The lexer finds strings and skips tests comments and lifetimes. |
-| [`every_glyph_in_ui_text_is_in_the_fonts`](../../../src/ui/shell.rs#L20267) | Every glyph in ui text is in the fonts. |
+| [`the_lexer_finds_strings_and_skips_tests_comments_and_lifetimes`](../../../src/ui/shell.rs#L20256) | The lexer finds strings and skips tests comments and lifetimes. |
+| [`every_glyph_in_ui_text_is_in_the_fonts`](../../../src/ui/shell.rs#L20270) | Every glyph in ui text is in the fonts. |
 
 **Test helpers** (used only by the tests above):
 
-- [`literals`](../../../src/ui/shell.rs#L20094) — The string and char literals of `src` outside `#[cfg(test)] mod` blocks, escapes decoded, each with its line and the text of that line and the one before (where a `log::info!(` often sits).
-- [`is_char_literal`](../../../src/ui/shell.rs#L20231) — Whether the `'` at `i` opens a char literal rather than a lifetime.
-- [`rs_files`](../../../src/ui/shell.rs#L20239) — Rs files.
+- [`literals`](../../../src/ui/shell.rs#L20097) — The string and char literals of `src` outside `#[cfg(test)] mod` blocks, escapes decoded, each with its line and the text of that line and the one before (where a `log::info!(` often sits).
+- [`is_char_literal`](../../../src/ui/shell.rs#L20234) — Whether the `'` at `i` opens a char literal rather than a lifetime.
+- [`rs_files`](../../../src/ui/shell.rs#L20242) — Rs files.
 
-**Test-only types and constants:** [`TEST_FILES`](../../../src/ui/shell.rs#L20085), [`NOT_SHOWN`](../../../src/ui/shell.rs#L20088)
+**Test-only types and constants:** [`TEST_FILES`](../../../src/ui/shell.rs#L20088), [`NOT_SHOWN`](../../../src/ui/shell.rs#L20091)
 
 ### `mod custom_pie_tests`
 
@@ -5810,14 +5810,14 @@ Run with `cargo test ui::shell::custom_pie_tests` · 2 tests
 
 | Test | What it checks |
 |---|---|
-| [`a_new_pies_name_takes_the_keys_at_once_and_lands_on_enter`](../../../src/ui/shell.rs#L20314) | A new pies name takes the keys at once and lands on enter. |
-| [`a_built_in_pie_removes_and_adds_back_from_settings`](../../../src/ui/shell.rs#L20378) | A built in pie removes and adds back from settings. |
+| [`a_new_pies_name_takes_the_keys_at_once_and_lands_on_enter`](../../../src/ui/shell.rs#L20317) | A new pies name takes the keys at once and lands on enter. |
+| [`a_built_in_pie_removes_and_adds_back_from_settings`](../../../src/ui/shell.rs#L20381) | A built in pie removes and adds back from settings. |
 
 **Test helpers** (used only by the tests above):
 
-- [`frame`](../../../src/ui/shell.rs#L20308) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
-- [`texts`](../../../src/ui/shell.rs#L20348) — every painted text with its rectangle.
-- [`walk`](../../../src/ui/shell.rs#L20349) — Walk.
-- [`click_at`](../../../src/ui/shell.rs#L20364) — Click at.
+- [`frame`](../../../src/ui/shell.rs#L20311) — one frame with held modifiers that first lets `state.read_input` read the input (as the app's update does), then draws.
+- [`texts`](../../../src/ui/shell.rs#L20351) — every painted text with its rectangle.
+- [`walk`](../../../src/ui/shell.rs#L20352) — Walk.
+- [`click_at`](../../../src/ui/shell.rs#L20367) — Click at.
 
-**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L20306)
+**Test-only types and constants:** [`SCREEN`](../../../src/ui/shell.rs#L20309)
