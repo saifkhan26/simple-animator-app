@@ -1,6 +1,6 @@
 # `src/app/pen_slots.rs` — the pen slots (the row of pens in the Tools panel)
 
-> **Source:** [src/app/pen_slots.rs](../../../src/app/pen_slots.rs) · **Module:** `crate::app::pen_slots` · **Size:** 503 lines · Line links as of commit `434d990`
+> **Source:** [src/app/pen_slots.rs](../../../src/app/pen_slots.rs) · **Module:** `crate::app::pen_slots` · **Size:** 503 lines · Line links as of commit `ce06659`
 
 ## What this file is for
 

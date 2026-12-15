@@ -1,6 +1,6 @@
 # `src/tools/krita/distance.rs` — what a Krita stroke remembers between dabs
 
-> **Source:** [src/tools/krita/distance.rs](../../../../src/tools/krita/distance.rs) · **Module:** `crate::tools::krita::distance` · **Size:** 112 lines · Line links as of commit `434d990`
+> **Source:** [src/tools/krita/distance.rs](../../../../src/tools/krita/distance.rs) · **Module:** `crate::tools::krita::distance` · **Size:** 112 lines · Line links as of commit `ce06659`
 
 ## What this file is for
 

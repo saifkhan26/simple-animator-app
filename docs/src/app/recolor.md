@@ -1,6 +1,6 @@
 # `src/app/recolor.rs` — the Replace color command
 
-> **Source:** [src/app/recolor.rs](../../../src/app/recolor.rs) · **Module:** `crate::app::recolor` · **Size:** 375 lines · Line links as of commit `434d990`
+> **Source:** [src/app/recolor.rs](../../../src/app/recolor.rs) · **Module:** `crate::app::recolor` · **Size:** 375 lines · Line links as of commit `ce06659`
 
 ## What this file is for
 

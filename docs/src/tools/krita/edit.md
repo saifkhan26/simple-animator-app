@@ -1,6 +1,6 @@
 # `src/tools/krita/edit.rs` — editing a Krita preset as a list of overrides
 
-> **Source:** [src/tools/krita/edit.rs](../../../../src/tools/krita/edit.rs) · **Module:** `crate::tools::krita::edit` · **Size:** 152 lines · Line links as of commit `434d990`
+> **Source:** [src/tools/krita/edit.rs](../../../../src/tools/krita/edit.rs) · **Module:** `crate::tools::krita::edit` · **Size:** 152 lines · Line links as of commit `ce06659`
 
 ## What this file is for
 

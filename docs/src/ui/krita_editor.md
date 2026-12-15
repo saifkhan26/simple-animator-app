@@ -1,6 +1,6 @@
 # `src/ui/krita_editor.rs` — the Krita brush editor
 
-> **Source:** [src/ui/krita_editor.rs](../../../src/ui/krita_editor.rs) · **Module:** `crate::ui::krita_editor` · **Size:** 489 lines · Line links as of commit `434d990`
+> **Source:** [src/ui/krita_editor.rs](../../../src/ui/krita_editor.rs) · **Module:** `crate::ui::krita_editor` · **Size:** 489 lines · Line links as of commit `ce06659`
 
 ## What this file is for
 

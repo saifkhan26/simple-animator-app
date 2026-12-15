@@ -1,6 +1,6 @@
 # `src/app/grids.rs` — perspective grids on the app side (per-file store, follow, keys, drags)
 
-> **Source:** [src/app/grids.rs](../../../src/app/grids.rs) · **Module:** `crate::app::grids` · **Size:** 912 lines · Line links as of commit `434d990`
+> **Source:** [src/app/grids.rs](../../../src/app/grids.rs) · **Module:** `crate::app::grids` · **Size:** 910 lines · Line links as of commit `ce06659`
 
 ## What this file is for
 
@@ -14,8 +14,9 @@ and isometric grids, and **walls**: grids that stand up on one edge of another g
 1. **Which file's grids are live.** Grids are *never* saved inside the `.anim` project file.
    Instead the app remembers one set of grids per project file, keyed by the file's path,
    in the workspace preferences (`GridFile` entries). Opening a file brings its grids
-   back, a new unsaved project starts with one default grid, and Save As copies the grids
-   to the new path.
+   back, a new unsaved project (or a file the app has kept none for) starts with none, and
+   Save As copies the grids to the new path. Picking the perspective tool with no grids brings
+   a default one in.
 2. **What a grid follows.** A grid can stay on the document, ride along with the camera,
    or ride along with a layer's transform (its move/rotate/scale). This file works out where
    the grid lands on a given frame (`grid_space`) and re-links grids to their layer.
@@ -80,13 +81,12 @@ if cfg!(windows) {
 Like `process.platform === "win32"` in Node, but decided when compiling.
 More: [attributes and cfg](../../rust-primer.md#attributes-and-cfg)
 
-**Matching on a tuple.** `unstash_grids` decides between three cases by matching two
-`Option`s at once. `_` means "don't care".
+**Matching on an `Option`.** `unstash_grids` decides between the file's kept grids and none
+by matching the lookup's result, like `kept ?? []` in JavaScript but spelled out:
 ```rust
-let (grids, active) = match (kept, path) {
-    (Some(f), _)    => (f.grids.clone(), f.active),
-    (None, Some(_)) => (self.grid_seed.clone(), 0),
-    (None, None)    => (PerspectiveConfig::default().grids, 0),
+let (grids, active) = match kept {
+    Some(f) => (f.grids.clone(), f.active),
+    None => (Vec::new(), 0),
 };
 ```
 More: [enums and match](../../rust-primer.md#enums-and-match)
@@ -125,7 +125,7 @@ More: [collections](../../rust-primer.md#collections)
 ## Types
 
 ### `struct GridFile`
-[src/app/grids.rs:32](../../../src/app/grids.rs#L32)
+[src/app/grids.rs:33](../../../src/app/grids.rs#L33)
 
 One project file's grids, as the app keeps them between sessions. A list of these
 (`AppState::grid_files`) is saved in the workspace preferences. Derives
@@ -139,7 +139,7 @@ One project file's grids, as the app keeps them between sessions. A list of thes
 | `used` | `u64` | When the file was last open, in seconds since 1 Jan 1970 (the Unix epoch). When more than `MAX_GRID_FILES` are kept, the least recently used are forgotten first. |
 
 ### `struct GridFileRepr`
-[src/app/grids.rs:48](../../../src/app/grids.rs#L48)
+[src/app/grids.rs:49](../../../src/app/grids.rs#L49)
 
 `GridFile` as written. `grids` and `active` keep their old shape and hold only planes, so an older build reads them as it always did; the other guides go in `guides`, each with its place in the whole list, where an older build doesn't look.
 
@@ -154,7 +154,7 @@ One project file's grids, as the app keeps them between sessions. A list of thes
 | `split` | `u8` | 1 once written this way; 0 (missing) in an older file. |
 
 ### `const MAX_GRID_FILES`
-[src/app/grids.rs:118](../../../src/app/grids.rs#L118)
+[src/app/grids.rs:119](../../../src/app/grids.rs#L119)
 
 ```rust
 const MAX_GRID_FILES: usize = 256;
@@ -163,7 +163,7 @@ const MAX_GRID_FILES: usize = 256;
 `usize = 256`. The most project files whose grids the app remembers.
 
 ### `struct GuidesFile`
-[src/app/grids.rs:124](../../../src/app/grids.rs#L124)
+[src/app/grids.rs:125](../../../src/app/grids.rs#L125)
 
 A `.guides` file: guides exported from one project, to bring into another. Text, so it can be read and mailed about.
 
@@ -175,7 +175,7 @@ A `.guides` file: guides exported from one project, to bring into another. Text,
 ## `impl From<GridFile> for GridFileRepr`
 
 ### `GridFileRepr::from`
-[src/app/grids.rs:63](../../../src/app/grids.rs#L63)
+[src/app/grids.rs:64](../../../src/app/grids.rs#L64)
 
 ```rust
 fn from(f: GridFile) -> Self
@@ -189,7 +189,7 @@ an older build opens on something sensible. `split` is set to 1. serde calls thi
 ## `impl From<GridFileRepr> for GridFile`
 
 ### `GridFile::from`
-[src/app/grids.rs:90](../../../src/app/grids.rs#L90)
+[src/app/grids.rs:91](../../../src/app/grids.rs#L91)
 
 ```rust
 fn from(r: GridFileRepr) -> Self
@@ -203,7 +203,7 @@ through `#[serde(from = "GridFileRepr")]`.
 ## Free functions
 
 ### `write_guides`
-[src/app/grids.rs:131](../../../src/app/grids.rs#L131)
+[src/app/grids.rs:132](../../../src/app/grids.rs#L132)
 
 ```rust
 pub fn write_guides(path: &Path, guides: &[PerspectiveGrid]) -> anyhow::Result<()>
@@ -212,7 +212,7 @@ pub fn write_guides(path: &Path, guides: &[PerspectiveGrid]) -> anyhow::Result<(
 Write `guides` to a `.guides` file at `path`.
 
 ### `read_guides`
-[src/app/grids.rs:142](../../../src/app/grids.rs#L142)
+[src/app/grids.rs:143](../../../src/app/grids.rs#L143)
 
 ```rust
 pub fn read_guides(path: &Path) -> anyhow::Result<Vec<PerspectiveGrid>>
@@ -221,7 +221,7 @@ pub fn read_guides(path: &Path) -> anyhow::Result<Vec<PerspectiveGrid>>
 The guides in the `.guides` file at `path`.
 
 ### `now_secs`
-[src/app/grids.rs:148](../../../src/app/grids.rs#L148)
+[src/app/grids.rs:149](../../../src/app/grids.rs#L149)
 
 ```rust
 fn now_secs() -> u64
@@ -234,7 +234,7 @@ fn now_secs() -> u64
 **Used by:** `AppState::store_grids_as`.
 
 ### `same_path`
-[src/app/grids.rs:157](../../../src/app/grids.rs#L157)
+[src/app/grids.rs:158](../../../src/app/grids.rs#L158)
 
 ```rust
 fn same_path(a: &Path, b: &Path) -> bool
@@ -248,7 +248,7 @@ it ignores letter case (because the Windows file system does); elsewhere it comp
 ## `impl AppState`
 
 ### `AppState::stash_grids`
-[src/app/grids.rs:169](../../../src/app/grids.rs#L169)
+[src/app/grids.rs:170](../../../src/app/grids.rs#L170)
 
 ```rust
 pub(super) fn stash_grids(&mut self)
@@ -261,7 +261,7 @@ project has a path (an unsaved project has none, and nothing happens).
 `load_project` in [src/app.rs](../app.md), before the project changes.
 
 ### `AppState::store_grids_as`
-[src/app/grids.rs:175](../../../src/app/grids.rs#L175)
+[src/app/grids.rs:176](../../../src/app/grids.rs#L176)
 
 ```rust
 fn store_grids_as(&mut self, path: &Path)
@@ -275,7 +275,7 @@ it is sorted newest first and the oldest are dropped.
 **Used by:** `stash_grids`, `grids_saved_as`.
 
 ### `AppState::unstash_grids`
-[src/app/grids.rs:200](../../../src/app/grids.rs#L200)
+[src/app/grids.rs:199](../../../src/app/grids.rs#L199)
 
 ```rust
 pub(super) fn unstash_grids(&mut self, path: Option<&Path>)
@@ -289,16 +289,17 @@ pub(super) fn unstash_grids(&mut self, path: Option<&Path>)
 **How it works.**
 1. Look `path` up in the store.
 2. Found: use its grids and active index.
-3. Not found but there is a path: use `grid_seed` — the grids from before the app kept
-   grids per file (an older preferences format), so nothing set up back then goes missing.
-4. No path at all: start with the default grid set.
-5. Clamp the active index to the list, make sure every grid has a unique id
+3. Not found, or no path at all: start with no grids. (Before 2026-12-15 a file the app had
+   none for took `grid_seed`, the grids from before they were kept per file, and a new
+   project one default grid; most prefs' seed was that same default grid, so every file
+   opened showing it.)
+4. Clamp the active index to the list, make sure every grid has a unique id
    (`ensure_ids`), and clear any drag or frame-sync state left over from the previous file.
 
 **Used by:** `reset_with` (with `None`) and `load_project` in [src/app.rs](../app.md).
 
 ### `AppState::grids_saved_as`
-[src/app/grids.rs:217](../../../src/app/grids.rs#L217)
+[src/app/grids.rs:215](../../../src/app/grids.rs#L215)
 
 ```rust
 pub(super) fn grids_saved_as(&mut self, path: &Path)
@@ -311,7 +312,7 @@ grids along to the new file.
 **Used by:** `poll_save_job` in [src/app.rs](../app.md); tests in `app.rs`.
 
 ### `AppState::grid_files_for_prefs`
-[src/app/grids.rs:224](../../../src/app/grids.rs#L224)
+[src/app/grids.rs:222](../../../src/app/grids.rs#L222)
 
 ```rust
 pub(super) fn grid_files_for_prefs(&mut self) -> Vec<GridFile>
@@ -323,7 +324,7 @@ first filing the live grids so the latest changes are included.
 **Used by:** `save` (the preferences save) in [src/app.rs](../app.md); tests.
 
 ### `AppState::export_guides`
-[src/app/grids.rs:233](../../../src/app/grids.rs#L233)
+[src/app/grids.rs:231](../../../src/app/grids.rs#L231)
 
 ```rust
 pub fn export_guides(&mut self)
@@ -332,7 +333,7 @@ pub fn export_guides(&mut self)
 Export every guide of the open file to a `.guides` file the artist picks.
 
 ### `AppState::import_guides`
-[src/app/grids.rs:251](../../../src/app/grids.rs#L251)
+[src/app/grids.rs:249](../../../src/app/grids.rs#L249)
 
 ```rust
 pub fn import_guides(&mut self)
@@ -341,7 +342,7 @@ pub fn import_guides(&mut self)
 Add the guides in a `.guides` file the artist picks to the open file's own.
 
 ### `AppState::merge_guides`
-[src/app/grids.rs:271](../../../src/app/grids.rs#L271)
+[src/app/grids.rs:269](../../../src/app/grids.rs#L269)
 
 ```rust
 pub(super) fn merge_guides(&mut self, incoming: Vec<PerspectiveGrid>) -> usize
@@ -350,7 +351,7 @@ pub(super) fn merge_guides(&mut self, incoming: Vec<PerspectiveGrid>) -> usize
 Append `incoming` to the live guides under fresh ids, keeping each wall on its own floor — or freeing it, if its floor didn't come too. The last one added becomes active. How many came in.
 
 ### `AppState::followed_layer`
-[src/app/grids.rs:297](../../../src/app/grids.rs#L297)
+[src/app/grids.rs:295](../../../src/app/grids.rs#L295)
 
 ```rust
 fn followed_layer(&self, f: &Follow) -> Option<usize>
@@ -363,7 +364,7 @@ returns `None`.
 **Used by:** `grid_space`.
 
 ### `AppState::refresh_follow_links`
-[src/app/grids.rs:307](../../../src/app/grids.rs#L307)
+[src/app/grids.rs:305](../../../src/app/grids.rs#L305)
 
 ```rust
 fn refresh_follow_links(&mut self)
@@ -384,7 +385,7 @@ values, so a rename or reorder keeps the link and the next session finds it too.
 **Used by:** `sync_grid_buffers`.
 
 ### `AppState::grid_space`
-[src/app/grids.rs:334](../../../src/app/grids.rs#L334)
+[src/app/grids.rs:332](../../../src/app/grids.rs#L332)
 
 ```rust
 pub fn grid_space(&self, g: &PerspectiveGrid, frame: usize) -> Space
@@ -407,7 +408,7 @@ the frame size and the transform to apply:
 `draw_cursor_guides` in [ui/shell.rs](../ui/shell.md).
 
 ### `AppState::follow_layer`
-[src/app/grids.rs:348](../../../src/app/grids.rs#L348)
+[src/app/grids.rs:346](../../../src/app/grids.rs#L346)
 
 ```rust
 pub fn follow_layer(&self, i: usize) -> Option<Follow>
@@ -419,7 +420,7 @@ pass to `set_grid_follow`. `None` if there is no layer `i` (the `?` returns earl
 **Used by:** `grid_settings` in [ui/shell.rs](../ui/shell.md); tests in `app.rs`.
 
 ### `AppState::set_grid_follow`
-[src/app/grids.rs:360](../../../src/app/grids.rs#L360)
+[src/app/grids.rs:358](../../../src/app/grids.rs#L358)
 
 ```rust
 pub fn set_grid_follow(&mut self, i: usize, follow: Follow)
@@ -442,7 +443,7 @@ follow is unchanged, or if the grid is a wall (a wall follows whatever its floor
 **Used by:** `grid_settings` in [ui/shell.rs](../ui/shell.md); tests.
 
 ### `AppState::sync_grid_buffers`
-[src/app/grids.rs:390](../../../src/app/grids.rs#L390)
+[src/app/grids.rs:388](../../../src/app/grids.rs#L388)
 
 ```rust
 pub(super) fn sync_grid_buffers(&mut self)
@@ -457,7 +458,7 @@ follows, so a drag is never overwritten under the pen.
 **Used by:** `update` in [src/app.rs](../app.md) (every frame); tests.
 
 ### `AppState::grid_edit`
-[src/app/grids.rs:409](../../../src/app/grids.rs#L409)
+[src/app/grids.rs:407](../../../src/app/grids.rs#L407)
 
 ```rust
 pub fn grid_edit(&mut self, i: usize, edit: impl FnOnce(&mut PerspectiveGrid, usize))
@@ -476,7 +477,7 @@ step is added. Walls are rebuilt at the end (`relink`).
 **Used by:** `add_grid_key`, `delete_grid_key`, `set_grid_key_ease`.
 
 ### `AppState::add_grid_key`
-[src/app/grids.rs:428](../../../src/app/grids.rs#L428)
+[src/app/grids.rs:426](../../../src/app/grids.rs#L426)
 
 ```rust
 pub fn add_grid_key(&mut self)
@@ -488,7 +489,7 @@ skipped — they take their motion from their floor and have no keys. Undoable.
 **Used by:** `grid_settings` in [ui/shell.rs](../ui/shell.md); tests.
 
 ### `AppState::delete_grid_key`
-[src/app/grids.rs:439](../../../src/app/grids.rs#L439)
+[src/app/grids.rs:437](../../../src/app/grids.rs#L437)
 
 ```rust
 pub fn delete_grid_key(&mut self)
@@ -500,7 +501,7 @@ shows the pose the remaining keys give this frame. Undoable.
 **Used by:** `grid_settings` in [ui/shell.rs](../ui/shell.md).
 
 ### `AppState::set_grid_key_ease`
-[src/app/grids.rs:452](../../../src/app/grids.rs#L452)
+[src/app/grids.rs:450](../../../src/app/grids.rs#L450)
 
 ```rust
 pub fn set_grid_key_ease(&mut self, ease: Ease)
@@ -512,7 +513,7 @@ speed curve of the tween towards the next key (e.g. linear, or slow-in/slow-out)
 **Used by:** `grid_settings` in [ui/shell.rs](../ui/shell.md).
 
 ### `AppState::grid_pose_edited`
-[src/app/grids.rs:460](../../../src/app/grids.rs#L460)
+[src/app/grids.rs:458](../../../src/app/grids.rs#L458)
 
 ```rust
 pub fn grid_pose_edited(&mut self, i: usize)
@@ -526,7 +527,7 @@ nothing happens.
 **Used by:** `finish_grid_drag` (this file); `grid_settings` in [ui/shell.rs](../ui/shell.md).
 
 ### `AppState::restore_grid`
-[src/app/grids.rs:474](../../../src/app/grids.rs#L474)
+[src/app/grids.rs:472](../../../src/app/grids.rs#L472)
 
 ```rust
 pub(super) fn restore_grid(&mut self, snap: &PerspectiveGrid)
@@ -540,7 +541,7 @@ Clears any grid drag and rebuilds walls.
 **Used by:** `apply_touched` in [src/app.rs](../app.md) (undo/redo).
 
 ### `AppState::ensure_perspective_grid`
-[src/app/grids.rs:494](../../../src/app/grids.rs#L494)
+[src/app/grids.rs:492](../../../src/app/grids.rs#L492)
 
 ```rust
 pub fn ensure_perspective_grid(&mut self)
@@ -552,7 +553,7 @@ deleted, adds a default one. Also clamps the active index into range.
 **Used by:** `AppState::set_tool` in [app/select.rs](select.md).
 
 ### `AppState::cycle_perspective_grid`
-[src/app/grids.rs:507](../../../src/app/grids.rs#L507)
+[src/app/grids.rs:505](../../../src/app/grids.rs#L505)
 
 ```rust
 pub fn cycle_perspective_grid(&mut self)
@@ -569,7 +570,7 @@ grid, nothing changes.
 **Used by:** `dispatch` in [src/app.rs](../app.md) (`Action::PerspectiveNextGrid`).
 
 ### `AppState::perspective_down`
-[src/app/grids.rs:522](../../../src/app/grids.rs#L522)
+[src/app/grids.rs:520](../../../src/app/grids.rs#L520)
 
 ```rust
 pub fn perspective_down(&mut self, p: P)
@@ -602,7 +603,7 @@ to move…) was hit, makes that grid active, and starts a drag on it.
 `app.rs`.
 
 ### `AppState::perspective_move`
-[src/app/grids.rs:579](../../../src/app/grids.rs#L579)
+[src/app/grids.rs:577](../../../src/app/grids.rs#L577)
 
 ```rust
 pub fn perspective_move(&mut self, p: P)
@@ -641,7 +642,7 @@ grabbed grid. The new shape is always solved from the shape *at the press* (stor
 **Used by:** the canvas input in [ui/shell.rs](../ui/shell.md) (`draw`); tests in `app.rs`.
 
 ### `AppState::grid_drag_readout`
-[src/app/grids.rs:680](../../../src/app/grids.rs#L680)
+[src/app/grids.rs:678](../../../src/app/grids.rs#L678)
 
 ```rust
 pub fn grid_drag_readout(&self) -> Option<String>
@@ -650,7 +651,7 @@ pub fn grid_drag_readout(&self) -> Option<String>
 What the grid drag in hand is turning, in degrees, for beside the pen: a ruler's or a helper line's heading, a grid turned whole, a horizon tilted. Up the screen counts positive, as on a protractor.
 
 ### `AppState::finish_grid_drag`
-[src/app/grids.rs:712](../../../src/app/grids.rs#L712)
+[src/app/grids.rs:710](../../../src/app/grids.rs#L710)
 
 ```rust
 pub(super) fn finish_grid_drag(&mut self)
@@ -665,7 +666,7 @@ the grid changed pushes one `undo::Command::Grid` for the whole drag.
 ## Free functions
 
 ### `mirror_vps`
-[src/app/grids.rs:734](../../../src/app/grids.rs#L734)
+[src/app/grids.rs:732](../../../src/app/grids.rs#L732)
 
 ```rust
 fn mirror_vps(c: &[P; 4], which: u8, delta: P) -> Option<[P; 4]>
@@ -681,17 +682,17 @@ Run with `cargo test app::grids::tests` · 8 tests
 
 | Test | What it checks |
 |---|---|
-| [`exported_guides_come_back_in_another_file_with_their_walls`](../../../src/app/grids.rs#L801) | Exported guides come back in another file with their walls. |
-| [`a_wall_without_its_floor_comes_in_free`](../../../src/app/grids.rs#L828) | A wall without its floor comes in free. |
-| [`the_centre_key_moves_both_vanishing_points_evenly`](../../../src/app/grids.rs#L840) | The centre key moves both vanishing points evenly. |
-| [`the_store_keeps_every_guide_kind_in_order`](../../../src/app/grids.rs#L853) | The store keeps every guide kind in order. |
-| [`an_older_build_reads_only_the_planes`](../../../src/app/grids.rs#L861) | An older build reads only the planes. |
-| [`curved_guides_go_where_an_older_build_does_not_look`](../../../src/app/grids.rs#L873) | Curved guides go where an older build does not look. |
-| [`curved_guides_export_and_come_back_with_their_shape`](../../../src/app/grids.rs#L884) | Curved guides export and come back with their shape. |
-| [`a_store_an_older_build_wrote_still_loads`](../../../src/app/grids.rs#L894) | A store an older build wrote still loads. |
+| [`exported_guides_come_back_in_another_file_with_their_walls`](../../../src/app/grids.rs#L799) | Exported guides come back in another file with their walls. |
+| [`a_wall_without_its_floor_comes_in_free`](../../../src/app/grids.rs#L826) | A wall without its floor comes in free. |
+| [`the_centre_key_moves_both_vanishing_points_evenly`](../../../src/app/grids.rs#L838) | The centre key moves both vanishing points evenly. |
+| [`the_store_keeps_every_guide_kind_in_order`](../../../src/app/grids.rs#L851) | The store keeps every guide kind in order. |
+| [`an_older_build_reads_only_the_planes`](../../../src/app/grids.rs#L859) | An older build reads only the planes. |
+| [`curved_guides_go_where_an_older_build_does_not_look`](../../../src/app/grids.rs#L871) | Curved guides go where an older build does not look. |
+| [`curved_guides_export_and_come_back_with_their_shape`](../../../src/app/grids.rs#L882) | Curved guides export and come back with their shape. |
+| [`a_store_an_older_build_wrote_still_loads`](../../../src/app/grids.rs#L892) | A store an older build wrote still loads. |
 
 **Test helpers** (used only by the tests above):
 
-- [`file`](../../../src/app/grids.rs#L752) — File.
+- [`file`](../../../src/app/grids.rs#L750) — File.
 
-**Test-only types and constants:** [`KEY`](../../../src/app/grids.rs#L750), [`OldGridFile`](../../../src/app/grids.rs#L778), [`OldGrid`](../../../src/app/grids.rs#L787), [`OldKind`](../../../src/app/grids.rs#L793)
+**Test-only types and constants:** [`KEY`](../../../src/app/grids.rs#L748), [`OldGridFile`](../../../src/app/grids.rs#L776), [`OldGrid`](../../../src/app/grids.rs#L785), [`OldKind`](../../../src/app/grids.rs#L791)

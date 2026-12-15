@@ -1,6 +1,6 @@
 # `src/timeline/onion.rs` — onion-skin settings and which ghosts to draw
 
-> **Source:** [src/timeline/onion.rs](../../../src/timeline/onion.rs) · **Module:** `crate::timeline::onion` · **Size:** 747 lines · Line links as of commit `434d990`
+> **Source:** [src/timeline/onion.rs](../../../src/timeline/onion.rs) · **Module:** `crate::timeline::onion` · **Size:** 747 lines · Line links as of commit `ce06659`
 
 ## What this file is for
 
