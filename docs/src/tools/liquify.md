@@ -1,6 +1,6 @@
 # `src/tools/liquify.rs` — Liquify: warp field and resampling
 
-> **Source:** [src/tools/liquify.rs](../../../src/tools/liquify.rs) · **Module:** `crate::tools::liquify` · **Size:** 760 lines · Line links as of commit `9524108`
+> **Source:** [src/tools/liquify.rs](../../../src/tools/liquify.rs) · **Module:** `crate::tools::liquify` · **Size:** 760 lines · Line links as of commit `37cfb3e`
 
 ## What this file is for
 

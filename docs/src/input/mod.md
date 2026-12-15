@@ -1,6 +1,6 @@
 # `src/input/mod.rs` — the input folder's table of contents
 
-> **Source:** [src/input/mod.rs](../../../src/input/mod.rs) · **Module:** `crate::input` · **Size:** 15 lines · Line links as of commit `9524108`
+> **Source:** [src/input/mod.rs](../../../src/input/mod.rs) · **Module:** `crate::input` · **Size:** 15 lines · Line links as of commit `37cfb3e`
 
 ## What this file is for
 

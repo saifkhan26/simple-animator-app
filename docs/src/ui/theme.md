@@ -1,6 +1,6 @@
 # `src/ui/theme.rs` — colour schemes, fonts and icon buttons
 
-> **Source:** [src/ui/theme.rs](../../../src/ui/theme.rs) · **Module:** `crate::ui::theme` · **Size:** 620 lines · Line links as of commit `9524108`
+> **Source:** [src/ui/theme.rs](../../../src/ui/theme.rs) · **Module:** `crate::ui::theme` · **Size:** 725 lines · Line links as of commit `37cfb3e`
 
 ## What this file is for
 
@@ -9,7 +9,10 @@ and a few styled helpers (icon buttons, section headers).
 
 - A `Palette` lists every UI colour: layered backgrounds (base → panel → surface → hover), text, one accent
   colour, timeline colours, warning colour.
-- Built-in schemes: **Graphite** (default dark indigo), **Midnight** (blue-black, cyan accent), **Paper** (light).
+- Built-in schemes: **Studio** (neutral charcoal, sage accent; where fresh installs start), **Graphite** (dark
+  indigo), **Midnight** (blue-black, cyan accent), **Paper** (light). Studio is kept in prefs by name
+  (`Scheme::key`, field `ui_scheme`), and the older `color_scheme` field says Graphite for it, because builds
+  from before Studio fail a whole prefs file on a name they don't know.
   A **Custom** scheme is derived from five colours the user picks (`Palette::derive`).
 - The current palette is kept in a thread-local cell, and the `tokens!` macro generates one function per colour
   (`theme::text()`, `theme::accent()`, `theme::bg_panel()`…) so UI code can ask for a colour by role.
@@ -106,8 +109,23 @@ pub const MIDNIGHT: Palette = Palette {
 
 Blue-black with a cyan accent.
 
+### `const Palette::STUDIO`
+[src/ui/theme.rs:126](../../../src/ui/theme.rs#L126)
+
+```rust
+pub const STUDIO: Palette = Palette {
+    bg_base: Color32::from_rgb(36, 36, 36),
+    bg_panel: Color32::from_rgba_premultiplied(27, 27, 27, 245),
+    bg_surface: Color32::from_rgb(21, 21, 21),
+    bg_inactive: Color32::from_rgb(44, 44, 44),
+    bg_hover: Color32::from_rgb(50, 50, 50),
+// …
+```
+
+Neutral charcoal with no tint, and a soft sage accent kept for what is active: the playhead, the picked tool, a toggle that is on. Selections are a quiet grey. Fields and buttons sit a step below the panel.
+
 ### `const Palette::PAPER`
-[src/ui/theme.rs:123](../../../src/ui/theme.rs#L123)
+[src/ui/theme.rs:155](../../../src/ui/theme.rs#L155)
 
 ```rust
 pub const PAPER: Palette = Palette {
@@ -122,37 +140,38 @@ pub const PAPER: Palette = Palette {
 Light grey surfaces and dark text.
 
 ### `enum Scheme`
-[src/ui/theme.rs:219](../../../src/ui/theme.rs#L219)
+[src/ui/theme.rs:251](../../../src/ui/theme.rs#L251)
 
 Which colours the UI is drawn in. Stored with the app's preferences, never in a project.
 
 | Variant | Meaning |
 |---|---|
-| `Graphite` | The default dark scheme. |
+| `Studio` | The look new installs start in. Older builds don't know its name, so prefs keep it under `Scheme::key` and write Graphite where those builds read: see `Scheme::legacy`. |
+| `Graphite` | Dark indigo: what the app looked like before Studio, and what prefs without a scheme name open in. |
 | `Midnight` | Blue-black. |
 | `Paper` | Light. |
 | `Custom` | Worked out from the `BaseColors` kept beside the scheme. |
 
 ### `const Scheme::ALL`
-[src/ui/theme.rs:229](../../../src/ui/theme.rs#L229)
+[src/ui/theme.rs:265](../../../src/ui/theme.rs#L265)
 
 ```rust
-pub const ALL: [Scheme; 4] = [Scheme::Graphite, Scheme::Midnight, Scheme::Paper, Scheme::Custom];
+pub const ALL: [Scheme; 5] = [Scheme::Studio, Scheme::Graphite, Scheme::Midnight, Scheme::Paper, Scheme::Custom];
 ```
 
 Every scheme, in menu order.
 
 ### `const Scheme::PRESETS`
-[src/ui/theme.rs:230](../../../src/ui/theme.rs#L230)
+[src/ui/theme.rs:266](../../../src/ui/theme.rs#L266)
 
 ```rust
-pub const PRESETS: [Scheme; 3] = [Scheme::Graphite, Scheme::Midnight, Scheme::Paper];
+pub const PRESETS: [Scheme; 4] = [Scheme::Studio, Scheme::Graphite, Scheme::Midnight, Scheme::Paper];
 ```
 
 The built-in schemes (all but Custom).
 
 ### `struct BaseColors`
-[src/ui/theme.rs:254](../../../src/ui/theme.rs#L254)
+[src/ui/theme.rs:317](../../../src/ui/theme.rs#L317)
 
 The five colours a custom scheme is picked as.
 
@@ -165,14 +184,23 @@ The five colours a custom scheme is picked as.
 | `accent` | `[u8; 3]` | Accent colour. |
 
 ### `macro_rules! tokens`
-[src/ui/theme.rs:301](../../../src/ui/theme.rs#L301)
+[src/ui/theme.rs:364](../../../src/ui/theme.rs#L364)
 
 Generates `pub fn <name>() -> Color32` for each listed palette field, reading the current palette.
+
+### `const WINDOW_ROUNDING`
+[src/ui/theme.rs:420](../../../src/ui/theme.rs#L420)
+
+```rust
+pub const WINDOW_ROUNDING: f32 = 6.0;
+```
+
+Corner radius of floating panels and windows.
 
 ## `impl Palette`
 
 ### `Palette::derive`
-[src/ui/theme.rs:154](../../../src/ui/theme.rs#L154)
+[src/ui/theme.rs:186](../../../src/ui/theme.rs#L186)
 
 ```rust
 pub fn derive(b: BaseColors) -> Palette
@@ -181,7 +209,7 @@ pub fn derive(b: BaseColors) -> Palette
 A whole palette worked out from five colours. Everything else is a mix of those, the way the presets' in-between shades relate to them, so a custom scheme hangs together however the five are picked.
 
 ### `Palette::base`
-[src/ui/theme.rs:199](../../../src/ui/theme.rs#L199)
+[src/ui/theme.rs:231](../../../src/ui/theme.rs#L231)
 
 ```rust
 pub fn base(&self) -> BaseColors
@@ -192,7 +220,7 @@ The five colours a custom scheme is made from, as this palette has them — wher
 ## `impl Scheme`
 
 ### `Scheme::label`
-[src/ui/theme.rs:232](../../../src/ui/theme.rs#L232)
+[src/ui/theme.rs:268](../../../src/ui/theme.rs#L268)
 
 ```rust
 pub fn label(self) -> &'static str
@@ -201,7 +229,7 @@ pub fn label(self) -> &'static str
 The scheme's display name.
 
 ### `Scheme::palette`
-[src/ui/theme.rs:242](../../../src/ui/theme.rs#L242)
+[src/ui/theme.rs:279](../../../src/ui/theme.rs#L279)
 
 ```rust
 pub fn palette(self, custom: BaseColors) -> Palette
@@ -209,10 +237,37 @@ pub fn palette(self, custom: BaseColors) -> Palette
 
 The palette this scheme draws in; `custom` is only read by Custom.
 
+### `Scheme::key`
+[src/ui/theme.rs:290](../../../src/ui/theme.rs#L290)
+
+```rust
+pub fn key(self) -> &'static str
+```
+
+The name prefs keep it under.
+
+### `Scheme::from_prefs`
+[src/ui/theme.rs:302](../../../src/ui/theme.rs#L302)
+
+```rust
+pub fn from_prefs(key: &str, legacy: Scheme) -> Scheme
+```
+
+The scheme prefs keep as `key`, else `legacy`: the field older prefs (and older builds) have.
+
+### `Scheme::legacy`
+[src/ui/theme.rs:307](../../../src/ui/theme.rs#L307)
+
+```rust
+pub fn legacy(self) -> Scheme
+```
+
+What builds that don't know Studio read in its place.
+
 ## `impl Default for BaseColors`
 
 ### `BaseColors::default`
-[src/ui/theme.rs:265](../../../src/ui/theme.rs#L265)
+[src/ui/theme.rs:328](../../../src/ui/theme.rs#L328)
 
 ```rust
 fn default() -> Self
@@ -223,7 +278,7 @@ Graphite's five base colours.
 ## Free functions
 
 ### `mix`
-[src/ui/theme.rs:271](../../../src/ui/theme.rs#L271)
+[src/ui/theme.rs:334](../../../src/ui/theme.rs#L334)
 
 ```rust
 fn mix(a: Color32, b: Color32, t: f32) -> Color32
@@ -232,7 +287,7 @@ fn mix(a: Color32, b: Color32, t: f32) -> Color32
 `a` moved fraction `t` of the way to `b`, in sRGB.
 
 ### `luminance`
-[src/ui/theme.rs:277](../../../src/ui/theme.rs#L277)
+[src/ui/theme.rs:340](../../../src/ui/theme.rs#L340)
 
 ```rust
 pub fn luminance(c: Color32) -> f32
@@ -241,7 +296,7 @@ pub fn luminance(c: Color32) -> f32
 WCAG relative luminance, 0 (black) to 1 (white).
 
 ### `contrast`
-[src/ui/theme.rs:286](../../../src/ui/theme.rs#L286)
+[src/ui/theme.rs:349](../../../src/ui/theme.rs#L349)
 
 ```rust
 pub fn contrast(a: Color32, b: Color32) -> f32
@@ -250,7 +305,7 @@ pub fn contrast(a: Color32, b: Color32) -> f32
 WCAG contrast ratio between two colours, 1 to 21.
 
 ### `palette`
-[src/ui/theme.rs:297](../../../src/ui/theme.rs#L297)
+[src/ui/theme.rs:360](../../../src/ui/theme.rs#L360)
 
 ```rust
 pub fn palette() -> Palette
@@ -259,7 +314,7 @@ pub fn palette() -> Palette
 The palette the UI is drawn in now.
 
 ### `tint`
-[src/ui/theme.rs:319](../../../src/ui/theme.rs#L319)
+[src/ui/theme.rs:382](../../../src/ui/theme.rs#L382)
 
 ```rust
 pub fn tint(a: u8) -> Color32
@@ -268,7 +323,7 @@ pub fn tint(a: u8) -> Color32
 A faint highlight at alpha `a`, toward white on a dark palette and black on a light one — what a picked row or a hovered bar is lifted by.
 
 ### `window_shadow`
-[src/ui/theme.rs:326](../../../src/ui/theme.rs#L326)
+[src/ui/theme.rs:389](../../../src/ui/theme.rs#L389)
 
 ```rust
 pub fn window_shadow() -> Shadow
@@ -277,7 +332,7 @@ pub fn window_shadow() -> Shadow
 The shadow under floating windows: soft on light surfaces, where a dark one reads as a smudge.
 
 ### `premul`
-[src/ui/theme.rs:346](../../../src/ui/theme.rs#L346)
+[src/ui/theme.rs:409](../../../src/ui/theme.rs#L409)
 
 ```rust
 pub fn premul(r: u8, g: u8, b: u8, a: u8) -> Color32
@@ -286,7 +341,7 @@ pub fn premul(r: u8, g: u8, b: u8, a: u8) -> Color32
 Straight-alpha sRGB colour, premultiplied in gamma space.
 
 ### `white_alpha`
-[src/ui/theme.rs:352](../../../src/ui/theme.rs#L352)
+[src/ui/theme.rs:415](../../../src/ui/theme.rs#L415)
 
 ```rust
 pub const fn white_alpha(a: u8) -> Color32
@@ -295,7 +350,7 @@ pub const fn white_alpha(a: u8) -> Color32
 White at alpha `a` — also the tint that draws a texture at opacity `a`.
 
 ### `install`
-[src/ui/theme.rs:356](../../../src/ui/theme.rs#L356)
+[src/ui/theme.rs:422](../../../src/ui/theme.rs#L422)
 
 ```rust
 pub fn install(ctx: &egui::Context)
@@ -305,7 +360,7 @@ Called once at startup: adds the Phosphor icon font to egui's fonts, sets text s
 for a denser look), animation timing, and the initial visuals for both light and dark OS themes.
 
 ### `apply`
-[src/ui/theme.rs:395](../../../src/ui/theme.rs#L395)
+[src/ui/theme.rs:462](../../../src/ui/theme.rs#L462)
 
 ```rust
 pub fn apply(ctx: &egui::Context, p: Palette)
@@ -314,26 +369,29 @@ pub fn apply(ctx: &egui::Context, p: Palette)
 Draw the UI in `p` from the next frame on.
 
 ### `visuals`
-[src/ui/theme.rs:404](../../../src/ui/theme.rs#L404)
+[src/ui/theme.rs:471](../../../src/ui/theme.rs#L471)
 
 ```rust
 fn visuals() -> Visuals
 ```
 
 Builds egui's `Visuals` (widget fills, strokes, selection colour, window rounding, shadows…) from the current
-palette.
+palette. Sliders get a filled rail and a flat handle. One egui quirk shapes the pressed state: egui draws
+*strong* text in the pressed widget's text colour, so that colour is the bright hover one (it has to read on the
+panel), and where it wouldn't read on the accent, a press fills with `accent_dim` instead.
 
 ### `icon_button`
-[src/ui/theme.rs:461](../../../src/ui/theme.rs#L461)
+[src/ui/theme.rs:540](../../../src/ui/theme.rs#L540)
 
 ```rust
 pub fn icon_button(ui: &mut egui::Ui, icon: &str, tooltip: &str) -> egui::Response
 ```
 
-Tooltip-decorated icon-only button. 26×22 minimum.
+Tooltip-decorated icon-only button, 28×22, with no frame until the pointer is over it (then a `bg_hover`
+fill, painted into a slot reserved before the button so it sits underneath).
 
 ### `quiet_icon_button`
-[src/ui/theme.rs:476](../../../src/ui/theme.rs#L476)
+[src/ui/theme.rs:562](../../../src/ui/theme.rs#L562)
 
 ```rust
 pub fn quiet_icon_button(ui: &mut egui::Ui, icon: &str, tooltip: &str) -> egui::Response
@@ -342,7 +400,7 @@ pub fn quiet_icon_button(ui: &mut egui::Ui, icon: &str, tooltip: &str) -> egui::
 A smaller icon button with no frame until the pointer is over it, for a row that carries several — a guide's eye, lock and magnet — so they don't crowd out the row's name.
 
 ### `icon_toggle`
-[src/ui/theme.rs:494](../../../src/ui/theme.rs#L494)
+[src/ui/theme.rs:580](../../../src/ui/theme.rs#L580)
 
 ```rust
 pub fn icon_toggle(ui: &mut egui::Ui, icon: &str, tooltip: &str, selected: bool) -> egui::Response
@@ -351,7 +409,7 @@ pub fn icon_toggle(ui: &mut egui::Ui, icon: &str, tooltip: &str, selected: bool)
 Selectable icon button used in the tool palette. When selected it shows the accent fill via the active widget visuals; an accent underline reinforces it.
 
 ### `icon_text`
-[src/ui/theme.rs:513](../../../src/ui/theme.rs#L513)
+[src/ui/theme.rs:599](../../../src/ui/theme.rs#L599)
 
 ```rust
 pub fn icon_text(icon: &str, label: &str) -> String
@@ -360,7 +418,7 @@ pub fn icon_text(icon: &str, label: &str) -> String
 An icon glyph followed by a label, as one string.
 
 ### `section_header`
-[src/ui/theme.rs:517](../../../src/ui/theme.rs#L517)
+[src/ui/theme.rs:603](../../../src/ui/theme.rs#L603)
 
 ```rust
 pub fn section_header(ui: &mut egui::Ui, icon: &str, title: &str)
@@ -372,17 +430,18 @@ Draws a panel section header: an icon and a title in the muted header style.
 
 ### `mod tests`
 
-Run with `cargo test ui::theme::tests` · 5 tests
+Run with `cargo test ui::theme::tests` · 6 tests
 
 | Test | What it checks |
 |---|---|
-| [`every_preset_reads`](../../../src/ui/theme.rs#L559) | Every preset reads. |
-| [`a_custom_scheme_made_from_a_preset_reads_too`](../../../src/ui/theme.rs#L566) | A custom scheme made from a preset reads too. |
-| [`a_custom_scheme_keeps_its_five_colours`](../../../src/ui/theme.rs#L575) | A custom scheme keeps its five colours. |
-| [`applying_a_scheme_restyles_both_slots`](../../../src/ui/theme.rs#L592) | The scheme lands in both of egui's style slots, and the accessors follow it. |
-| [`premultiplying_stays_in_gamma_space`](../../../src/ui/theme.rs#L608) | Premultiplying stays in gamma space. |
+| [`pressed_and_strong_text_read`](../../../src/ui/theme.rs#L648) | A pressed widget's text reads on its fill, and strong text, which egui draws in that colour, on the panel. |
+| [`every_preset_reads`](../../../src/ui/theme.rs#L664) | Every preset reads. |
+| [`a_custom_scheme_made_from_a_preset_reads_too`](../../../src/ui/theme.rs#L671) | A custom scheme made from a preset reads too. |
+| [`a_custom_scheme_keeps_its_five_colours`](../../../src/ui/theme.rs#L680) | A custom scheme keeps its five colours. |
+| [`applying_a_scheme_restyles_both_slots`](../../../src/ui/theme.rs#L697) | The scheme lands in both of egui's style slots, and the accessors follow it. |
+| [`premultiplying_stays_in_gamma_space`](../../../src/ui/theme.rs#L713) | Premultiplying stays in gamma space. |
 
 **Test helpers** (used only by the tests above):
 
-- [`over`](../../../src/ui/theme.rs#L532) — Opaque colour a translucent panel fill shows as over `under`.
-- [`readable`](../../../src/ui/theme.rs#L540) — Body text, muted text and the accent read on the surfaces they sit on: WCAG AA for text (4.5), and 3 for muted labels and the accent.
+- [`over`](../../../src/ui/theme.rs#L618) — Opaque colour a translucent panel fill shows as over `under`.
+- [`readable`](../../../src/ui/theme.rs#L626) — Body text, muted text and the accent read on the surfaces they sit on: WCAG AA for text (4.5), and 3 for muted labels and the accent.

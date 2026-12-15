@@ -1,6 +1,6 @@
 # `src/input/msg_hook.rs` — peeking at raw Windows messages before egui does
 
-> **Source:** [src/input/msg_hook.rs](../../../src/input/msg_hook.rs) · **Module:** `crate::input::msg_hook` · **Size:** 23 lines · Line links as of commit `9524108`
+> **Source:** [src/input/msg_hook.rs](../../../src/input/msg_hook.rs) · **Module:** `crate::input::msg_hook` · **Size:** 23 lines · Line links as of commit `37cfb3e`
 
 ## What this file is for
 
