@@ -1,6 +1,6 @@
 # `src/app/pie.rs` — opening a pie menu and picking from it
 
-> **Source:** [src/app/pie.rs](../../../src/app/pie.rs) · **Module:** `crate::app::pie` · **Size:** 590 lines · Line links as of commit `37cfb3e`
+> **Source:** [src/app/pie.rs](../../../src/app/pie.rs) · **Module:** `crate::app::pie` · **Size:** 590 lines · Line links as of commit `4b3b6f8`
 
 ## What this file is for
 

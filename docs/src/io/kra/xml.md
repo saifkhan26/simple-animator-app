@@ -1,6 +1,6 @@
 # `src/io/kra/xml.rs` — the XML parts of a .kra
 
-> **Source:** [src/io/kra/xml.rs](../../../../src/io/kra/xml.rs) · **Module:** `crate::io::kra::xml` · **Size:** 208 lines · Line links as of commit `37cfb3e`
+> **Source:** [src/io/kra/xml.rs](../../../../src/io/kra/xml.rs) · **Module:** `crate::io::kra::xml` · **Size:** 208 lines · Line links as of commit `4b3b6f8`
 
 ## What this file is for
 

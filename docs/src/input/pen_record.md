@@ -1,6 +1,6 @@
 # `src/input/pen_record.rs` — record a few seconds of pen vs. cursor positions to a CSV file
 
-> **Source:** [src/input/pen_record.rs](../../../src/input/pen_record.rs) · **Module:** `crate::input::pen_record` · **Size:** 97 lines · Line links as of commit `37cfb3e`
+> **Source:** [src/input/pen_record.rs](../../../src/input/pen_record.rs) · **Module:** `crate::input::pen_record` · **Size:** 97 lines · Line links as of commit `4b3b6f8`
 
 ## What this file is for
 
