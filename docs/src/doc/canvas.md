@@ -1,6 +1,6 @@
 # `src/doc/canvas.rs` — Pixel storage for one drawing (a cell)
 
-> **Source:** [src/doc/canvas.rs](../../../src/doc/canvas.rs) · **Module:** `crate::doc::canvas` · **Size:** 923 lines · Line links as of commit `82d81b9`
+> **Source:** [src/doc/canvas.rs](../../../src/doc/canvas.rs) · **Module:** `crate::doc::canvas` · **Size:** 953 lines · Line links as of commit `113e169`
 
 ## What this file is for
 
@@ -992,8 +992,44 @@ pub fn read_row_into(&self, y: u32, x: u32, out: &mut [u8])
 **Used by:** [`read_rect`](#canvasread_rect), [`recentered`](#canvasrecentered),
 [`oriented`](#canvasoriented); [clip.md](clip.md), [../app.md](../app.md).
 
-### `Canvas::recentered`
+### `Canvas::packed_rect`
 [src/doc/canvas.rs:572](../../../src/doc/canvas.rs#L572)
+
+```rust
+pub fn packed_rect(&self) -> DirtyRect
+```
+
+The bounds of every byte that isn't zero, empty when there are none: what this canvas holds once packed. A full canvas that has been written to is scanned for it, so ask once per `Canvas::rev`.
+
+### `Canvas::recenter_offset`
+[src/doc/canvas.rs:584](../../../src/doc/canvas.rs#L584)
+
+```rust
+fn recenter_offset(&self, new_w: u32, new_h: u32) -> (i64, i64)
+```
+
+The old origin inside a `new_w`×`new_h` canvas this one is centred in; negative when shrinking.
+
+### `Canvas::recentered_rect`
+[src/doc/canvas.rs:590](../../../src/doc/canvas.rs#L590)
+
+```rust
+fn recentered_rect(&self, held: DirtyRect, new_w: u32, new_h: u32) -> DirtyRect
+```
+
+Where `held`, a rect of this canvas, lands in its `Canvas::recentered` copy, cropped to it.
+
+### `Canvas::recentered_bytes`
+[src/doc/canvas.rs:603](../../../src/doc/canvas.rs#L603)
+
+```rust
+pub fn recentered_bytes(&self, packed: DirtyRect, new_w: u32, new_h: u32) -> u64
+```
+
+Bytes of pixels a `Canvas::recentered` copy holds, without making it. `packed` is this canvas's `Canvas::packed_rect`.
+
+### `Canvas::recentered`
+[src/doc/canvas.rs:614](../../../src/doc/canvas.rs#L614)
 
 ```rust
 pub fn recentered(&self, new_w: u32, new_h: u32) -> Canvas
@@ -1006,9 +1042,9 @@ so resizing a layer's canvas never holds its cells at full size.
 **How it works.**
 1. `ox, oy` = where the old top-left lands in the new canvas: `(new − old) / 2`, negative when
    shrinking (done in `i64` so negatives are possible).
-2. Find the rect that holds anything: the packed rect, or [`scan_bounds`](#scan_bounds) of a
-   full buffer.
-3. Shift that rect by `(ox, oy)` and clamp it to the new canvas. If nothing is left, return the
+2. Find the rect that holds anything with [`packed_rect`](#canvaspacked_rect).
+3. Shift that rect by `(ox, oy)` and clamp it to the new canvas
+   ([`recentered_rect`](#canvasrecentered_rect)). If nothing is left, return the
    blank new canvas.
 4. Allocate just that rect and fill each row with [`read_row_into`](#canvasread_row_into) from
    the matching old row, then store it as `Packed`.
@@ -1016,7 +1052,7 @@ so resizing a layer's canvas never holds its cells at full size.
 **Used by:** `recenter` in [project.md](project.md).
 
 ### `Canvas::oriented`
-[src/doc/canvas.rs:605](../../../src/doc/canvas.rs#L605)
+[src/doc/canvas.rs:635](../../../src/doc/canvas.rs#L635)
 
 ```rust
 pub fn oriented(&self, o: crate::doc::orient::Orient) -> Canvas
@@ -1037,7 +1073,7 @@ a doodle in one corner costs only the doodle. A quarter turn swaps width and hei
 **Used by:** [../app/orient.md](../app/orient.md).
 
 ### `Canvas::content_bounds`
-[src/doc/canvas.rs:632](../../../src/doc/canvas.rs#L632)
+[src/doc/canvas.rs:662](../../../src/doc/canvas.rs#L662)
 
 ```rust
 pub fn content_bounds(&self) -> Option<DirtyRect>
@@ -1052,7 +1088,7 @@ the [`ALPHA`](#const-alpha) mask.
 **Used by:** [../app.md](../app.md).
 
 ### `Canvas::is_blank`
-[src/doc/canvas.rs:648](../../../src/doc/canvas.rs#L648)
+[src/doc/canvas.rs:678](../../../src/doc/canvas.rs#L678)
 
 ```rust
 pub fn is_blank(&self) -> bool
@@ -1063,7 +1099,7 @@ Nothing drawn: no pixel has any alpha. Runs [`no_alpha`](#no_alpha) on whichever
 (`cell_is_blank`).
 
 ### `Canvas::marked`
-[src/doc/canvas.rs:662](../../../src/doc/canvas.rs#L662)
+[src/doc/canvas.rs:692](../../../src/doc/canvas.rs#L692)
 
 ```rust
 pub fn marked(width: u32, height: u32) -> Self
@@ -1072,7 +1108,7 @@ pub fn marked(width: u32, height: u32) -> Self
 A canvas with one covered pixel: a drawing, where a blank one would be a gap in the timeline.
 
 ### `Canvas::surely_blank`
-[src/doc/canvas.rs:671](../../../src/doc/canvas.rs#L671)
+[src/doc/canvas.rs:701](../../../src/doc/canvas.rs#L701)
 
 ```rust
 pub fn surely_blank(&self) -> bool
@@ -1081,7 +1117,7 @@ pub fn surely_blank(&self) -> bool
 Blank for certain without reading a pixel: packed to nothing, as a fresh or cleared canvas is. `false` only means it would take a read to tell — see `Canvas::is_blank`.
 
 ### `Canvas::clear`
-[src/doc/canvas.rs:680](../../../src/doc/canvas.rs#L680)
+[src/doc/canvas.rs:710](../../../src/doc/canvas.rs#L710)
 
 ```rust
 pub fn clear(&mut self)
@@ -1092,7 +1128,7 @@ with an empty packed one (freeing the buffer), takes a new rev, drops `unwritten
 whole canvas dirty.
 
 ### `Canvas::mark_dirty`
-[src/doc/canvas.rs:695](../../../src/doc/canvas.rs#L695)
+[src/doc/canvas.rs:725](../../../src/doc/canvas.rs#L725)
 
 ```rust
 pub fn mark_dirty(&mut self, x: u32, y: u32, w: u32, h: u32)
@@ -1140,19 +1176,19 @@ Run with `cargo test doc::canvas::tests` · 9 tests
 
 | Test | What it checks |
 |---|---|
-| [`orienting_a_packed_cell_matches_the_unpacked_one`](../../../src/doc/canvas.rs#L737) | Orienting reads only what a packed canvas holds, and must come out the same as turning the whole buffer over. |
-| [`writes_the_bytes_the_derive_wrote`](../../../src/doc/canvas.rs#L774) | Writes the bytes the derive wrote. |
-| [`reads_what_the_derive_wrote_packed`](../../../src/doc/canvas.rs#L793) | Reads what the derive wrote packed. |
-| [`packing_loses_nothing_and_reads_the_same`](../../../src/doc/canvas.rs#L810) | Packing loses nothing and reads the same. |
-| [`unpacking_ahead_of_a_write_packs_back_for_free`](../../../src/doc/canvas.rs#L838) | Unpacked ahead of a write, a canvas reads the same, keeps its rev, and packs back for free; once written, it packs as ever. |
-| [`blank_reads_the_same_however_the_pixels_are_held`](../../../src/doc/canvas.rs#L865) | Blank — a gap in the timeline — reads the same packed, unpacked ahead of a write, and written; and `surely_blank` never says yes to a drawing. |
-| [`a_blank_canvas_holds_nothing`](../../../src/doc/canvas.rs#L881) | A blank canvas holds nothing. |
-| [`pixels_that_dont_fit_the_size_are_an_error`](../../../src/doc/canvas.rs#L892) | Pixels that dont fit the size are an error. |
-| [`content_bounds_wraps_every_inked_pixel`](../../../src/doc/canvas.rs#L902) | Content bounds wraps every inked pixel. |
+| [`orienting_a_packed_cell_matches_the_unpacked_one`](../../../src/doc/canvas.rs#L767) | Orienting reads only what a packed canvas holds, and must come out the same as turning the whole buffer over. |
+| [`writes_the_bytes_the_derive_wrote`](../../../src/doc/canvas.rs#L804) | Writes the bytes the derive wrote. |
+| [`reads_what_the_derive_wrote_packed`](../../../src/doc/canvas.rs#L823) | Reads what the derive wrote packed. |
+| [`packing_loses_nothing_and_reads_the_same`](../../../src/doc/canvas.rs#L840) | Packing loses nothing and reads the same. |
+| [`unpacking_ahead_of_a_write_packs_back_for_free`](../../../src/doc/canvas.rs#L868) | Unpacked ahead of a write, a canvas reads the same, keeps its rev, and packs back for free; once written, it packs as ever. |
+| [`blank_reads_the_same_however_the_pixels_are_held`](../../../src/doc/canvas.rs#L895) | Blank — a gap in the timeline — reads the same packed, unpacked ahead of a write, and written; and `surely_blank` never says yes to a drawing. |
+| [`a_blank_canvas_holds_nothing`](../../../src/doc/canvas.rs#L911) | A blank canvas holds nothing. |
+| [`pixels_that_dont_fit_the_size_are_an_error`](../../../src/doc/canvas.rs#L922) | Pixels that dont fit the size are an error. |
+| [`content_bounds_wraps_every_inked_pixel`](../../../src/doc/canvas.rs#L932) | Content bounds wraps every inked pixel. |
 
 **Test helpers** (used only by the tests above):
 
-- [`inked`](../../../src/doc/canvas.rs#L726) — Inked.
-- [`sparse`](../../../src/doc/canvas.rs#L760) — A drawing in one corner, with colour under zero alpha around it.
+- [`inked`](../../../src/doc/canvas.rs#L756) — Inked.
+- [`sparse`](../../../src/doc/canvas.rs#L790) — A drawing in one corner, with colour under zero alpha around it.
 
-**Test-only types and constants:** [`Derived`](../../../src/doc/canvas.rs#L720)
+**Test-only types and constants:** [`Derived`](../../../src/doc/canvas.rs#L750)
