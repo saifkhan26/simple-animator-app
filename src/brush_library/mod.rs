@@ -627,11 +627,12 @@ impl BrushLibrary {
         let base_id = NEW_BRUSH_BASE;
         let base = self.preset(base_id).ok_or_else(|| anyhow::anyhow!("no preset `{base_id}`"))?;
         let mut o = Vec::new();
-        // At NEW_BRUSH_SIZE across to start with, whatever the picture's
-        // size: the size slider takes it from there.
+        // NEW_BRUSH_SIZE thick to start with, whatever the picture's size:
+        // the size slider takes it from there. The tip lies along the
+        // stroke, so its height is what lies across it.
         let dir = self.user_tips().ok_or_else(|| anyhow::anyhow!("there is no brushes folder"))?;
-        let (w, h) = image::image_dimensions(dir.join(tip))?;
-        let scale = NEW_BRUSH_SIZE / w.max(h).max(1) as f64;
+        let (_, h) = image::image_dimensions(dir.join(tip))?;
+        let scale = NEW_BRUSH_SIZE / h.max(1) as f64;
         let def = edit::bitmap_tip_definition(tip, "0.08", "0", "1");
         let def = edit::set_attr(&def, "Brush", "scale", &edit::num(scale));
         edit::set(&base, &mut o, "brush_definition", def);
@@ -835,6 +836,69 @@ pub(crate) mod tests {
         settle(&mut lib);
         assert_eq!(lib.entry(&id).unwrap().status, Status::Ready);
         assert!(lib.entries.iter().all(|e| !e.id.contains(".tips")), "the tips folder is not a brush");
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// How thick a full-pressure stroke of `brush` at `diameter` is, from
+    /// `a` to `b` on a 300 px canvas: the painted run across its middle,
+    /// measured square to the stroke.
+    fn stroke_thickness(brush: Arc<PixelBrush>, diameter: f64, a: (f32, f32), b: (f32, f32)) -> f32 {
+        use crate::doc::canvas::Canvas;
+        use crate::input::pointer::PointerSample;
+        use crate::tools::ribbon::StrokeWorkspace;
+        use crate::tools::stroke::StrokeBuilder;
+        use crate::tools::{ActiveTool, BrushMode, SmoothingOptions};
+        let size = 300;
+        let mut c = Canvas::new(size, size);
+        let settings = BrushSettings {
+            mode: BrushMode::Krita,
+            radius: (diameter / 2.0) as f32,
+            color: [20, 20, 20, 255],
+            ..BrushSettings::default()
+        };
+        let pre = c.pixels().into_owned();
+        let mut ws = StrokeWorkspace::new();
+        ws.begin(size, size, &settings);
+        let mut s = StrokeBuilder::new_with_krita(settings, ActiveTool::PENCIL, 1.0, SmoothingOptions::default(), brush);
+        for i in 0..=80 {
+            let t = i as f32 / 80.0;
+            let mut sample = PointerSample::at(a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, 1.0);
+            sample.time_ms = i as f64 * 8.0;
+            s.push(sample);
+            s.flush(&mut c, &mut ws, &pre);
+        }
+        s.finish(&mut c, &mut ws, &pre);
+        // Along the line through the middle, square to the stroke.
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let len = (dx * dx + dy * dy).sqrt();
+        let (nx, ny) = (-dy / len, dx / len);
+        let (mx, my) = ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
+        let px = c.pixels();
+        let painted = (-140..=140)
+            .map(|k| k as f32 * 0.5)
+            .filter(|&d| {
+                let (x, y) = ((mx + nx * d) as u32, (my + ny * d) as u32);
+                x < size && y < size && px[((y * size + x) * 4 + 3) as usize] >= 128
+            })
+            .count();
+        painted as f32 * 0.5
+    }
+
+    /// A new brush's size is how thick it paints: a tip that turns with
+    /// the stroke lies along it, so its side across the stroke is the one
+    /// the size sets, whichever way the stroke goes.
+    #[test]
+    fn a_turning_tip_s_size_is_the_stroke_s_thickness() {
+        let root = crate::brush_library::import::tests::tmp("turn-size");
+        let mut lib = BrushLibrary::new(Some(root.clone()));
+        // A flat smudge, four times wider than high, as a stroke sample is.
+        let tip = lib.add_tip("smudge", &image::GrayImage::from_pixel(160, 40, image::Luma([255]))).unwrap();
+        let id = lib.new_brush("Smudge", &tip).unwrap();
+        let b = lib.brush(&id).unwrap();
+        for (a, z) in [((150.0, 40.0), (150.0, 260.0)), ((40.0, 150.0), (260.0, 150.0)), ((60.0, 240.0), (240.0, 60.0))] {
+            let t = stroke_thickness(b.clone(), 24.0, a, z);
+            assert!((t - 24.0).abs() <= 3.0, "{a:?} to {z:?}: {t} px thick at size 24");
+        }
         std::fs::remove_dir_all(&root).ok();
     }
 

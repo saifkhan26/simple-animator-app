@@ -460,20 +460,57 @@ impl PixelBrush {
         })
     }
 
-    /// The preset's own brush size, in pixels.
+    /// The preset's own brush size, in pixels: for a picture tip, the
+    /// side of it the size measures ([`Self::sized_side`]).
     pub fn diameter(&self) -> f64 {
         match &self.tip {
             Tip::Png(t) => {
                 let (w, h) = t.size();
-                w.max(h) as f64 * self.tip_scale
+                self.sized_side(w, h) * self.tip_scale
             }
             // A pipe's size is its first cell's.
             Tip::Pipe { cells, .. } => {
                 let (w, h) = cells[0].size();
-                w.max(h) as f64 * self.tip_scale
+                self.sized_side(w, h) * self.tip_scale
             }
             Tip::Auto(d) => d.diameter,
         }
+    }
+
+    /// The side of a `w` × `h` picture tip that the brush's size measures.
+    /// For a tip that turns with the stroke it is the tip's extent across
+    /// the stroke, as that is how thick it paints: a flat smudge lying
+    /// along the stroke is a size as high as it is. For any other tip it is
+    /// the longer side.
+    fn sized_side(&self, w: i32, h: i32) -> f64 {
+        let (w, h) = (w as f64, h as f64);
+        match self.angle_to_stroke() {
+            Some(a) => w * a.sin().abs() + h * a.cos().abs(),
+            None => w.max(h),
+        }
+    }
+
+    /// The angle a dab keeps to the way the stroke goes, radians, when its
+    /// rotation follows the drawing direction and nothing else (pressure,
+    /// tilt …) turns it further. `None` for a tip that keeps its own angle.
+    fn angle_to_stroke(&self) -> Option<f64> {
+        use std::f64::consts::{FRAC_PI_2, PI, TAU};
+        if !self.rotation.checked {
+            return None;
+        }
+        let at = |drawing_angle: f64, pressure: f64, x_tilt: f64| {
+            let info = PaintInfo { pressure, drawing_angle, x_tilt, ..Default::default() };
+            sensors::rotation(&self.rotation, &info) + drawing_angle
+        };
+        let a = at(0.0, 1.0, 0.0);
+        let same = |b: f64| {
+            let d = (b - a).rem_euclid(TAU);
+            d.min(TAU - d) < 1e-6
+        };
+        [(FRAC_PI_2, 1.0, 0.0), (PI, 0.3, 30.0), (-2.0, 0.6, -45.0)]
+            .into_iter()
+            .all(|(t, p, x)| same(at(t, p, x)))
+            .then_some(a)
     }
 
     /// `KisBrush::scale` for a brush `diameter` pixels across. At the
@@ -490,7 +527,7 @@ impl PixelBrush {
         if (diameter - self.diameter()).abs() < 0.01 {
             self.tip_scale
         } else {
-            diameter / w.max(h) as f64
+            diameter / self.sized_side(w, h)
         }
     }
 
