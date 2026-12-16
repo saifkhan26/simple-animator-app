@@ -5476,15 +5476,18 @@ fn layer_canvas_section(state: &mut AppState, ui: &mut egui::Ui) {
             state.expand_cfg = Some((li, state.project.width, state.project.height));
         }
     });
-    let cells = state.active_layer_cell_count().max(1);
-    let mb = (ew as u64 * eh as u64 * 4 * cells as u64) as f64 / (1024.0 * 1024.0);
-    ui.label(
-        egui::RichText::new(format!(
-            "now {cur_w}×{cur_h} · {cells} cell(s) · resize costs {mb:.0} MB"
-        ))
-        .color(theme::text_muted())
-        .size(10.5),
-    );
+    let changed = (ew, eh) != (cur_w, cur_h);
+    let muted = |text: String| egui::RichText::new(text).color(theme::text_muted()).size(10.5);
+    let cells = state.active_layer_cell_count();
+    ui.label(muted(format!("now {cur_w}×{cur_h} · {cells} cell(s)")));
+    if changed {
+        let mb = state.layer_resize_bytes(ew, eh) as f64 / (1024.0 * 1024.0);
+        ui.label(muted(format!("resize costs about {:.0} MB", mb.ceil()))).on_hover_text(
+            "Memory for a copy of each drawing on this layer, which undo needs, and for \
+             painting on one of them at the new size.\n\n\
+             Empty canvas around a drawing takes none.",
+        );
+    }
     if ew == max || eh == max {
         ui.label(
             egui::RichText::new(format!("GPU limit: {max} px per side"))
@@ -5492,7 +5495,6 @@ fn layer_canvas_section(state: &mut AppState, ui: &mut egui::Ui) {
                 .size(10.5),
         );
     }
-    let changed = (ew, eh) != (cur_w, cur_h);
     if ui
         .add_enabled(
             changed,
@@ -16099,6 +16101,29 @@ mod layers_panel_tests {
         let clean = state.project.layers.iter().position(|l| l.name == "Alpha clean").expect("added");
         assert_eq!(state.project.layers[clean].keys_from, Some(alpha));
         assert!(!text_rects(&shapes, "Alpha").is_empty());
+    }
+
+    /// The Layer canvas section says what a resize costs once there is one
+    /// to make, going by what's drawn rather than by whole cells.
+    #[test]
+    fn the_layer_canvas_section_says_what_a_resize_costs() {
+        let (mut state, ctx, _) = setup();
+        let mut costs = |size: Option<(u32, u32)>| {
+            let li = state.project.current_layer;
+            state.expand_cfg = size.map(|(w, h)| (li, w, h));
+            let raw = egui::RawInput {
+                screen_rect: Some(SCREEN),
+                ..Default::default()
+            };
+            let out = ctx.run(raw, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| layer_canvas_section(&mut state, ui));
+            });
+            let says = |t: &str| !text_rects(&out.shapes, t).is_empty();
+            (says("resize costs"), says("resize costs about 1 MB"))
+        };
+        assert_eq!(costs(None), (false, false), "nothing to resize");
+        let (w, h) = (1280, 720);
+        assert_eq!(costs(Some((w, h + 1))), (true, true), "one more row, next to nothing");
     }
 
     #[test]

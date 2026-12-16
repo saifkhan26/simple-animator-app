@@ -1920,6 +1920,10 @@ pub struct AppState {
     /// Edit buffer for the "expand layer canvas" fields: `(layer, w, h)`.
     /// `None` (or a stale layer) means prefill from the active layer's size.
     pub expand_cfg: Option<(usize, u32, u32)>,
+    /// [`Canvas::packed_rect`] of the active layer's cells and the rev each
+    /// was read at, so [`Self::layer_resize_bytes`], asked every frame, scans
+    /// a drawing once per edit.
+    resize_rects: HashMap<CellId, (u64, DirtyRect)>,
 
     /// Layer selected before the current one, for the "jump back" shortcut.
     /// Maintained by `track_layer_change` rather than by every site that
@@ -2281,6 +2285,7 @@ impl AppState {
             last_camera_size: prefs.last_camera_size,
             show_layer_bounds: prefs.show_layer_bounds,
             expand_cfg: None,
+            resize_rects: HashMap::new(),
             prev_layer: None,
             layer_watch: (0, 1),
             layer_watch_uid: None,
@@ -4518,8 +4523,8 @@ impl AppState {
         });
     }
 
-    /// Cell size the active layer draws into, and how many cells a resize would
-    /// touch — the Layers panel shows both so the memory cost is visible.
+    /// Cell size the active layer draws into, shown in the Layers panel with
+    /// how many cells it has and what resizing them takes.
     pub fn active_layer_cell_size(&self) -> (u32, u32) {
         self.project
             .layers
@@ -4530,6 +4535,35 @@ impl AppState {
 
     pub fn active_layer_cell_count(&self) -> usize {
         self.project.layer_cell_ids(self.project.current_layer).len()
+    }
+
+    /// Bytes of memory that resizing the active layer's canvas to `w`×`h`
+    /// adds: a copy of each of its drawings, only as big as what's drawn (undo
+    /// keeps the originals), and, growing, the rest of the whole-canvas
+    /// buffers that painting on one of them takes.
+    pub fn layer_resize_bytes(&mut self, w: u32, h: u32) -> u64 {
+        /// Bytes a canvas pixel takes while painting: the cell, its snapshot
+        /// from before the stroke, and the stroke's coverage.
+        const PAINT: u64 = 4 + 4 + 2;
+        let px = |(w, h): (u32, u32)| w as u64 * h as u64;
+        let grown = px((w, h)).saturating_sub(px(self.active_layer_cell_size()));
+        // Rebuilt from the last, so it only ever holds this layer's cells.
+        let known = std::mem::take(&mut self.resize_rects);
+        let mut copies = 0;
+        for id in self.project.layer_cell_ids(self.project.current_layer) {
+            let Some(c) = self.project.cell(id) else {
+                continue;
+            };
+            let read = match known.get(&id) {
+                // An edit under way changes it every frame: the last read
+                // does until it lands.
+                Some(&(rev, r)) if rev == c.rev() || self.stroke_pre_live => (rev, r),
+                _ => (c.rev(), c.packed_rect()),
+            };
+            copies += c.recentered_bytes(read.1, w, h);
+            self.resize_rects.insert(id, read);
+        }
+        copies + grown * PAINT
     }
 
     /// Grow the active layer's drawable buffer, so its artwork can extend past
@@ -4549,10 +4583,16 @@ impl AppState {
             return;
         }
         // The buffers themselves: the re-pad swaps in new ones, so holding
-        // these costs nothing beyond what the layer already had.
-        let before: Vec<(CellId, Arc<Canvas>)> = self
-            .project
-            .layer_cell_ids(layer)
+        // these costs nothing beyond what the layer already had. Packed
+        // first: nothing packs them once only the undo step has them, and the
+        // drawing being worked on is whole.
+        let ids = self.project.layer_cell_ids(layer);
+        for &id in &ids {
+            if let Some(c) = self.project.cells.get_mut(id).and_then(Arc::get_mut) {
+                c.pack();
+            }
+        }
+        let before: Vec<(CellId, Arc<Canvas>)> = ids
             .into_iter()
             .filter_map(|id| self.project.cells.get(id).map(|c| (id, Arc::clone(c))))
             .collect();
@@ -13103,6 +13143,41 @@ mod tests {
         let again = sync(&mut st, &ctx);
         assert_eq!(image(&again), before);
         assert_eq!(crate::io::composite::flatten_frame(&st.project, 0).into_pixels(), flat);
+    }
+
+    /// What the Layers panel says a resize costs is what it takes: the new
+    /// drawings, and painting on one at the new size. The undo step keeps
+    /// only what was drawn, too.
+    #[test]
+    fn a_layer_resize_costs_what_the_panel_says() {
+        let mut st = AppState::for_test();
+        ink(&mut st, 0, rect(100, 50, 120, 60));
+        st.project.add_frame();
+        st.project.goto(1);
+        st.project.insert_blank_key_here();
+        let second = st.project.resolved_current().expect("keyed");
+        ink(&mut st, second, rect(0, 0, 200, 100));
+        assert!(!st.project.cells[second].is_packed(), "drawn on, so whole");
+
+        let drawn = (20 * 10 + 200 * 100) * 4;
+        assert_eq!(st.layer_resize_bytes(1280, 720), drawn);
+        let grown = 2560 * 1440 - 1280 * 720;
+        assert_eq!(st.layer_resize_bytes(2560, 1440), drawn + grown * 10);
+        // Cropped: 140 off the left, 110 off the top.
+        assert_eq!(st.layer_resize_bytes(1000, 500), 0);
+        assert_eq!(st.layer_resize_bytes(1180, 720), 150 * 100 * 4 + 20 * 10 * 4);
+        // Drawn on since it was read: read again.
+        ink(&mut st, second, rect(0, 100, 200, 110));
+        let drawn = (20 * 10 + 200 * 110) * 4;
+        assert_eq!(st.layer_resize_bytes(1280, 720), drawn);
+
+        st.expand_active_layer_canvas(2560, 1440);
+        let held = |cs: &[&Arc<Canvas>]| cs.iter().map(|c| c.heap_bytes() as u64).sum::<u64>();
+        let now: Vec<_> = st.project.layer_cell_ids(0).into_iter().map(|id| &st.project.cells[id]).collect();
+        assert_eq!(held(&now), drawn);
+        st.undo();
+        let back: Vec<_> = st.project.layer_cell_ids(0).into_iter().map(|id| &st.project.cells[id]).collect();
+        assert_eq!(held(&back), drawn, "undo kept the drawings, not whole canvases");
     }
 
     /// The packer never takes the buffer out from under a stroke.

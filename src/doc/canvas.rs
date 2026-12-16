@@ -566,25 +566,55 @@ impl Canvas {
         out[(b - x) as usize * 4..].fill(0);
     }
 
+    /// The bounds of every byte that isn't zero, empty when there are none:
+    /// what this canvas holds once packed. A full canvas that has been
+    /// written to is scanned for it, so ask once per [`Canvas::rev`].
+    pub fn packed_rect(&self) -> DirtyRect {
+        if let Some((rect, _)) = self.unwritten() {
+            return rect;
+        }
+        match &self.store {
+            Store::Packed { rect, .. } => *rect,
+            Store::Full(p) => scan_bounds(p, self.width as usize, !0).unwrap_or(EMPTY),
+        }
+    }
+
+    /// The old origin inside a `new_w`×`new_h` canvas this one is centred
+    /// in; negative when shrinking.
+    fn recenter_offset(&self, new_w: u32, new_h: u32) -> (i64, i64) {
+        ((new_w as i64 - self.width as i64) / 2, (new_h as i64 - self.height as i64) / 2)
+    }
+
+    /// Where `held`, a rect of this canvas, lands in its
+    /// [`Canvas::recentered`] copy, cropped to it.
+    fn recentered_rect(&self, held: DirtyRect, new_w: u32, new_h: u32) -> DirtyRect {
+        let (ox, oy) = self.recenter_offset(new_w, new_h);
+        let clamp = |v: i64, hi: u32| v.clamp(0, hi as i64) as u32;
+        DirtyRect {
+            min_x: clamp(held.min_x as i64 + ox, new_w),
+            min_y: clamp(held.min_y as i64 + oy, new_h),
+            max_x: clamp(held.max_x as i64 + ox, new_w),
+            max_y: clamp(held.max_y as i64 + oy, new_h),
+        }
+    }
+
+    /// Bytes of pixels a [`Canvas::recentered`] copy holds, without making
+    /// it. `packed` is this canvas's [`Canvas::packed_rect`].
+    pub fn recentered_bytes(&self, packed: DirtyRect, new_w: u32, new_h: u32) -> u64 {
+        let r = self.recentered_rect(packed, new_w, new_h);
+        if r.is_empty() {
+            return 0;
+        }
+        (r.max_x - r.min_x) as u64 * (r.max_y - r.min_y) as u64 * 4
+    }
+
     /// A `new_w`×`new_h` copy with the drawing kept centred: grown, it gains
     /// a clear margin; shrunk, the edges are cropped. Packed, whatever this
     /// one was — so re-sizing a layer's canvas never holds its cells whole.
     pub fn recentered(&self, new_w: u32, new_h: u32) -> Canvas {
         let mut out = Canvas::new(new_w, new_h);
-        // The old origin inside the new canvas; negative when shrinking.
-        let ox = (new_w as i64 - self.width as i64) / 2;
-        let oy = (new_h as i64 - self.height as i64) / 2;
-        let held = match &self.store {
-            Store::Packed { rect, .. } => *rect,
-            Store::Full(p) => scan_bounds(p, self.width as usize, !0).unwrap_or(EMPTY),
-        };
-        let clamp = |v: i64, hi: u32| v.clamp(0, hi as i64) as u32;
-        let rect = DirtyRect {
-            min_x: clamp(held.min_x as i64 + ox, new_w),
-            min_y: clamp(held.min_y as i64 + oy, new_h),
-            max_x: clamp(held.max_x as i64 + ox, new_w),
-            max_y: clamp(held.max_y as i64 + oy, new_h),
-        };
+        let (ox, oy) = self.recenter_offset(new_w, new_h);
+        let rect = self.recentered_rect(self.packed_rect(), new_w, new_h);
         if rect.is_empty() {
             return out;
         }
