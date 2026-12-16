@@ -1,6 +1,6 @@
 # `src/tools/krita/mod.rs` — Krita's pixel brush engine, ported
 
-> **Source:** [src/tools/krita/mod.rs](../../../../src/tools/krita/mod.rs) · **Module:** `crate::tools::krita` · **Size:** 1962 lines · Line links as of commit `82d81b9`
+> **Source:** [src/tools/krita/mod.rs](../../../../src/tools/krita/mod.rs) · **Module:** `crate::tools::krita` · **Size:** 1999 lines · Line links as of commit `3f5dd81`
 
 ## What this file is for
 
@@ -201,7 +201,7 @@ Krita options a preset may only carry switched off (features this port doesn't p
 Where a preset's tip files come from if the preset doesn't embed them.
 
 ### `struct DabRequest`
-[src/tools/krita/mod.rs:585](../../../../src/tools/krita/mod.rs#L585)
+[src/tools/krita/mod.rs:622](../../../../src/tools/krita/mod.rs#L622)
 
 What the stroke asked for at one dab position, decided when the path walker reaches it and painted when the stroke next flushes.
 
@@ -219,7 +219,7 @@ What the stroke asked for at one dab position, decided when the path walker reac
 | `color` | `[u8; 3]` | The paint colour, after colour jitter. |
 
 ### `struct MirrorProps`
-[src/tools/krita/mod.rs:606](../../../../src/tools/krita/mod.rs#L606)
+[src/tools/krita/mod.rs:643](../../../../src/tools/krita/mod.rs#L643)
 
 `MirrorProperties`: flip the dab this way and that, and whether that turns its coordinate system over (one axis, not both).
 
@@ -230,7 +230,7 @@ What the stroke asked for at one dab position, decided when the path walker reac
 | `flipped` | `bool` | Exactly one of the two: the dab's rotation runs the other way. |
 
 ### `struct DabParams`
-[src/tools/krita/mod.rs:614](../../../../src/tools/krita/mod.rs#L614)
+[src/tools/krita/mod.rs:651](../../../../src/tools/krita/mod.rs#L651)
 
 `SavedDabParameters`: what decides whether the last mask can be reused.
 
@@ -249,7 +249,7 @@ What the stroke asked for at one dab position, decided when the path walker reac
 | `mirror_v` | `bool` | The same, top to bottom. |
 
 ### `struct CachedDab`
-[src/tools/krita/mod.rs:647](../../../../src/tools/krita/mod.rs#L647)
+[src/tools/krita/mod.rs:684](../../../../src/tools/krita/mod.rs#L684)
 
 The last mask generated, before texture: Krita's "original device".
 
@@ -261,7 +261,7 @@ The last mask generated, before texture: Krita's "original device".
 | `h` | `usize` | Mask height. |
 
 ### `struct KritaStroke`
-[src/tools/krita/mod.rs:655](../../../../src/tools/krita/mod.rs#L655)
+[src/tools/krita/mod.rs:692](../../../../src/tools/krita/mod.rs#L692)
 
 One stroke with a Krita brush.
 
@@ -366,16 +366,37 @@ Builds a `PixelBrush` from a parsed preset: checks every option is supported (or
 wash/erase modes. Errors explain what isn't supported.
 
 ### `PixelBrush::diameter`
-[src/tools/krita/mod.rs:464](../../../../src/tools/krita/mod.rs#L464)
+[src/tools/krita/mod.rs:465](../../../../src/tools/krita/mod.rs#L465)
 
 ```rust
 pub fn diameter(&self) -> f64
 ```
 
-The preset's own brush size, in pixels.
+The preset's own brush size, in pixels. For a picture tip (or a pipe's first cell) it is the tip's
+[`sized_side`](#pixelbrushsized_side) times the preset's scale, so a tip that turns with the stroke is sized by
+how thick it paints, not by its longer side. [`brush_scale`](#pixelbrushbrush_scale) divides by the same side, so
+the size slider and the preset agree.
+
+### `PixelBrush::sized_side`
+[src/tools/krita/mod.rs:485](../../../../src/tools/krita/mod.rs#L485)
+
+```rust
+fn sized_side(&self, w: i32, h: i32) -> f64
+```
+
+The side of a `w` × `h` picture tip that the brush's size measures. For a tip that turns with the stroke it is the tip's extent across the stroke, as that is how thick it paints: a flat smudge lying along the stroke is a size as high as it is. For any other tip it is the longer side.
+
+### `PixelBrush::angle_to_stroke`
+[src/tools/krita/mod.rs:496](../../../../src/tools/krita/mod.rs#L496)
+
+```rust
+fn angle_to_stroke(&self) -> Option<f64>
+```
+
+The angle a dab keeps to the way the stroke goes, radians, when its rotation follows the drawing direction and nothing else (pressure, tilt …) turns it further. `None` for a tip that keeps its own angle.
 
 ### `PixelBrush::brush_scale`
-[src/tools/krita/mod.rs:483](../../../../src/tools/krita/mod.rs#L483)
+[src/tools/krita/mod.rs:520](../../../../src/tools/krita/mod.rs#L520)
 
 ```rust
 fn brush_scale(&self, diameter: f64) -> f64
@@ -384,7 +405,7 @@ fn brush_scale(&self, diameter: f64) -> f64
 `KisBrush::scale` for a brush `diameter` pixels across. At the preset's own size this is the preset's scale, not one recomputed from a rounded diameter, so an untouched brush is the preset. An auto tip is resized through its generator instead, so its scale stays 1.
 
 ### `PixelBrush::outline`
-[src/tools/krita/mod.rs:508](../../../../src/tools/krita/mod.rs#L508)
+[src/tools/krita/mod.rs:545](../../../../src/tools/krita/mod.rs#L545)
 
 ```rust
 pub fn outline(
@@ -404,7 +425,7 @@ The brush outline for the pen as it is now: the tip's footprint, sized and turne
 ## Free functions
 
 ### `off_option`
-[src/tools/krita/mod.rs:545](../../../../src/tools/krita/mod.rs#L545)
+[src/tools/krita/mod.rs:582](../../../../src/tools/krita/mod.rs#L582)
 
 ```rust
 fn off_option(spec: &options::OptionSpec) -> CurveOption
@@ -413,7 +434,7 @@ fn off_option(spec: &options::OptionSpec) -> CurveOption
 A checkable option the preset leaves off.
 
 ### `kpp_base64`
-[src/tools/krita/mod.rs:558](../../../../src/tools/krita/mod.rs#L558)
+[src/tools/krita/mod.rs:595](../../../../src/tools/krita/mod.rs#L595)
 
 ```rust
 fn kpp_base64(text: &[u8]) -> Vec<u8>
@@ -424,7 +445,7 @@ Decodes base64 text embedded in a preset (Krita stores some resources that way).
 ## `impl DabParams`
 
 ### `DabParams::matches`
-[src/tools/krita/mod.rs:631](../../../../src/tools/krita/mod.rs#L631)
+[src/tools/krita/mod.rs:668](../../../../src/tools/krita/mod.rs#L668)
 
 ```rust
 fn matches(&self, last: &DabParams, prec: &Precision) -> bool
@@ -435,7 +456,7 @@ Whether the last mask can be reused for these parameters under the precision lim
 ## Free functions
 
 ### `mix_krita`
-[src/tools/krita/mod.rs:698](../../../../src/tools/krita/mod.rs#L698)
+[src/tools/krita/mod.rs:735](../../../../src/tools/krita/mod.rs#L735)
 
 ```rust
 fn mix_krita(t: f64, a: &PointerSample, b: &PointerSample) -> PointerSample
@@ -444,7 +465,7 @@ fn mix_krita(t: f64, a: &PointerSample, b: &PointerSample) -> PointerSample
 `KisPaintInformation::mix(t, pi1, pi2)`: pressure, tilt, tangential pressure, speed and time lerped in double precision, barrel rotation the short way round.
 
 ### `qt_tilt`
-[src/tools/krita/mod.rs:723](../../../../src/tools/krita/mod.rs#L723)
+[src/tools/krita/mod.rs:760](../../../../src/tools/krita/mod.rs#L760)
 
 ```rust
 pub fn qt_tilt(t: f32) -> f32
@@ -453,7 +474,7 @@ pub fn qt_tilt(t: f32) -> f32
 Qt hands tilt to Krita in whole degrees, truncated.
 
 ### `split`
-[src/tools/krita/mod.rs:728](../../../../src/tools/krita/mod.rs#L728)
+[src/tools/krita/mod.rs:765](../../../../src/tools/krita/mod.rs#L765)
 
 ```rust
 fn split(c: f64) -> (i32, f64)
@@ -462,7 +483,7 @@ fn split(c: f64) -> (i32, f64)
 `KisPaintOp::splitCoordinate`.
 
 ### `mirror_mask`
-[src/tools/krita/mod.rs:734](../../../../src/tools/krita/mod.rs#L734)
+[src/tools/krita/mod.rs:771](../../../../src/tools/krita/mod.rs#L771)
 
 ```rust
 fn mirror_mask(alpha: &mut [u8], w: usize, h: usize, horizontal: bool, vertical: bool)
@@ -473,7 +494,7 @@ fn mirror_mask(alpha: &mut [u8], w: usize, h: usize, horizontal: bool, vertical:
 ## `impl KritaStroke`
 
 ### `KritaStroke::new`
-[src/tools/krita/mod.rs:751](../../../../src/tools/krita/mod.rs#L751)
+[src/tools/krita/mod.rs:788](../../../../src/tools/krita/mod.rs#L788)
 
 ```rust
 pub fn new(
@@ -490,7 +511,7 @@ pub fn new(
 `diameter` is the brush size in canvas pixels, `rotation_deg` the view's rotation, positive clockwise on screen.
 
 ### `KritaStroke::set_copies`
-[src/tools/krita/mod.rs:794](../../../../src/tools/krita/mod.rs#L794)
+[src/tools/krita/mod.rs:831](../../../../src/tools/krita/mod.rs#L831)
 
 ```rust
 pub fn set_copies(&mut self, copies: Vec<crate::tools::symmetry::Affine>)
@@ -499,7 +520,7 @@ pub fn set_copies(&mut self, copies: Vec<crate::tools::symmetry::Affine>)
 Paint every dab through each of `copies` as well (cell space).
 
 ### `KritaStroke::through`
-[src/tools/krita/mod.rs:800](../../../../src/tools/krita/mod.rs#L800)
+[src/tools/krita/mod.rs:837](../../../../src/tools/krita/mod.rs#L837)
 
 ```rust
 fn through(&self, req: &DabRequest, k: usize) -> DabRequest
@@ -508,7 +529,7 @@ fn through(&self, req: &DabRequest, k: usize) -> DabRequest
 The request `req` makes through copy `k` (0 is the stroke itself).
 
 ### `KritaStroke::start`
-[src/tools/krita/mod.rs:818](../../../../src/tools/krita/mod.rs#L818)
+[src/tools/krita/mod.rs:855](../../../../src/tools/krita/mod.rs#L855)
 
 ```rust
 pub fn start(&mut self, s: &PointerSample)
@@ -517,7 +538,7 @@ pub fn start(&mut self, s: &PointerSample)
 Pen-down at `s`: the history starts there. Krita's starting angle comes from the hover path before the press, which the app does not keep; it only shows if the first dab lands exactly on the press.
 
 ### `KritaStroke::seed`
-[src/tools/krita/mod.rs:824](../../../../src/tools/krita/mod.rs#L824)
+[src/tools/krita/mod.rs:861](../../../../src/tools/krita/mod.rs#L861)
 
 ```rust
 pub fn seed(&mut self, seed: u32)
@@ -526,7 +547,7 @@ pub fn seed(&mut self, seed: u32)
 Fix the stroke's random source, so a test sees the same stroke twice.
 
 ### `KritaStroke::png`
-[src/tools/krita/mod.rs:834](../../../../src/tools/krita/mod.rs#L834)
+[src/tools/krita/mod.rs:871](../../../../src/tools/krita/mod.rs#L871)
 
 ```rust
 fn png(&self) -> &PngTip
@@ -535,7 +556,7 @@ fn png(&self) -> &PngTip
 The bitmap tip in use: the tip, or the pipe's current cell.
 
 ### `KritaStroke::png_cell`
-[src/tools/krita/mod.rs:838](../../../../src/tools/krita/mod.rs#L838)
+[src/tools/krita/mod.rs:875](../../../../src/tools/krita/mod.rs#L875)
 
 ```rust
 fn png_cell(&self, cell: usize) -> &PngTip
@@ -544,7 +565,7 @@ fn png_cell(&self, cell: usize) -> &PngTip
 The bitmap tip for pipe cell `cell` (or the single tip).
 
 ### `KritaStroke::tip_size`
-[src/tools/krita/mod.rs:847](../../../../src/tools/krita/mod.rs#L847)
+[src/tools/krita/mod.rs:884](../../../../src/tools/krita/mod.rs#L884)
 
 ```rust
 fn tip_size(&self) -> (i32, i32)
@@ -553,7 +574,7 @@ fn tip_size(&self) -> (i32, i32)
 `KisBrush::width` / `height`: a pipe's are its first cell's.
 
 ### `KritaStroke::characteristic_size`
-[src/tools/krita/mod.rs:854](../../../../src/tools/krita/mod.rs#L854)
+[src/tools/krita/mod.rs:891](../../../../src/tools/krita/mod.rs#L891)
 
 ```rust
 fn characteristic_size(&self, shape: DabShape) -> (f64, f64)
@@ -562,7 +583,7 @@ fn characteristic_size(&self, shape: DabShape) -> (f64, f64)
 The tip's characteristic size for a dab shape (Krita's `characteristicSize`), used for spacing.
 
 ### `KritaStroke::hot_spot`
-[src/tools/krita/mod.rs:861](../../../../src/tools/krita/mod.rs#L861)
+[src/tools/krita/mod.rs:898](../../../../src/tools/krita/mod.rs#L898)
 
 ```rust
 fn hot_spot(&self, shape: DabShape) -> (f64, f64)
@@ -571,7 +592,7 @@ fn hot_spot(&self, shape: DabShape) -> (f64, f64)
 The tip's hot spot (anchor point) for a dab shape.
 
 ### `KritaStroke::mask_size`
-[src/tools/krita/mod.rs:868](../../../../src/tools/krita/mod.rs#L868)
+[src/tools/krita/mod.rs:905](../../../../src/tools/krita/mod.rs#L905)
 
 ```rust
 fn mask_size(&self, shape: DabShape, sub_x: f64, sub_y: f64) -> (i32, i32)
@@ -580,7 +601,7 @@ fn mask_size(&self, shape: DabShape, sub_x: f64, sub_y: f64) -> (i32, i32)
 The pixel size of the dab mask for a shape and sub-pixel offset.
 
 ### `KritaStroke::tip_mask`
-[src/tools/krita/mod.rs:875](../../../../src/tools/krita/mod.rs#L875)
+[src/tools/krita/mod.rs:912](../../../../src/tools/krita/mod.rs#L912)
 
 ```rust
 fn tip_mask(&self, shape: DabShape, sub_x: f64, sub_y: f64, softness: f64) -> (Vec<u8>, usize, usize)
@@ -589,7 +610,7 @@ fn tip_mask(&self, shape: DabShape, sub_x: f64, sub_y: f64, softness: f64) -> (V
 Generates the dab's alpha mask from the tip for a shape, sub-pixel offset and softness.
 
 ### `KritaStroke::supports_caching`
-[src/tools/krita/mod.rs:882](../../../../src/tools/krita/mod.rs#L882)
+[src/tools/krita/mod.rs:919](../../../../src/tools/krita/mod.rs#L919)
 
 ```rust
 fn supports_caching(&self) -> bool
@@ -598,7 +619,7 @@ fn supports_caching(&self) -> bool
 Whether masks may be reused (not for pipes or anything random per dab).
 
 ### `KritaStroke::brush`
-[src/tools/krita/mod.rs:887](../../../../src/tools/krita/mod.rs#L887)
+[src/tools/krita/mod.rs:924](../../../../src/tools/krita/mod.rs#L924)
 
 ```rust
 pub fn brush(&self) -> &Arc<PixelBrush>
@@ -607,7 +628,7 @@ pub fn brush(&self) -> &Arc<PixelBrush>
 The preset this stroke paints with.
 
 ### `KritaStroke::note_speed`
-[src/tools/krita/mod.rs:894](../../../../src/tools/krita/mod.rs#L894)
+[src/tools/krita/mod.rs:931](../../../../src/tools/krita/mod.rs#L931)
 
 ```rust
 pub fn note_speed(&mut self, s: &mut PointerSample, view_scale: f32)
@@ -616,7 +637,7 @@ pub fn note_speed(&mut self, s: &mut PointerSample, view_scale: f32)
 The speed sensor's reading for a raw pen sample (`view_scale` screen pixels per canvas pixel), as `KisPaintingInformationBuilder` takes it before smoothing.
 
 ### `KritaStroke::info_with`
-[src/tools/krita/mod.rs:903](../../../../src/tools/krita/mod.rs#L903)
+[src/tools/krita/mod.rs:940](../../../../src/tools/krita/mod.rs#L940)
 
 ```rust
 fn info_with(&self, s: &PointerSample, angle: Option<f64>) -> PaintInfo
@@ -625,7 +646,7 @@ fn info_with(&self, s: &PointerSample, angle: Option<f64>) -> PaintInfo
 `angle`: a fan dab's drawing angle, overriding the stroke's.
 
 ### `KritaStroke::next_point`
-[src/tools/krita/mod.rs:923](../../../../src/tools/krita/mod.rs#L923)
+[src/tools/krita/mod.rs:960](../../../../src/tools/krita/mod.rs#L960)
 
 ```rust
 pub fn next_point(&mut self, start: (f32, f32), end: (f32, f32)) -> f32
@@ -634,7 +655,7 @@ pub fn next_point(&mut self, start: (f32, f32), end: (f32, f32)) -> f32
 Where along `start → end` the next dab falls (0..=1), or negative.
 
 ### `KritaStroke::paint_at`
-[src/tools/krita/mod.rs:932](../../../../src/tools/krita/mod.rs#L932)
+[src/tools/krita/mod.rs:969](../../../../src/tools/krita/mod.rs#L969)
 
 ```rust
 pub fn paint_at(&mut self, s: &PointerSample)
@@ -643,7 +664,7 @@ pub fn paint_at(&mut self, s: &PointerSample)
 `KisBrushOp::paintAt`: decide the dab at `s` and the spacing to the next one. The dab is painted by the next `drain`.
 
 ### `KritaStroke::paint_one`
-[src/tools/krita/mod.rs:944](../../../../src/tools/krita/mod.rs#L944)
+[src/tools/krita/mod.rs:981](../../../../src/tools/krita/mod.rs#L981)
 
 ```rust
 fn paint_one(&mut self, s: &PointerSample, angle: Option<f64>)
@@ -652,7 +673,7 @@ fn paint_one(&mut self, s: &PointerSample, angle: Option<f64>)
 `KisPaintInformation::paintAt`: decide the dab, then register it, even one too small to paint.
 
 ### `KritaStroke::paint_fan`
-[src/tools/krita/mod.rs:956](../../../../src/tools/krita/mod.rs#L956)
+[src/tools/krita/mod.rs:993](../../../../src/tools/krita/mod.rs#L993)
 
 ```rust
 fn paint_fan(&mut self, pi1: PointerSample, pi2: PointerSample, step: f64)
@@ -661,7 +682,7 @@ fn paint_fan(&mut self, pi1: PointerSample, pi2: PointerSample, step: f64)
 `KisPaintOpUtils::paintFan`: dabs every `step` radians from the last dab's angle round to the new one, walked from the last dab towards the new one.
 
 ### `KritaStroke::scatter`
-[src/tools/krita/mod.rs:973](../../../../src/tools/krita/mod.rs#L973)
+[src/tools/krita/mod.rs:1010](../../../../src/tools/krita/mod.rs#L1010)
 
 ```rust
 fn scatter(&self, info: &PaintInfo, w: i32, h: i32) -> (f64, f64)
@@ -670,7 +691,7 @@ fn scatter(&self, info: &PaintInfo, w: i32, h: i32) -> (f64, f64)
 `KisScatterOption::apply`: where scatter throws the dab, given its unscattered mask size.
 
 ### `KritaStroke::mirror`
-[src/tools/krita/mod.rs:1002](../../../../src/tools/krita/mod.rs#L1002)
+[src/tools/krita/mod.rs:1039](../../../../src/tools/krita/mod.rs#L1039)
 
 ```rust
 fn mirror(&self, info: &PaintInfo) -> MirrorProps
@@ -679,7 +700,7 @@ fn mirror(&self, info: &PaintInfo) -> MirrorProps
 `KisMirrorOption::apply`: flip the dab when the option's sensors read half or more. Krita also flips every dab on a mirrored canvas; this port never has (the canvas's mirroring only turns the rotation), so only the option's own flip is here.
 
 ### `KritaStroke::dab_color`
-[src/tools/krita/mod.rs:1018](../../../../src/tools/krita/mod.rs#L1018)
+[src/tools/krita/mod.rs:1055](../../../../src/tools/krita/mod.rs#L1055)
 
 ```rust
 fn dab_color(&self, info: &PaintInfo) -> [u8; 3]
@@ -688,7 +709,7 @@ fn dab_color(&self, info: &PaintInfo) -> [u8; 3]
 The dab's paint colour: the stroke's, recoloured by whichever of the Hue, Saturation and Value options are on, in that order.
 
 ### `KritaStroke::dab_at`
-[src/tools/krita/mod.rs:1036](../../../../src/tools/krita/mod.rs#L1036)
+[src/tools/krita/mod.rs:1073](../../../../src/tools/krita/mod.rs#L1073)
 
 ```rust
 fn dab_at(&mut self, s: &PointerSample, info: PaintInfo)
@@ -699,7 +720,7 @@ rotation, ratio, opacity, flow, softness, scatter, texture strength), computes t
 queues a `DabRequest`, records it in the history, and updates spacing for the next dab.
 
 ### `KritaStroke::drain_into`
-[src/tools/krita/mod.rs:1128](../../../../src/tools/krita/mod.rs#L1128)
+[src/tools/krita/mod.rs:1165](../../../../src/tools/krita/mod.rs#L1165)
 
 ```rust
 pub fn drain_into(
@@ -716,7 +737,7 @@ Paint every dab decided since the last drain onto `canvas`. A wash stroke builds
 What the stroke and each copy changed goes into its place in `acc`, the stroke itself first.
 
 ### `KritaStroke::dab`
-[src/tools/krita/mod.rs:1176](../../../../src/tools/krita/mod.rs#L1176)
+[src/tools/krita/mod.rs:1213](../../../../src/tools/krita/mod.rs#L1213)
 
 ```rust
 fn dab(&mut self, req: &DabRequest, slot: usize) -> Option<(Vec<u8>, i32, i32, usize, usize)>
@@ -725,7 +746,7 @@ fn dab(&mut self, req: &DabRequest, slot: usize) -> Option<(Vec<u8>, i32, i32, u
 The dab's alpha, textured, and where it lands: `(alpha, x, y, w, h)`.
 
 ### `KritaStroke::darken`
-[src/tools/krita/mod.rs:1250](../../../../src/tools/krita/mod.rs#L1250)
+[src/tools/krita/mod.rs:1287](../../../../src/tools/krita/mod.rs#L1287)
 
 ```rust
 fn darken(&mut self, req: DabRequest, slot: usize, p: &composite::Darken, ws: &mut StrokeWorkspace) -> Option<DirtyRect>
@@ -734,7 +755,7 @@ fn darken(&mut self, req: DabRequest, slot: usize, p: &composite::Darken, ws: &m
 Wash: alpha-darken one dab into the stroke buffer, in the order Krita's dab queue hands them over. Returns the buffer rect touched.
 
 ### `KritaStroke::merge`
-[src/tools/krita/mod.rs:1301](../../../../src/tools/krita/mod.rs#L1301)
+[src/tools/krita/mod.rs:1338](../../../../src/tools/krita/mod.rs#L1338)
 
 ```rust
 fn merge(&self, canvas: &mut Canvas, ws: &mut StrokeWorkspace, pre: &[u8], r: DirtyRect) -> DirtyRect
@@ -743,7 +764,7 @@ fn merge(&self, canvas: &mut Canvas, ws: &mut StrokeWorkspace, pre: &[u8], r: Di
 Wash: the stroke buffer merged onto the pre-stroke layer within `r` (`KisIndirectPaintingSupport::mergeToLayer`): the preset's blend at the opacity slider's strength, held to the selection and the alpha lock. A pure function of `pre` and the buffer, so redoing it every flush is exact.
 
 ### `KritaStroke::render`
-[src/tools/krita/mod.rs:1330](../../../../src/tools/krita/mod.rs#L1330)
+[src/tools/krita/mod.rs:1367](../../../../src/tools/krita/mod.rs#L1367)
 
 ```rust
 fn render(
@@ -766,33 +787,33 @@ Run with `cargo test tools::krita::tests` · 21 tests
 
 | Test | What it checks |
 |---|---|
-| [`embedded_pencil_loads_as_krita_configures_it`](../../../../src/tools/krita/mod.rs#L1390) | Embedded pencil loads as krita configures it. |
-| [`outline_is_the_bar_sized_and_turned_like_a_dab`](../../../../src/tools/krita/mod.rs#L1444) | The cursor outline is the bar: long and thin, a quarter size with the pen upright and full size laid flat, and it turns with the lean. |
-| [`a_direction_brush_s_outline_turns_with_the_pointer`](../../../../src/tools/krita/mod.rs#L1473) | With its rotation on the Direction sensor, the cursor turns the way the pointer moves: a quarter turn of travel, a quarter turn of tip. |
-| [`a_krita5_preset_brings_its_own_tip`](../../../../src/tools/krita/mod.rs#L1499) | A Krita 5 preset (`version` 5.0) carries its tip in `<resources>`, so it loads with nothing else supplied. |
-| [`unsupported_settings_are_refused_by_name`](../../../../src/tools/krita/mod.rs#L1535) | Unsupported settings are refused by name. |
-| [`mirror_and_colour_jitter_load`](../../../../src/tools/krita/mod.rs#L1563) | Mirror and the three colour options paint now: switched on, they load; switched off, the preset is as it was. |
-| [`a_mirrored_dab_is_the_dab_flipped`](../../../../src/tools/krita/mod.rs#L1605) | A mirrored dab is the plain dab turned over about the pen. Pencil-5's bar carries its graphite at one end, so a vertical flip moves the ink to the other side of the pen by as much. |
-| [`mirror_mask_flips_rows_and_columns`](../../../../src/tools/krita/mod.rs#L1633) | Mirror mask flips rows and columns. |
-| [`colour_jitter_recolours_each_dab`](../../../../src/tools/krita/mod.rs#L1647) | The Value option at full strength with no sensor lifts every dab's colour all the way to white; off, the stroke's colour paints. |
-| [`the_wash_presets_are_wash`](../../../../src/tools/krita/mod.rs#L1728) | The wash presets are wash. |
-| [`a_wash_stroke_does_not_darken_where_it_crosses_itself`](../../../../src/tools/krita/mod.rs#L1737) | Going back over the same place within one wash stroke adds nothing: the buffer's alpha darken stops at the dab's opacity. |
-| [`the_opacity_slider_sets_the_merge`](../../../../src/tools/krita/mod.rs#L1754) | The opacity slider is the merge's opacity: a stroke at half opacity lands at about half the alpha. |
-| [`a_wash_stroke_stays_in_the_selection`](../../../../src/tools/krita/mod.rs#L1767) | The dabs build up unclipped; the selection holds the merge. |
-| [`a_wash_stroke_honours_the_alpha_lock`](../../../../src/tools/krita/mod.rs#L1786) | Alpha locked, a wash recolours paint and adds none. |
-| [`the_eraser_presets_erase`](../../../../src/tools/krita/mod.rs#L1809) | Krita's erasers carry an erase blend: they erase on any tool, in wash mode, softly at a soft edge. |
-| [`the_wash_buffer_is_cleared_between_strokes`](../../../../src/tools/krita/mod.rs#L1825) | Two strokes through one workspace: the second starts with a clear buffer, so it is the same as on a fresh one. |
-| [`an_auto_tip_outline_is_its_ellipse`](../../../../src/tools/krita/mod.rs#L1838) | An auto tip's cursor is its ellipse at the dab's size. |
-| [`a_sharp_turn_fans_its_dabs`](../../../../src/tools/krita/mod.rs#L1861) | A sharp turn on a drawing-angle preset is filled with a fan of dabs, one every fan step of the turn. |
-| [`scatter_throws_dabs_off_the_path`](../../../../src/tools/krita/mod.rs#L1882) | Scatter throws dabs off the path by up to the dab's size times the strength, both ways, the same for the same seed. |
-| [`speed_changes_a_speed_driven_preset`](../../../../src/tools/krita/mod.rs#L1901) | Ink-2's size follows speed: the same line drawn faster comes out differently. |
-| [`subtract_textured_presets_paint_with_grain`](../../../../src/tools/krita/mod.rs#L1933) | The subtract-textured presets paint, grainy: some pixels inside the stroke are taken back by the paper. |
+| [`embedded_pencil_loads_as_krita_configures_it`](../../../../src/tools/krita/mod.rs#L1427) | Embedded pencil loads as krita configures it. |
+| [`outline_is_the_bar_sized_and_turned_like_a_dab`](../../../../src/tools/krita/mod.rs#L1481) | The cursor outline is the bar: long and thin, a quarter size with the pen upright and full size laid flat, and it turns with the lean. |
+| [`a_direction_brush_s_outline_turns_with_the_pointer`](../../../../src/tools/krita/mod.rs#L1510) | With its rotation on the Direction sensor, the cursor turns the way the pointer moves: a quarter turn of travel, a quarter turn of tip. |
+| [`a_krita5_preset_brings_its_own_tip`](../../../../src/tools/krita/mod.rs#L1536) | A Krita 5 preset (`version` 5.0) carries its tip in `<resources>`, so it loads with nothing else supplied. |
+| [`unsupported_settings_are_refused_by_name`](../../../../src/tools/krita/mod.rs#L1572) | Unsupported settings are refused by name. |
+| [`mirror_and_colour_jitter_load`](../../../../src/tools/krita/mod.rs#L1600) | Mirror and the three colour options paint now: switched on, they load; switched off, the preset is as it was. |
+| [`a_mirrored_dab_is_the_dab_flipped`](../../../../src/tools/krita/mod.rs#L1642) | A mirrored dab is the plain dab turned over about the pen. Pencil-5's bar carries its graphite at one end, so a vertical flip moves the ink to the other side of the pen by as much. |
+| [`mirror_mask_flips_rows_and_columns`](../../../../src/tools/krita/mod.rs#L1670) | Mirror mask flips rows and columns. |
+| [`colour_jitter_recolours_each_dab`](../../../../src/tools/krita/mod.rs#L1684) | The Value option at full strength with no sensor lifts every dab's colour all the way to white; off, the stroke's colour paints. |
+| [`the_wash_presets_are_wash`](../../../../src/tools/krita/mod.rs#L1765) | The wash presets are wash. |
+| [`a_wash_stroke_does_not_darken_where_it_crosses_itself`](../../../../src/tools/krita/mod.rs#L1774) | Going back over the same place within one wash stroke adds nothing: the buffer's alpha darken stops at the dab's opacity. |
+| [`the_opacity_slider_sets_the_merge`](../../../../src/tools/krita/mod.rs#L1791) | The opacity slider is the merge's opacity: a stroke at half opacity lands at about half the alpha. |
+| [`a_wash_stroke_stays_in_the_selection`](../../../../src/tools/krita/mod.rs#L1804) | The dabs build up unclipped; the selection holds the merge. |
+| [`a_wash_stroke_honours_the_alpha_lock`](../../../../src/tools/krita/mod.rs#L1823) | Alpha locked, a wash recolours paint and adds none. |
+| [`the_eraser_presets_erase`](../../../../src/tools/krita/mod.rs#L1846) | Krita's erasers carry an erase blend: they erase on any tool, in wash mode, softly at a soft edge. |
+| [`the_wash_buffer_is_cleared_between_strokes`](../../../../src/tools/krita/mod.rs#L1862) | Two strokes through one workspace: the second starts with a clear buffer, so it is the same as on a fresh one. |
+| [`an_auto_tip_outline_is_its_ellipse`](../../../../src/tools/krita/mod.rs#L1875) | An auto tip's cursor is its ellipse at the dab's size. |
+| [`a_sharp_turn_fans_its_dabs`](../../../../src/tools/krita/mod.rs#L1898) | A sharp turn on a drawing-angle preset is filled with a fan of dabs, one every fan step of the turn. |
+| [`scatter_throws_dabs_off_the_path`](../../../../src/tools/krita/mod.rs#L1919) | Scatter throws dabs off the path by up to the dab's size times the strength, both ways, the same for the same seed. |
+| [`speed_changes_a_speed_driven_preset`](../../../../src/tools/krita/mod.rs#L1938) | Ink-2's size follows speed: the same line drawn faster comes out differently. |
+| [`subtract_textured_presets_paint_with_grain`](../../../../src/tools/krita/mod.rs#L1970) | The subtract-textured presets paint, grainy: some pixels inside the stroke are taken back by the paper. |
 
 **Test helpers** (used only by the tests above):
 
-- [`b64`](../../../../src/tools/krita/mod.rs#L1500) — B64.
-- [`request_at`](../../../../src/tools/krita/mod.rs#L1582) — A request for the dab at `(x, y)`, upright, at the preset's size.
-- [`wash_stroke`](../../../../src/tools/krita/mod.rs#L1690) — Draw `path` with a shipped preset at full pressure, the app's way.
-- [`line`](../../../../src/tools/krita/mod.rs#L1719) — Line.
-- [`alpha_at`](../../../../src/tools/krita/mod.rs#L1723) — Alpha at.
-- [`stroke_for`](../../../../src/tools/krita/mod.rs#L1850) — Stroke for.
+- [`b64`](../../../../src/tools/krita/mod.rs#L1537) — B64.
+- [`request_at`](../../../../src/tools/krita/mod.rs#L1619) — A request for the dab at `(x, y)`, upright, at the preset's size.
+- [`wash_stroke`](../../../../src/tools/krita/mod.rs#L1727) — Draw `path` with a shipped preset at full pressure, the app's way.
+- [`line`](../../../../src/tools/krita/mod.rs#L1756) — Line.
+- [`alpha_at`](../../../../src/tools/krita/mod.rs#L1760) — Alpha at.
+- [`stroke_for`](../../../../src/tools/krita/mod.rs#L1887) — Stroke for.

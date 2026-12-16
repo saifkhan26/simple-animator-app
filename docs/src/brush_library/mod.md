@@ -1,6 +1,6 @@
 # `src/brush_library/mod.rs` — the brush library (every preset the picker offers)
 
-> **Source:** [src/brush_library/mod.rs](../../../src/brush_library/mod.rs) · **Module:** `crate::brush_library` · **Size:** 936 lines · Line links as of commit `82d81b9`
+> **Source:** [src/brush_library/mod.rs](../../../src/brush_library/mod.rs) · **Module:** `crate::brush_library` · **Size:** 1000 lines · Line links as of commit `3f5dd81`
 
 ## What this file is for
 
@@ -350,7 +350,8 @@ made here (shown under **My brushes**) from one imported from Krita: `scan_impor
 const NEW_BRUSH_SIZE: f64 = 48.0;
 ```
 
-A new brush's size, in pixels.
+A new brush's size, in pixels: how thick it paints. A new brush's tip lies along the stroke, so
+`new_brush` scales the tip's height, not its longer side, to this.
 
 ### `const IDENTITY_CURVE`
 [src/brush_library/mod.rs:222](../../../src/brush_library/mod.rs#L222)
@@ -924,7 +925,7 @@ pub fn new_brush(&mut self, name: &str, tip: &str) -> anyhow::Result<String>
 A new brush called `name` painting with tip file `tip`: build-up, size and opacity from pressure, the tip turned to the stroke's direction, close spacing. Saved like any edited brush, so it is a Krita preset of its own under Imported. Returns its id.
 
 ### `BrushLibrary::thumbnail`
-[src/brush_library/mod.rs:673](../../../src/brush_library/mod.rs#L673)
+[src/brush_library/mod.rs:674](../../../src/brush_library/mod.rs#L674)
 
 ```rust
 pub fn thumbnail(&self, id: &str) -> Option<&egui::ColorImage>
@@ -935,7 +936,7 @@ pub fn thumbnail(&self, id: &str) -> Option<&egui::ColorImage>
 **Used by:** `sync_thumbs` in [ui/brush_picker.rs](../ui/brush_picker.md).
 
 ### `BrushLibrary::rescan`
-[src/brush_library/mod.rs:678](../../../src/brush_library/mod.rs#L678)
+[src/brush_library/mod.rs:679](../../../src/brush_library/mod.rs#L679)
 
 ```rust
 pub fn rescan(&mut self)
@@ -953,7 +954,7 @@ pub fn rescan(&mut self)
 **Used by:** `AppState::rescan_brushes` in [app.rs](../app.md), `save_as_new`.
 
 ### `BrushLibrary::delete`
-[src/brush_library/mod.rs:693](../../../src/brush_library/mod.rs#L693)
+[src/brush_library/mod.rs:694](../../../src/brush_library/mod.rs#L694)
 
 ```rust
 pub fn delete(&mut self, id: &str) -> anyhow::Result<()>
@@ -962,7 +963,7 @@ pub fn delete(&mut self, id: &str) -> anyhow::Result<()>
 Delete a brush the user made or imported: its folder goes, preset and all, for good. What comes with the app can't be deleted.
 
 ### `BrushLibrary::root`
-[src/brush_library/mod.rs:712](../../../src/brush_library/mod.rs#L712)
+[src/brush_library/mod.rs:713](../../../src/brush_library/mod.rs#L713)
 
 ```rust
 pub fn root(&self) -> Option<&Path>
@@ -996,20 +997,22 @@ Run with `cargo test brush_library::tests`.
 
 ### `mod tests`
 
-Run with `cargo test brush_library::tests` · 8 tests
+Run with `cargo test brush_library::tests` · 9 tests
 
 | Test | What it checks |
 |---|---|
-| [`names_read_like_krita_s_picker`](../../../src/brush_library/mod.rs#L731) | Names read like krita s picker. |
-| [`the_library_lists_three_groups_and_loads_the_krita_ones`](../../../src/brush_library/mod.rs#L738) | The library lists three groups and loads the krita ones. |
-| [`the_library_s_pencil5_is_the_built_in_one`](../../../src/brush_library/mod.rs#L761) | The shipped Pencil-5 is the same preset as the app's built-in one, so its strokes hash the same. |
-| [`edits_build_and_save_as_new_presets`](../../../src/brush_library/mod.rs#L773) | An edit paints differently, and Save as new keeps it: the saved preset carries its tip and loads as the edited brush. |
-| [`a_new_brush_is_made_from_a_tip`](../../../src/brush_library/mod.rs#L805) | A picture becomes a tip any edit can pick, and a new brush on it paints: build-up, turned to the stroke's direction, at the new-brush size, with the tip inside its own preset. |
-| [`made_and_imported_brushes_group_apart_and_delete`](../../../src/brush_library/mod.rs#L845) | What the user made sits in My brushes, what they brought from Krita in Imported; either can be deleted, folder and all, and nothing that comes with the app can. |
-| [`user_tips_rename_and_delete`](../../../src/brush_library/mod.rs#L887) | The user's tips list by name; one renames (never over another, never out of the folder), one deletes, and nothing outside the tips folder can be reached that way. |
-| [`imported_presets_are_read_from_their_folders`](../../../src/brush_library/mod.rs#L916) | Imported presets are read from their folders. |
+| [`names_read_like_krita_s_picker`](../../../src/brush_library/mod.rs#L732) | Names read like krita s picker. |
+| [`the_library_lists_three_groups_and_loads_the_krita_ones`](../../../src/brush_library/mod.rs#L739) | The library lists three groups and loads the krita ones. |
+| [`the_library_s_pencil5_is_the_built_in_one`](../../../src/brush_library/mod.rs#L762) | The shipped Pencil-5 is the same preset as the app's built-in one, so its strokes hash the same. |
+| [`edits_build_and_save_as_new_presets`](../../../src/brush_library/mod.rs#L774) | An edit paints differently, and Save as new keeps it: the saved preset carries its tip and loads as the edited brush. |
+| [`a_new_brush_is_made_from_a_tip`](../../../src/brush_library/mod.rs#L806) | A picture becomes a tip any edit can pick, and a new brush on it paints: build-up, turned to the stroke's direction, at the new-brush size, with the tip inside its own preset. |
+| [`a_turning_tip_s_size_is_the_stroke_s_thickness`](../../../src/brush_library/mod.rs#L891) | A new brush's size is how thick it paints: a tip that turns with the stroke lies along it, so its side across the stroke is the one the size sets, whichever way the stroke goes. |
+| [`made_and_imported_brushes_group_apart_and_delete`](../../../src/brush_library/mod.rs#L909) | What the user made sits in My brushes, what they brought from Krita in Imported; either can be deleted, folder and all, and nothing that comes with the app can. |
+| [`user_tips_rename_and_delete`](../../../src/brush_library/mod.rs#L951) | The user's tips list by name; one renames (never over another, never out of the folder), one deletes, and nothing outside the tips folder can be reached that way. |
+| [`imported_presets_are_read_from_their_folders`](../../../src/brush_library/mod.rs#L980) | Imported presets are read from their folders. |
 
 **Test helpers** (used only by the tests above):
 
-- [`settle`](../../../src/brush_library/mod.rs#L721) — Settle.
-- [`write_hairy`](../../../src/brush_library/mod.rs#L751) — An imported preset this engine cannot paint: a Krita hairy brush.
+- [`settle`](../../../src/brush_library/mod.rs#L722) — Settle.
+- [`write_hairy`](../../../src/brush_library/mod.rs#L752) — An imported preset this engine cannot paint: a Krita hairy brush.
+- [`stroke_thickness`](../../../src/brush_library/mod.rs#L845) — How thick a full-pressure stroke of `brush` at `diameter` is, from `a` to `b` on a 300 px canvas: the painted run across its middle, measured square to the stroke.
