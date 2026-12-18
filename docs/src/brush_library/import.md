@@ -1,6 +1,6 @@
 # `src/brush_library/import.rs` — importing presets from an installed Krita
 
-> **Source:** [src/brush_library/import.rs](../../../src/brush_library/import.rs) · **Module:** `crate::brush_library::import` · **Size:** 843 lines · Line links as of commit `119096d`
+> **Source:** [src/brush_library/import.rs](../../../src/brush_library/import.rs) · **Module:** `crate::brush_library::import` · **Size:** 858 lines · Line links as of commit `119096d`
 
 ## What this file is for
 
@@ -235,7 +235,7 @@ only the parent module ([mod.rs](mod.md)) can see it.
 | `hash` | `String` | The FNV hash as 16 hex digits. |
 
 ### `struct KritaImport`
-[src/brush_library/import.rs:477](../../../src/brush_library/import.rs#L477)
+[src/brush_library/import.rs:492](../../../src/brush_library/import.rs#L492)
 
 The import window's state: what was found and the scans still running. Lives in
 `AppState::krita_import` while the window is open.
@@ -446,7 +446,7 @@ Imports one preset: reads its `.kpp`, loads it once to discover which tip files 
 the preset plus those tips into a new folder under `root`. Returns the new library id.
 
 ### `install`
-[src/brush_library/import.rs:442](../../../src/brush_library/import.rs#L442)
+[src/brush_library/import.rs:441](../../../src/brush_library/import.rs#L441)
 
 ```rust
 pub(super) fn install(root: &Path, name: &str, files: Vec<(String, Vec<u8>)>, info: SourceInfo) -> Result<String>
@@ -456,10 +456,25 @@ Writes a preset's files (the `.kpp` first) and a `source.toml` describing where 
 new folder under `root`. The folder is built under a temporary name and renamed into place at the
 end, so the library never sees half a preset, and it must load successfully before the rename.
 
+### `place`
+[src/brush_library/import.rs:453](../../../src/brush_library/import.rs#L453)
+
+```rust
+pub(super) fn place(
+    root: &Path,
+    name: &str,
+    files: &[(String, Vec<u8>)],
+    info: &SourceInfo,
+    check: impl FnOnce(&Path) -> Result<()>,
+) -> Result<String>
+```
+
+Put a brush's `files` and its `source.toml` into a new folder under `root` named after `name`, and return its library id. The folder is built aside and renamed into place, so the library never sees half of it, and only if `check` finds it good.
+
 ## `impl KritaImport`
 
 ### `KritaImport::start`
-[src/brush_library/import.rs:495](../../../src/brush_library/import.rs#L495)
+[src/brush_library/import.rs:510](../../../src/brush_library/import.rs#L510)
 
 ```rust
 pub fn start(places: KritaPlaces, root: Option<PathBuf>) -> Self
@@ -469,7 +484,7 @@ Opens the import window's state and starts the first background scan of Krita's 
 into `root` (the app's brushes folder).
 
 ### `KritaImport::add_groups`
-[src/brush_library/import.rs:514](../../../src/brush_library/import.rs#L514)
+[src/brush_library/import.rs:529](../../../src/brush_library/import.rs#L529)
 
 ```rust
 fn add_groups(&mut self, groups: Vec<SourceGroup>, bundles: Vec<PathBuf>)
@@ -480,7 +495,7 @@ Bundle indexes in the new groups are shifted by how many bundles were already kn
 pointing at the right file; already-listed hashes are passed in so duplicates are skipped.
 
 ### `KritaImport::add_files`
-[src/brush_library/import.rs:537](../../../src/brush_library/import.rs#L537)
+[src/brush_library/import.rs:552](../../../src/brush_library/import.rs#L552)
 
 ```rust
 pub fn add_files(&mut self, paths: &[PathBuf])
@@ -489,7 +504,7 @@ pub fn add_files(&mut self, paths: &[PathBuf])
 Adds `.kpp` files and `.bundle` files the user picked with "Add files…".
 
 ### `KritaImport::poll`
-[src/brush_library/import.rs:570](../../../src/brush_library/import.rs#L570)
+[src/brush_library/import.rs:585](../../../src/brush_library/import.rs#L585)
 
 ```rust
 pub fn poll(&mut self) -> bool
@@ -499,7 +514,7 @@ Called every frame while the window is open: takes in whatever the background sc
 far (non-blocking). Returns whether anything changed so the UI can repaint.
 
 ### `KritaImport::scanning`
-[src/brush_library/import.rs:588](../../../src/brush_library/import.rs#L588)
+[src/brush_library/import.rs:603](../../../src/brush_library/import.rs#L603)
 
 ```rust
 pub fn scanning(&self) -> bool
@@ -508,7 +523,7 @@ pub fn scanning(&self) -> bool
 Whether any scan is still running.
 
 ### `KritaImport::import`
-[src/brush_library/import.rs:593](../../../src/brush_library/import.rs#L593)
+[src/brush_library/import.rs:608](../../../src/brush_library/import.rs#L608)
 
 ```rust
 pub fn import(&mut self, i: usize) -> Result<String>
@@ -518,7 +533,7 @@ Imports candidate `i` (opening the `Pool` on first use with `get_or_insert_with`
 and returns its new library id. Errors (`anyhow!`) if there is no brushes folder or no such candidate.
 
 ### `KritaImport::visible`
-[src/brush_library/import.rs:604](../../../src/brush_library/import.rs#L604)
+[src/brush_library/import.rs:619](../../../src/brush_library/import.rs#L619)
 
 ```rust
 pub fn visible(&self, group: usize) -> Vec<usize>
@@ -534,18 +549,18 @@ Run with `cargo test brush_library::import::tests` · 6 tests
 
 | Test | What it checks |
 |---|---|
-| [`kritarc_names_the_resource_folder`](../../../src/brush_library/import.rs#L694) | Kritarc names the resource folder. |
-| [`folder_names_are_safe`](../../../src/brush_library/import.rs#L701) | Folder names are safe. |
-| [`the_scan_lists_folders_and_bundles_and_says_what_paints`](../../../src/brush_library/import.rs#L711) | The scan lists folders and bundles and says what paints. |
-| [`importing_copies_the_preset_and_its_tips`](../../../src/brush_library/import.rs#L739) | Importing copies the preset and its tips. |
-| [`picked_files_join_the_list`](../../../src/brush_library/import.rs#L791) | Picked files join the list. |
-| [`krita_import_survey`](../../../src/brush_library/import.rs#L812) | What this machine's Krita offers, per folder or bundle.  ```text cargo test krita_import_survey -- --ignored --nocapture ``` |
+| [`kritarc_names_the_resource_folder`](../../../src/brush_library/import.rs#L709) | Kritarc names the resource folder. |
+| [`folder_names_are_safe`](../../../src/brush_library/import.rs#L716) | Folder names are safe. |
+| [`the_scan_lists_folders_and_bundles_and_says_what_paints`](../../../src/brush_library/import.rs#L726) | The scan lists folders and bundles and says what paints. |
+| [`importing_copies_the_preset_and_its_tips`](../../../src/brush_library/import.rs#L754) | Importing copies the preset and its tips. |
+| [`picked_files_join_the_list`](../../../src/brush_library/import.rs#L806) | Picked files join the list. |
+| [`krita_import_survey`](../../../src/brush_library/import.rs#L827) | What this machine's Krita offers, per folder or bundle.  ```text cargo test krita_import_survey -- --ignored --nocapture ``` |
 
 **Test helpers** (used only by the tests above):
 
-- [`tmp`](../../../src/brush_library/import.rs#L622) — Tmp.
-- [`bundle`](../../../src/brush_library/import.rs#L629) — Bundle.
-- [`edited`](../../../src/brush_library/import.rs#L639) — A shipped preset, changed so it is not the shipped one.
-- [`fake_krita`](../../../src/brush_library/import.rs#L649) — A Krita resource folder with: - `paintoppresets/`: the shipped Basic-2 (built in), a hairy brush (refused), and My Rake, whose tip is in `brushes/`; - `Pencils.bundle`: My Grain, whose `.gih` tip is in the bundle, and the shipped Pencil-5.
-- [`settle`](../../../src/brush_library/import.rs#L677) — Settle.
-- [`find`](../../../src/brush_library/import.rs#L685) — Find.
+- [`tmp`](../../../src/brush_library/import.rs#L637) — Tmp.
+- [`bundle`](../../../src/brush_library/import.rs#L644) — Bundle.
+- [`edited`](../../../src/brush_library/import.rs#L654) — A shipped preset, changed so it is not the shipped one.
+- [`fake_krita`](../../../src/brush_library/import.rs#L664) — A Krita resource folder with: - `paintoppresets/`: the shipped Basic-2 (built in), a hairy brush (refused), and My Rake, whose tip is in `brushes/`; - `Pencils.bundle`: My Grain, whose `.gih` tip is in the bundle, and the shipped Pencil-5.
+- [`settle`](../../../src/brush_library/import.rs#L692) — Settle.
+- [`find`](../../../src/brush_library/import.rs#L700) — Find.

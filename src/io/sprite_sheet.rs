@@ -14,6 +14,7 @@ use image::{ImageBuffer, Rgba};
 
 use crate::doc::project::Project;
 use crate::io::composite;
+use crate::io::export_run::Progress;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SheetOptions {
@@ -62,6 +63,7 @@ pub fn export_to(
     path: &Path,
     range: (usize, usize),
     opts: &SheetOptions,
+    progress: &Progress,
 ) -> Result<()> {
     let last = project.frame_count.saturating_sub(1);
     let (start, end) = (range.0.min(last), range.1.min(last));
@@ -85,14 +87,14 @@ pub fn export_to(
             let len = (fw * 4) as usize;
             sheet[dst..dst + len].copy_from_slice(&flat.pixels()[src..src + len]);
         }
+        progress.step()?;
     }
 
     let buf: ImageBuffer<Rgba<u8>, _> =
         ImageBuffer::from_raw(sw, sh, sheet).context("sheet buffer/dim mismatch")?;
-    buf.save(path)
-        .with_context(|| format!("writing {path:?}"))?;
-    log::info!("Exported {n} frames as sprite sheet → {}", path.display());
-    Ok(())
+    // By name: it is written under another than `.png` (see `export_run`).
+    buf.save_with_format(path, image::ImageFormat::Png)
+        .with_context(|| format!("writing {path:?}"))
 }
 
 #[cfg(test)]
@@ -161,7 +163,7 @@ mod camera_size_tests {
         p.camera_opts.size = Some((4, 2));
         let path = std::env::temp_dir().join(format!("animator-sheet-cam-{}.png", std::process::id()));
         let opts = SheetOptions { columns: 2, padding: 1 };
-        export_to(&p, &path, (0, 1), &opts).unwrap();
+        export_to(&p, &path, (0, 1), &opts, &Progress::default()).unwrap();
         let img = image::open(&path).unwrap();
         assert_eq!((img.width(), img.height()), (4 + 1 + 4, 2));
         let _ = std::fs::remove_file(&path);

@@ -1,6 +1,6 @@
 # `src/input/pie.rs` — what the pie menus hold and where
 
-> **Source:** [src/input/pie.rs](../../../src/input/pie.rs) · **Module:** `crate::input::pie` · **Size:** 535 lines · Line links as of commit `119096d`
+> **Source:** [src/input/pie.rs](../../../src/input/pie.rs) · **Module:** `crate::input::pie` · **Size:** 536 lines · Line links as of commit `119096d`
 
 ## What this file is for
 
@@ -381,4 +381,4 @@ Run with `cargo test input::pie::tests` · 5 tests
 | [`every_default_wedge_is_a_wedge_action_and_no_pie_repeats_one`](../../../src/input/pie.rs#L479) | Every default wedge is a wedge action and no pie repeats one. |
 | [`keys_and_wedge_lines_name_each_pie_once`](../../../src/input/pie.rs#L499) | Keys and wedge lines name each pie once. |
 | [`wedge_text_round_trips_and_a_bad_line_does_not_read`](../../../src/input/pie.rs#L513) | Wedge text round trips and a bad line does not read. |
-| [`sizes_are_pinned_first_then_recent_up_to_eight_smallest_at_north`](../../../src/input/pie.rs#L527) | Sizes are pinned first then recent up to eight smallest at north. |
+| [`sizes_are_pinned_first_then_recent_up_to_eight_smallest_at_north`](../../../src/input/pie.rs#L528) | Sizes are pinned first then recent up to eight smallest at north. |

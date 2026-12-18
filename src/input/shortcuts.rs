@@ -185,6 +185,11 @@ pub enum Action {
     TrackReverse,
     /// Forward, then back to the start (`A B C D C B A`). Unbound by default.
     TrackSwing,
+    /// Hold each of the selected drawings for 1, 2 or 3 frames, the later
+    /// ones sliding. Unbound by default.
+    TrackOnes,
+    TrackTwos,
+    TrackThrees,
     /// Open the Replace color window. Unbound by default.
     ReplaceColor,
     /// Give each picked drawing that shares its drawing with another key
@@ -322,6 +327,12 @@ pub enum Action {
     GoToFirstFrame,
     GoToLastFrame,
     GoToLoopStart,
+    // The loop range, at the playhead or round the drawings picked in the
+    // Timeline (see `app::loop_range`).
+    LoopStartHere,
+    LoopEndHere,
+    LoopPicked,
+    LoopWhole,
     /// The active layer's copy just above it, its drawings copied (sharing
     /// pixels until drawn on).
     LayerDuplicate,
@@ -338,6 +349,10 @@ pub enum Action {
     BlenderPerspective,
     BlenderFrameToBackground,
     BlenderFramesToBackground,
+    /// The last grab once more, without the dialog.
+    BlenderGrabAgain,
+    /// The active grid as a camera in Blender.
+    BlenderSendPerspective,
 }
 
 impl Action {
@@ -371,6 +386,10 @@ impl Action {
         Action::GoToFirstFrame,
         Action::GoToLastFrame,
         Action::GoToLoopStart,
+        Action::LoopStartHere,
+        Action::LoopEndHere,
+        Action::LoopPicked,
+        Action::LoopWhole,
         Action::FrameAdd,
         Action::FrameDuplicate,
         Action::FrameDelete,
@@ -459,6 +478,9 @@ impl Action {
         Action::TrackCloseGap,
         Action::TrackReverse,
         Action::TrackSwing,
+        Action::TrackOnes,
+        Action::TrackTwos,
+        Action::TrackThrees,
         Action::ReplaceColor,
         Action::TrackUnlink,
         Action::SaveProject,
@@ -468,6 +490,8 @@ impl Action {
         Action::BlenderPerspective,
         Action::BlenderFrameToBackground,
         Action::BlenderFramesToBackground,
+        Action::BlenderGrabAgain,
+        Action::BlenderSendPerspective,
         Action::CanvasZoom,
         Action::CanvasPan,
         Action::CanvasRotate,
@@ -704,6 +728,9 @@ impl Action {
             Action::TrackCloseGap => "Timeline: delete drawings (close gap)",
             Action::TrackReverse => "Timeline: reverse drawings",
             Action::TrackSwing => "Timeline: swing drawings (forward, then back)",
+            Action::TrackOnes => "Timeline: put drawings on 1s",
+            Action::TrackTwos => "Timeline: put drawings on 2s",
+            Action::TrackThrees => "Timeline: put drawings on 3s",
             Action::ReplaceColor => "Replace color…",
             Action::TrackUnlink => "Timeline: make drawings independent",
             Action::SaveProject => "Save project",
@@ -824,6 +851,10 @@ impl Action {
             Action::GoToFirstFrame => "Go to the first frame",
             Action::GoToLastFrame => "Go to the last frame",
             Action::GoToLoopStart => "Go to the loop start",
+            Action::LoopStartHere => "Loop: start on this frame",
+            Action::LoopEndHere => "Loop: end on this frame",
+            Action::LoopPicked => "Loop: picked drawings, or the whole timeline again",
+            Action::LoopWhole => "Loop: the whole timeline",
             Action::LayerDuplicate => "Duplicate layer",
             Action::LayerMergeDown => "Merge layer down",
             Action::OnionPinFrame => "Onion: pin this frame, or unpin it",
@@ -833,6 +864,8 @@ impl Action {
             Action::BlenderPerspective => "Blender: get perspective from camera",
             Action::BlenderFrameToBackground => "Blender: camera view to background",
             Action::BlenderFramesToBackground => "Blender: camera frames to background",
+            Action::BlenderGrabAgain => "Blender: grab again, as last time",
+            Action::BlenderSendPerspective => "Blender: send perspective to Blender",
         }
     }
 
@@ -934,6 +967,9 @@ impl Action {
             Action::TrackCloseGap => "Close gap",
             Action::TrackReverse => "Reverse",
             Action::TrackSwing => "Swing",
+            Action::TrackOnes => "On 1s",
+            Action::TrackTwos => "On 2s",
+            Action::TrackThrees => "On 3s",
             Action::ReplaceColor => "Replace colour",
             Action::TrackUnlink => "Make own",
             Action::SaveProject => "Save",
@@ -1021,6 +1057,10 @@ impl Action {
             Action::GoToFirstFrame => "First frame",
             Action::GoToLastFrame => "Last frame",
             Action::GoToLoopStart => "Loop start",
+            Action::LoopStartHere => "Loop from",
+            Action::LoopEndHere => "Loop to",
+            Action::LoopPicked => "Loop picked",
+            Action::LoopWhole => "Loop all",
             Action::LayerDuplicate => "Duplicate layer",
             Action::LayerMergeDown => "Merge down",
             Action::OnionPinFrame => "Pin frame",
@@ -1030,6 +1070,8 @@ impl Action {
             Action::BlenderPerspective => "Blender grid",
             Action::BlenderFrameToBackground => "Blender frame",
             Action::BlenderFramesToBackground => "Blender frames",
+            Action::BlenderGrabAgain => "Grab again",
+            Action::BlenderSendPerspective => "Send view",
             _ => self.label(),
         }
     }
@@ -1120,6 +1162,9 @@ impl Action {
             | A::TrackCloseGap
             | A::TrackReverse
             | A::TrackSwing
+            | A::TrackOnes
+            | A::TrackTwos
+            | A::TrackThrees
             | A::TrackUnlink => G::Frames,
             A::LayerAdd
             | A::LayerDelete
@@ -1290,9 +1335,14 @@ impl Action {
             | A::LockBrushToViewToggle
             | A::TintOutsideToggle => G::View,
             A::GoToFirstFrame | A::GoToLastFrame | A::GoToLoopStart | A::OnionPinFrame => G::Frames,
+            A::LoopStartHere | A::LoopEndHere | A::LoopPicked | A::LoopWhole => G::Frames,
             A::LayerDuplicate | A::LayerMergeDown => G::Layers,
             A::FillAllVisibleToggle | A::FillBehindToggle | A::FillBoilToggle => G::Tools,
-            A::BlenderPerspective | A::BlenderFrameToBackground | A::BlenderFramesToBackground => G::File,
+            A::BlenderPerspective
+            | A::BlenderFrameToBackground
+            | A::BlenderFramesToBackground
+            | A::BlenderGrabAgain
+            | A::BlenderSendPerspective => G::File,
             A::SelModeAdd
             | A::SelModeSubtract
             | A::SelModeIntersect
@@ -2142,6 +2192,11 @@ impl Default for ShortcutMap {
         // Playback / onion.
         b.insert(Action::PlayPause, KeyCombo::plain(K::Space));
         b.insert(Action::PlayPauseHere, KeyCombo::shift(K::Space));
+        // The loop's two ends on the bracket that looks like each; plain,
+        // the brackets are the brush's size.
+        b.insert(Action::LoopStartHere, KeyCombo::ctrl(K::OpenBracket));
+        b.insert(Action::LoopEndHere, KeyCombo::ctrl(K::CloseBracket));
+        b.insert(Action::LoopPicked, KeyCombo::plain(K::L));
         b.insert(Action::OnionToggle, KeyCombo::plain(K::O));
         // Layers.
         b.insert(Action::LayerAdd, KeyCombo::plain(K::T));

@@ -48,12 +48,18 @@ use crate::doc::canvas::Canvas;
 pub mod camera;
 #[cfg(test)]
 pub(crate) mod live_tests;
+pub mod solve;
 
 pub use camera::CamFrame;
 
 /// The protocol both sides speak. Each says which in its hello; a Blender
 /// speaking another is shown as needing the add-on saved and installed again.
 pub const PROTO: u32 = 2;
+
+/// What an add-on must say it can do before it is sent
+/// [`Request::SetCamera`]. Said apart from [`PROTO`], so an add-on from before
+/// it goes on doing everything it could.
+pub const CAN_SET_CAMERA: &str = "set_camera";
 
 /// Where Animator listens unless Settings says otherwise.
 pub const DEFAULT_PORT: u16 = 47_811;
@@ -92,6 +98,10 @@ pub enum Request {
     /// shape, as large as fits in
     /// `w`×`h` — never cut, so a frame may come back narrower or shorter.
     Grab { id: u64, fps: f64, frames: Vec<usize>, w: u32, h: u32 },
+    /// Put the add-on's own camera where `frames` has it, keyed on each when
+    /// there is more than one, and look through it. `w`×`h` is the frame it
+    /// is for, whose shape the scene's render takes.
+    SetCamera { id: u64, fps: f64, w: u32, h: u32, frames: Vec<solve::BlenderCamera> },
     /// Stop request `id`. Whatever it sent already is dropped here.
     Cancel { id: u64 },
 }
@@ -106,6 +116,9 @@ enum Wire {
         blender: String,
         #[serde(default)]
         file: String,
+        /// What it can do besides the protocol's first requests.
+        #[serde(default)]
+        can: Vec<String>,
     },
     File {
         #[serde(default)]
@@ -144,7 +157,7 @@ enum Wire {
 /// What the app hears from the link.
 pub enum Event {
     /// A Blender connected and said hello.
-    Connected { blender: String, file: String, proto: u32 },
+    Connected { blender: String, file: String, proto: u32, can: Vec<String> },
     /// Blender opened or saved another `.blend`.
     File(String),
     /// The linked Blender went away.
@@ -218,7 +231,7 @@ fn decode(v: serde_json::Value, payload: Vec<u8>) -> io::Result<Option<Event>> {
         Err(e) => return Err(bad(format!("a bad {kind:?} message: {e}"))),
     };
     Ok(Some(match wire {
-        Wire::Hello { proto, blender, file } => Event::Connected { blender, file, proto },
+        Wire::Hello { proto, blender, file, can } => Event::Connected { blender, file, proto, can },
         Wire::File { file } => Event::File(file),
         Wire::Camera { id, still, frames, cursor, shape } => Event::Camera { id, still, frames, cursor, shape },
         Wire::Frame { id, i, w, h } => {
@@ -572,7 +585,7 @@ mod tests {
         b.send(serde_json::json!({"type": "frame", "id": 4, "i": 5, "w": 2, "h": 3}), &px);
         b.send(serde_json::json!({"type": "done", "id": 4}), &[]);
         let ev = wait_for(&link, 4);
-        assert!(matches!(&ev[0], Event::Connected { blender, file, proto } if blender == "5.3.0" && file == "shot.blend" && *proto == PROTO));
+        assert!(matches!(&ev[0], Event::Connected { blender, file, proto, can } if blender == "5.3.0" && file == "shot.blend" && *proto == PROTO && can.is_empty()));
         assert!(matches!(&ev[1], Event::Camera { id: 3, still: true, frames, cursor, shape } if frames.len() == 1 && cursor[2] == 1.5 && *shape == [1080.0, 1920.0]));
         match &ev[2] {
             Event::Frame { id: 4, i: 5, canvas, .. } => {

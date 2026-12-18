@@ -1,6 +1,6 @@
 # `src/blender_link/live_tests.rs` — the link tested against a real Blender
 
-> **Source:** [src/blender_link/live_tests.rs](../../../src/blender_link/live_tests.rs) · **Module:** `crate::blender_link::live_tests` · **Size:** 426 lines · Line links as of commit `119096d`
+> **Source:** [src/blender_link/live_tests.rs](../../../src/blender_link/live_tests.rs) · **Module:** `crate::blender_link::live_tests` · **Size:** 486 lines · Line links as of commit `119096d`
 
 ## What this file is for
 
@@ -179,7 +179,7 @@ How many pixels differ between two frames of the same size.
 
 ### Tests in this file
 
-Run with `cargo test blender_link::live_tests` · 7 tests
+Run with `cargo test blender_link::live_tests` · 8 tests
 
 | Test | What it checks |
 |---|---|
@@ -190,3 +190,4 @@ Run with `cargo test blender_link::live_tests` · 7 tests
 | [`live_still_camera_sends_one_frame`](../../../src/blender_link/live_tests.rs#L344) | Live still camera sends one frame. |
 | [`live_overlays_follow_the_viewport`](../../../src/blender_link/live_tests.rs#L370) | The grab shows the viewport's overlays when they're on (the floor grid, the cube's selection outline, the light), none when they're off — and looking through the camera in the viewport changes nothing. |
 | [`live_portrait_camera_fits_inside`](../../../src/blender_link/live_tests.rs#L402) | A portrait camera into a landscape box comes back whole: its own shape, as tall as the box, and the floor grid still on its floor. |
+| [`live_a_sent_camera_sees_the_grid`](../../../src/blender_link/live_tests.rs#L431) | A camera sent to Blender sees the floor's points where the grid has them, by Blender's own projection — one still, and one panned over frames. |

@@ -1,6 +1,6 @@
 # `src/app/autosave.rs` — autosave, crash recovery and the unsaved-changes prompt
 
-> **Source:** [src/app/autosave.rs](../../../src/app/autosave.rs) · **Module:** `crate::app::autosave` · **Size:** 741 lines · Line links as of commit `119096d`
+> **Source:** [src/app/autosave.rs](../../../src/app/autosave.rs) · **Module:** `crate::app::autosave` · **Size:** 757 lines · Line links as of commit `119096d`
 
 ## What this file is for
 
@@ -83,11 +83,12 @@ Something that would drop unsaved work, held while the user is asked.
 |---|---|
 | `Quit` | Close the app: the window's X, Alt+F4, or File ▸ Quit. |
 | `Open` | File ▸ Open project… (or its shortcut). |
+| `OpenRecent(PathBuf)` | Open this one, from File ▸ Open recent. |
 | `New { width: u32, height: u32, fps: f32 }` | New project ▸ Create, with the size and frame rate picked. |
 | `Recover(PathBuf)` | Recover the orphan in this folder. |
 
 ### `enum Unsaved`
-[src/app/autosave.rs:116](../../../src/app/autosave.rs#L116)
+[src/app/autosave.rs:118](../../../src/app/autosave.rs#L118)
 
 The unsaved-changes prompt's buttons.
 
@@ -138,7 +139,7 @@ Test-only: the session folder, to look at what was written.
 ## `impl Pending`
 
 ### `Pending::verb`
-[src/app/autosave.rs:104](../../../src/app/autosave.rs#L104)
+[src/app/autosave.rs:106](../../../src/app/autosave.rs#L106)
 
 ```rust
 pub fn verb(&self) -> &'static str
@@ -149,7 +150,7 @@ Finishes "Save changes to … before …?".
 ## `impl AppState`
 
 ### `AppState::has_unsaved_changes`
-[src/app/autosave.rs:125](../../../src/app/autosave.rs#L125)
+[src/app/autosave.rs:127](../../../src/app/autosave.rs#L127)
 
 ```rust
 pub fn has_unsaved_changes(&self) -> bool
@@ -158,7 +159,7 @@ pub fn has_unsaved_changes(&self) -> bool
 Whether the project differs from what was last loaded, started or saved. Hashes the project, so ask when it matters, not every frame.
 
 ### `AppState::mark_saved`
-[src/app/autosave.rs:130](../../../src/app/autosave.rs#L130)
+[src/app/autosave.rs:132](../../../src/app/autosave.rs#L132)
 
 ```rust
 pub(super) fn mark_saved(&mut self)
@@ -167,7 +168,7 @@ pub(super) fn mark_saved(&mut self)
 The project as it is now counts as saved: just loaded or started.
 
 ### `AppState::request`
-[src/app/autosave.rs:135](../../../src/app/autosave.rs#L135)
+[src/app/autosave.rs:137](../../../src/app/autosave.rs#L137)
 
 ```rust
 pub fn request(&mut self, p: Pending)
@@ -176,7 +177,7 @@ pub fn request(&mut self, p: Pending)
 Do `p` now, or first ask about the unsaved changes it would drop.
 
 ### `AppState::answer_unsaved`
-[src/app/autosave.rs:144](../../../src/app/autosave.rs#L144)
+[src/app/autosave.rs:146](../../../src/app/autosave.rs#L146)
 
 ```rust
 pub fn answer_unsaved(&mut self, a: Unsaved)
@@ -185,7 +186,7 @@ pub fn answer_unsaved(&mut self, a: Unsaved)
 The answer to the unsaved-changes prompt.
 
 ### `AppState::perform`
-[src/app/autosave.rs:163](../../../src/app/autosave.rs#L163)
+[src/app/autosave.rs:165](../../../src/app/autosave.rs#L165)
 
 ```rust
 pub(super) fn perform(&mut self, p: Pending)
@@ -194,7 +195,7 @@ pub(super) fn perform(&mut self, p: Pending)
 Carry out `p` without asking.
 
 ### `AppState::intercept_close`
-[src/app/autosave.rs:181](../../../src/app/autosave.rs#L181)
+[src/app/autosave.rs:193](../../../src/app/autosave.rs#L193)
 
 ```rust
 pub(super) fn intercept_close(&mut self, ctx: &egui::Context)
@@ -203,7 +204,7 @@ pub(super) fn intercept_close(&mut self, ctx: &egui::Context)
 The window's close button, Alt+F4 or File ▸ Quit: let it through, or hold it for the unsaved-changes prompt. Called first thing each frame.
 
 ### `AppState::saved`
-[src/app/autosave.rs:205](../../../src/app/autosave.rs#L205)
+[src/app/autosave.rs:221](../../../src/app/autosave.rs#L221)
 
 ```rust
 pub(super) fn saved(&mut self, key: u64)
@@ -212,7 +213,7 @@ pub(super) fn saved(&mut self, key: u64)
 A manual save landed: the autosave is redundant, and whatever was waiting on the save can go ahead.
 
 ### `AppState::save_failed`
-[src/app/autosave.rs:215](../../../src/app/autosave.rs#L215)
+[src/app/autosave.rs:231](../../../src/app/autosave.rs#L231)
 
 ```rust
 pub(super) fn save_failed(&mut self)
@@ -221,7 +222,7 @@ pub(super) fn save_failed(&mut self)
 A manual save failed: what was waiting on it waits no more — the error dialog has the user's attention, and the work is still unsaved.
 
 ### `AppState::clear_autosave`
-[src/app/autosave.rs:221](../../../src/app/autosave.rs#L221)
+[src/app/autosave.rs:237](../../../src/app/autosave.rs#L237)
 
 ```rust
 pub(super) fn clear_autosave(&mut self)
@@ -230,7 +231,7 @@ pub(super) fn clear_autosave(&mut self)
 The project is about to be replaced: let an autosave of it land, then drop it. Its work was saved or deliberately thrown away by now.
 
 ### `AppState::tick_autosave`
-[src/app/autosave.rs:235](../../../src/app/autosave.rs#L235)
+[src/app/autosave.rs:251](../../../src/app/autosave.rs#L251)
 
 ```rust
 pub(super) fn tick_autosave(&mut self, now: Instant, busy: bool) -> Option<Duration>
@@ -241,7 +242,7 @@ Autosave when the interval is up and there is something new to keep. `busy`: a d
 Returns how long until it next wants a look, so an idle window still wakes for the autosave of the last thing drawn before the break.
 
 ### `AppState::poll_autosave_job`
-[src/app/autosave.rs:275](../../../src/app/autosave.rs#L275)
+[src/app/autosave.rs:291](../../../src/app/autosave.rs#L291)
 
 ```rust
 fn poll_autosave_job(&mut self)
@@ -250,7 +251,7 @@ fn poll_autosave_job(&mut self)
 Each frame: pick up a finished autosave write without waiting (`try_recv`, like a `Promise` checked rather than awaited). Success records the key it wrote in `written`; a failure goes to `autosave_failed`.
 
 ### `AppState::finish_autosave_job`
-[src/app/autosave.rs:288](../../../src/app/autosave.rs#L288)
+[src/app/autosave.rs:304](../../../src/app/autosave.rs#L304)
 
 ```rust
 fn finish_autosave_job(&mut self)
@@ -259,7 +260,7 @@ fn finish_autosave_job(&mut self)
 Wait for an autosave in flight.
 
 ### `AppState::autosave_failed`
-[src/app/autosave.rs:300](../../../src/app/autosave.rs#L300)
+[src/app/autosave.rs:316](../../../src/app/autosave.rs#L316)
 
 ```rust
 fn autosave_failed(&mut self, why: String)
@@ -268,7 +269,7 @@ fn autosave_failed(&mut self, why: String)
 Said, not shown as a modal: the work is no less saved than it was, and the next interval tries again.
 
 ### `AppState::end_autosave`
-[src/app/autosave.rs:308](../../../src/app/autosave.rs#L308)
+[src/app/autosave.rs:324](../../../src/app/autosave.rs#L324)
 
 ```rust
 pub(super) fn end_autosave(&mut self)
@@ -277,7 +278,7 @@ pub(super) fn end_autosave(&mut self)
 The process is ending. A clean end removes the session; one with unsaved work nobody chose to drop — a shutdown that never asked — writes it out and leaves it for the next launch to offer.
 
 ### `AppState::recover_now`
-[src/app/autosave.rs:326](../../../src/app/autosave.rs#L326)
+[src/app/autosave.rs:342](../../../src/app/autosave.rs#L342)
 
 ```rust
 fn recover_now(&mut self, dir: &std::path::Path)
@@ -286,7 +287,7 @@ fn recover_now(&mut self, dir: &std::path::Path)
 Load the orphan in `dir` in place of the current project.
 
 ### `AppState::discard_orphan`
-[src/app/autosave.rs:354](../../../src/app/autosave.rs#L354)
+[src/app/autosave.rs:370](../../../src/app/autosave.rs#L370)
 
 ```rust
 pub fn discard_orphan(&mut self, dir: &std::path::Path)
@@ -302,33 +303,33 @@ Run with `cargo test app::autosave::tests` · 16 tests
 
 | Test | What it checks |
 |---|---|
-| [`a_fresh_project_has_nothing_unsaved_and_an_edit_does`](../../../src/app/autosave.rs#L427) | A fresh project has nothing unsaved and an edit does. |
-| [`a_save_marks_the_work_saved_and_clears_the_autosave`](../../../src/app/autosave.rs#L439) | A save marks the work saved and clears the autosave. |
-| [`autosave_waits_for_the_interval_and_for_a_change`](../../../src/app/autosave.rs#L456) | Autosave waits for the interval and for a change. |
-| [`autosave_off_writes_nothing`](../../../src/app/autosave.rs#L483) | Autosave off writes nothing. |
-| [`undoing_back_to_the_saved_state_drops_the_autosave`](../../../src/app/autosave.rs#L495) | Undoing back to the saved state drops the autosave. |
-| [`a_crash_leaves_work_the_next_run_recovers`](../../../src/app/autosave.rs#L511) | A crash leaves work the next run recovers. |
-| [`recovering_over_unsaved_work_asks_first`](../../../src/app/autosave.rs#L537) | Recovering over unsaved work asks first. |
-| [`discarding_an_orphan_takes_two_clicks`](../../../src/app/autosave.rs#L560) | Discarding an orphan takes two clicks. |
-| [`a_clean_exit_leaves_nothing_and_an_unasked_one_keeps_the_work`](../../../src/app/autosave.rs#L580) | A clean exit leaves nothing and an unasked one keeps the work. |
-| [`quitting_with_unsaved_work_waits_for_the_answer`](../../../src/app/autosave.rs#L601) | Quitting with unsaved work waits for the answer. |
-| [`save_then_quit_quits_once_the_save_lands`](../../../src/app/autosave.rs#L616) | Save then quit quits once the save lands. |
-| [`a_close_with_unsaved_work_is_held_for_the_prompt`](../../../src/app/autosave.rs#L655) | A close with unsaved work is held for the prompt. |
-| [`a_close_with_nothing_unsaved_goes_straight_through`](../../../src/app/autosave.rs#L674) | A close with nothing unsaved goes straight through. |
-| [`a_close_waits_for_a_save_in_flight_instead_of_asking`](../../../src/app/autosave.rs#L683) | A close waits for a save in flight instead of asking. |
-| [`frames_and_scrubbing_are_not_edits`](../../../src/app/autosave.rs#L698) | What every frame does to the project without anyone editing — buffers following keys, cells packed and collected, the UI drawn — must not read as unsaved work, or every close would ask. |
-| [`a_new_project_over_unsaved_work_asks_first`](../../../src/app/autosave.rs#L732) | A new project over unsaved work asks first. |
+| [`a_fresh_project_has_nothing_unsaved_and_an_edit_does`](../../../src/app/autosave.rs#L443) | A fresh project has nothing unsaved and an edit does. |
+| [`a_save_marks_the_work_saved_and_clears_the_autosave`](../../../src/app/autosave.rs#L455) | A save marks the work saved and clears the autosave. |
+| [`autosave_waits_for_the_interval_and_for_a_change`](../../../src/app/autosave.rs#L472) | Autosave waits for the interval and for a change. |
+| [`autosave_off_writes_nothing`](../../../src/app/autosave.rs#L499) | Autosave off writes nothing. |
+| [`undoing_back_to_the_saved_state_drops_the_autosave`](../../../src/app/autosave.rs#L511) | Undoing back to the saved state drops the autosave. |
+| [`a_crash_leaves_work_the_next_run_recovers`](../../../src/app/autosave.rs#L527) | A crash leaves work the next run recovers. |
+| [`recovering_over_unsaved_work_asks_first`](../../../src/app/autosave.rs#L553) | Recovering over unsaved work asks first. |
+| [`discarding_an_orphan_takes_two_clicks`](../../../src/app/autosave.rs#L576) | Discarding an orphan takes two clicks. |
+| [`a_clean_exit_leaves_nothing_and_an_unasked_one_keeps_the_work`](../../../src/app/autosave.rs#L596) | A clean exit leaves nothing and an unasked one keeps the work. |
+| [`quitting_with_unsaved_work_waits_for_the_answer`](../../../src/app/autosave.rs#L617) | Quitting with unsaved work waits for the answer. |
+| [`save_then_quit_quits_once_the_save_lands`](../../../src/app/autosave.rs#L632) | Save then quit quits once the save lands. |
+| [`a_close_with_unsaved_work_is_held_for_the_prompt`](../../../src/app/autosave.rs#L671) | A close with unsaved work is held for the prompt. |
+| [`a_close_with_nothing_unsaved_goes_straight_through`](../../../src/app/autosave.rs#L690) | A close with nothing unsaved goes straight through. |
+| [`a_close_waits_for_a_save_in_flight_instead_of_asking`](../../../src/app/autosave.rs#L699) | A close waits for a save in flight instead of asking. |
+| [`frames_and_scrubbing_are_not_edits`](../../../src/app/autosave.rs#L714) | What every frame does to the project without anyone editing — buffers following keys, cells packed and collected, the UI drawn — must not read as unsaved work, or every close would ask. |
+| [`a_new_project_over_unsaved_work_asks_first`](../../../src/app/autosave.rs#L748) | A new project over unsaved work asks first. |
 
 **Test helpers** (used only by the tests above):
 
-- [`deref`](../../../src/app/autosave.rs#L388) — Deref.
-- [`drop`](../../../src/app/autosave.rs#L394) — Drop.
-- [`scratch`](../../../src/app/autosave.rs#L399) — Scratch.
-- [`paint`](../../../src/app/autosave.rs#L407) — Paint one pixel of the current cell, as an edit would.
-- [`autosave_now`](../../../src/app/autosave.rs#L415) — Run the autosave timer past its interval and wait for the write.
-- [`autosaved`](../../../src/app/autosave.rs#L421) — Autosaved.
-- [`wait_save`](../../../src/app/autosave.rs#L631) — Let the background save land through the same polling the frame loop does.
-- [`close_input`](../../../src/app/autosave.rs#L644) — A frame in which the window was told to close (its X, Alt+F4, or the Close that File ▸ Quit sends).
-- [`sent`](../../../src/app/autosave.rs#L650) — Sent.
+- [`deref`](../../../src/app/autosave.rs#L404) — Deref.
+- [`drop`](../../../src/app/autosave.rs#L410) — Drop.
+- [`scratch`](../../../src/app/autosave.rs#L415) — Scratch.
+- [`paint`](../../../src/app/autosave.rs#L423) — Paint one pixel of the current cell, as an edit would.
+- [`autosave_now`](../../../src/app/autosave.rs#L431) — Run the autosave timer past its interval and wait for the write.
+- [`autosaved`](../../../src/app/autosave.rs#L437) — Autosaved.
+- [`wait_save`](../../../src/app/autosave.rs#L647) — Let the background save land through the same polling the frame loop does.
+- [`close_input`](../../../src/app/autosave.rs#L660) — A frame in which the window was told to close (its X, Alt+F4, or the Close that File ▸ Quit sends).
+- [`sent`](../../../src/app/autosave.rs#L666) — Sent.
 
-**Test-only types and constants:** [`Scratch`](../../../src/app/autosave.rs#L384), [`Target`](../../../src/app/autosave.rs#L387)
+**Test-only types and constants:** [`Scratch`](../../../src/app/autosave.rs#L400), [`Target`](../../../src/app/autosave.rs#L403)

@@ -423,3 +423,63 @@ fn live_portrait_camera_fits_inside() {
         }
     }
 }
+
+/// A camera sent to Blender sees the floor's points where the grid has them,
+/// by Blender's own projection — one still, and one panned over frames.
+#[test]
+#[ignore]
+fn live_a_sent_camera_sees_the_grid() {
+    let Some((link, _blender)) = connect(&[("ANIMATOR_TEST_STILL", "1"), ("ANIMATOR_TEST_RES", "1000x1000")]) else {
+        eprintln!("skipped: set ANIMATOR_TEST_BLENDER");
+        return;
+    };
+    let (w, h) = (1920.0, 1080.0);
+    // The two-point preset's shape: near corner low, both points off-canvas.
+    let corners = [[-420.0, -180.0], [500.0, -230.0], [300.0, 340.0], [-700.0, 60.0]];
+    let third = None;
+    let shot = super::solve::solve(corners, 4, 4, third, w).expect("a camera");
+    let (corner, unit) = ([-2.0, -2.0 * shot.depth, 0.0], 1.0);
+    // The test scene's 3D cursor.
+    let cursor = [0.0, 0.0, -1.0];
+    let cameras = |pans: &[f64]| -> Vec<(super::solve::Shot, super::solve::BlenderCamera)> {
+        let framed = pans.iter().map(|&p| shot.framed([p, 0.0], 0.0, 1.0));
+        framed.enumerate().map(|(i, s)| (s, s.blender(i, w, corner, unit))).collect()
+    };
+    for (id, pans) in [(1u64, vec![0.0]), (3, vec![0.0, 60.0, 120.0])] {
+        let sent = cameras(&pans);
+        let frames: Vec<_> = sent.iter().map(|(_, c)| *c).collect();
+        let asked = Request::SetCamera { id, fps: 24.0, w: w as u32, h: h as u32, frames };
+        assert!(link.send(&asked));
+        pump(&link, 20, |e| match e {
+            Event::Done { id: d } => d == id,
+            Event::Error { msg, .. } => panic!("{msg}"),
+            _ => false,
+        });
+        assert!(link.send(&Request::Camera { id: id + 1, fps: 24.0, frames: (0..pans.len()).collect() }));
+        let mut back = None;
+        pump(&link, 20, |e| match e {
+            Event::Camera { frames, shape, still, .. } => {
+                back = Some((frames, shape, still));
+                true
+            }
+            Event::Error { msg, .. } => panic!("{msg}"),
+            _ => false,
+        });
+        let (frames, shape, still) = back.unwrap();
+        assert_eq!(shape, [w, h], "the render took the frame's shape");
+        assert_eq!(still, pans.len() == 1);
+        assert_eq!(frames.len(), pans.len());
+        for (f, (s, _)) in frames.iter().zip(&sent) {
+            for (u, v) in [(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0), (2.0, 1.0)] {
+                let at = [corner[0] + u, corner[1] + v * shot.depth, 0.0];
+                let p = std::array::from_fn(|k| at[k] + cursor[k]);
+                let uv = f.to_frame(p).expect("in front");
+                let want = s.shows(u, v);
+                let got = [(uv[0] - 0.5) * w, (uv[1] - 0.5) * h];
+                let off = (got[0] - want[0]).hypot(got[1] - want[1]);
+                assert!(off < 0.05, "frame {}, ({u}, {v}): {got:?} for {want:?}", f.i);
+            }
+        }
+        eprintln!("{} frame(s): within a twentieth of a pixel, lens {:.2} mm", frames.len(), sent[0].1.lens);
+    }
+}

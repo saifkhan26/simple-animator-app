@@ -190,12 +190,14 @@ impl AppState {
             "Replace color: that colour isn't in these drawings".to_string()
         } else {
             let picked = std::mem::take(&mut self.track_sel);
+            let keys = self.canvas_has_keys;
             self.structural_edit(true, |p| {
                 for (id, canvas) in changed {
                     p.cells[id] = canvas;
                 }
             });
             self.track_sel = picked;
+            self.canvas_has_keys = keys;
             match n {
                 1 => "Replaced the colour in 1 drawing".to_string(),
                 n => format!("Replaced the colour in {n} drawings"),

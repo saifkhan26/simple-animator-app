@@ -10,6 +10,7 @@ use crate::app::AppState;
 use crate::tools::krita::kpp::{OptionData, Preset};
 use crate::tools::krita::options::{self, OptionSpec};
 use crate::tools::krita::edit;
+use crate::ui::brush_picker::{save_row, SaveAsk};
 use crate::ui::curve_editor::curve_editor;
 use crate::ui::theme;
 
@@ -54,7 +55,10 @@ pub fn krita_editor(state: &mut AppState, ui: &mut egui::Ui) {
     let name = lib.entry(&id).map(|e| e.name.clone()).unwrap_or_default();
     let tips = lib.tips_for(&id);
     let built = lib.brush_with(&id, &state.brush.krita_overrides);
+    // Only a brush of the user's own can be saved over.
+    let own = lib.entry(&id).is_some_and(|e| e.group.deletable());
     let mut o = state.brush.krita_overrides.clone();
+    let mut save = false;
     let mut save_as = None;
 
     let head = ui.horizontal(|ui| {
@@ -72,7 +76,21 @@ pub fn krita_editor(state: &mut AppState, ui: &mut egui::Ui) {
             ui.label(RichText::new(format!("This change can't paint, so the brush paints unchanged: {why}")).small().color(theme::accent_hover()));
         }
     }
-    save_row(ui, &name, &mut o, &mut save_as);
+    let edited = !o.is_empty();
+    let asked = save_row(
+        ui,
+        "krita-save-as-name",
+        |_| {},
+        &name,
+        edited.then_some("Back to the preset as it came"),
+        own.then_some(edited),
+    );
+    match asked {
+        Some(SaveAsk::Reset) => o.clear(),
+        Some(SaveAsk::Save) => save = true,
+        Some(SaveAsk::SaveAs(name)) => save_as = Some(name),
+        None => {}
+    }
     let error_id = egui::Id::new("krita-save-error");
     if let Some(e) = ui.data(|d| d.get_temp::<String>(error_id)) {
         ui.label(RichText::new(e).small().color(theme::accent_hover()));
@@ -119,9 +137,20 @@ pub fn krita_editor(state: &mut AppState, ui: &mut egui::Ui) {
         state.brush.krita_id.get_or_insert(id.clone());
         state.brush.krita_overrides = o;
     }
+    if save {
+        match state.brush_library.save_over(&id, &state.brush.krita_overrides) {
+            Ok(()) => {
+                state.brush.krita_overrides.clear();
+                state.forget_user_brush_thumbs();
+                ui.data_mut(|d| d.remove::<String>(error_id));
+            }
+            Err(e) => ui.data_mut(|d| d.insert_temp(error_id, format!("Couldn't save: {e:#}"))),
+        }
+    }
     if let Some(new_name) = save_as {
         match state.brush_library.save_as_new(&id, &state.brush.krita_overrides, &new_name) {
             Ok(new_id) => {
+                state.brush.preset = Some(new_id.clone());
                 state.brush.krita_id = Some(new_id);
                 state.brush.krita_overrides.clear();
                 state.forget_user_brush_thumbs();
@@ -130,50 +159,6 @@ pub fn krita_editor(state: &mut AppState, ui: &mut egui::Ui) {
             Err(e) => ui.data_mut(|d| d.insert_temp(error_id, format!("Couldn't save: {e:#}"))),
         }
     }
-}
-
-/// Reset, and Save as new with its name field.
-fn save_row(ui: &mut egui::Ui, name: &str, o: &mut Vec<(String, String)>, save_as: &mut Option<String>) {
-    let name_id = egui::Id::new("krita-save-as-name");
-    let mut pending: Option<String> = ui.data(|d| d.get_temp(name_id));
-    ui.horizontal(|ui| {
-        let edited = !o.is_empty();
-        if ui
-            .add_enabled(edited, egui::Button::new("Reset").small())
-            .on_hover_text("Back to the preset as it came")
-            .clicked()
-        {
-            o.clear();
-        }
-        if pending.is_none()
-            && ui
-                .small_button("Save as new…")
-                .on_hover_text("Keep these settings as a brush of their own, under Imported")
-                .clicked()
-        {
-            pending = Some(format!("{name} edited"));
-        }
-    });
-    if let Some(text) = &mut pending {
-        let mut close = false;
-        ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(text).desired_width(150.0));
-            if ui.add_enabled(!text.trim().is_empty(), egui::Button::new("Save").small()).clicked() {
-                *save_as = Some(text.trim().to_owned());
-                close = true;
-            }
-            if ui.small_button("Cancel").clicked() {
-                close = true;
-            }
-        });
-        if close {
-            pending = None;
-        }
-    }
-    ui.data_mut(|d| match pending {
-        Some(p) => d.insert_temp(name_id, p),
-        None => d.remove::<String>(name_id),
-    });
 }
 
 /// Build-up or wash, and wash's flow. Returns whether it washes.

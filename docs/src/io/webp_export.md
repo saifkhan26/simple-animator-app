@@ -38,7 +38,7 @@ is needed to go back and patch the RIFF size once it's known. More: [Generics](.
 ## Types
 
 ### `const MAX_SIDE`
-[src/io/webp_export.rs:28](../../../src/io/webp_export.rs#L28)
+[src/io/webp_export.rs:29](../../../src/io/webp_export.rs#L29)
 
 ```rust
 const MAX_SIDE: u32 = 16384;
@@ -47,7 +47,7 @@ const MAX_SIDE: u32 = 16384;
 The widest and tallest a VP8L frame can be.
 
 ### `const REUSE_BUDGET`
-[src/io/webp_export.rs:32](../../../src/io/webp_export.rs#L32)
+[src/io/webp_export.rs:33](../../../src/io/webp_export.rs#L33)
 
 ```rust
 const REUSE_BUDGET: usize = 1 << 30;
@@ -56,7 +56,7 @@ const REUSE_BUDGET: usize = 1 << 30;
 Flattened frames kept for reuse by a ping-pong order, as MP4 export has it. Past this, a repeat is flattened again instead.
 
 ### `const MAX_DURATION`
-[src/io/webp_export.rs:35](../../../src/io/webp_export.rs#L35)
+[src/io/webp_export.rs:36](../../../src/io/webp_export.rs#L36)
 
 ```rust
 const MAX_DURATION: u32 = (1 << 24) - 1;
@@ -95,7 +95,7 @@ An animated WebP, written a frame at a time.
 ## Free functions
 
 ### `export_to`
-[src/io/webp_export.rs:41](../../../src/io/webp_export.rs#L41)
+[src/io/webp_export.rs:42](../../../src/io/webp_export.rs#L42)
 
 ```rust
 pub fn export_to(
@@ -104,6 +104,7 @@ pub fn export_to(
     order: &[usize],
     cams: Option<&[Camera]>,
     plays: u16,
+    progress: &Progress,
 ) -> Result<()>
 ```
 

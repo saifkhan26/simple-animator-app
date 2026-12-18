@@ -1,6 +1,6 @@
 # `src/ui/color_wheel.rs` — the HSL colour wheel and Color panel
 
-> **Source:** [src/ui/color_wheel.rs](../../../src/ui/color_wheel.rs) · **Module:** `crate::ui::color_wheel` · **Size:** 1527 lines · Line links as of commit `119096d`
+> **Source:** [src/ui/color_wheel.rs](../../../src/ui/color_wheel.rs) · **Module:** `crate::ui::color_wheel` · **Size:** 1548 lines · Line links as of commit `119096d`
 
 ## What this file is for
 
@@ -90,8 +90,17 @@ const SET_ADD_W: f32 = 22.0;
 
 The + that adds the set to the pinned swatches, at the end of its row.
 
+### `const SET_RESET_W`
+[src/ui/color_wheel.rs:25](../../../src/ui/color_wheel.rs#L25)
+
+```rust
+const SET_RESET_W: f32 = 18.0;
+```
+
+The reset beside the +.
+
 ### `const DISC_MAX`
-[src/ui/color_wheel.rs:27](../../../src/ui/color_wheel.rs#L27)
+[src/ui/color_wheel.rs:29](../../../src/ui/color_wheel.rs#L29)
 
 ```rust
 const DISC_MAX: f32 = 159.0;
@@ -101,7 +110,7 @@ The disc at its largest when nothing says how tall it may be (the tests' bare `c
 panel's 200-point opening width leaves for it. In the Brush panel, height and width size it instead.
 
 ### `const DISC_MIN`
-[src/ui/color_wheel.rs:29](../../../src/ui/color_wheel.rs#L29)
+[src/ui/color_wheel.rs:31](../../../src/ui/color_wheel.rs#L31)
 
 ```rust
 pub const DISC_MIN: f32 = 100.0;
@@ -110,7 +119,7 @@ pub const DISC_MIN: f32 = 100.0;
 The disc at its smallest.
 
 ### `const GRAB_R`
-[src/ui/color_wheel.rs:31](../../../src/ui/color_wheel.rs#L31)
+[src/ui/color_wheel.rs:33](../../../src/ui/color_wheel.rs#L33)
 
 ```rust
 const GRAB_R: f32 = 10.0;
@@ -119,22 +128,13 @@ const GRAB_R: f32 = 10.0;
 How near a dot or tick a press has to land to grab it.
 
 ### `const POPUP_DISC`
-[src/ui/color_wheel.rs:33](../../../src/ui/color_wheel.rs#L33)
+[src/ui/color_wheel.rs:35](../../../src/ui/color_wheel.rs#L35)
 
 ```rust
 const POPUP_DISC: f32 = 168.0;
 ```
 
 Disc size in the compact picker.
-
-### `const LOCK_H`
-[src/ui/color_wheel.rs:35](../../../src/ui/color_wheel.rs#L35)
-
-```rust
-const LOCK_H: f32 = 16.0;
-```
-
-Height of the row of locks under the set's swatches.
 
 ### `const POINT_LABELS`
 [src/ui/color_wheel.rs:39](../../../src/ui/color_wheel.rs#L39)
@@ -215,7 +215,7 @@ What the hex box holds while it is being typed in.
 | `opening` | `bool` | The click that opened it is still down: let go, it picks the whole text, so typing or pasting replaces it. |
 
 ### `struct WheelFit`
-[src/ui/color_wheel.rs:569](../../../src/ui/color_wheel.rs#L569)
+[src/ui/color_wheel.rs:586](../../../src/ui/color_wheel.rs#L586)
 
 How tall the Brush panel lets its wheel be: the height of everything under the wheel's row, measured the frame before, and the title-bar shortfall its body leaves unused (see `shell::title_shortfall`).
 
@@ -321,8 +321,17 @@ fn number_fields(ui: &mut Ui, v: &mut [f32; 3], channels: [Channel; 3], widest: 
 
 Three drag fields sharing the row's width; whether one moved. Their letters go when the row is too narrow for them; the tooltips still say which is which. A field must hold `widest`.
 
+### `quiet_icon`
+[src/ui/color_wheel.rs:472](../../../src/ui/color_wheel.rs#L472)
+
+```rust
+fn quiet_icon(ui: &Ui, rect: egui::Rect, resp: &Response, icon: &str, enabled: bool)
+```
+
+An icon painted in `rect`, for the buttons that share the set's swatches' widths: a real button pads itself wider, and a row that comes out over widens the panel.
+
 ### `swatch_button`
-[src/ui/color_wheel.rs:471](../../../src/ui/color_wheel.rs#L471)
+[src/ui/color_wheel.rs:488](../../../src/ui/color_wheel.rs#L488)
 
 ```rust
 fn swatch_button(ui: &mut Ui, rgb: [u8; 3], open: bool) -> Response
@@ -331,7 +340,7 @@ fn swatch_button(ui: &mut Ui, rgb: [u8; 3], open: bool) -> Response
 A flat colour swatch that reads as a button.
 
 ### `compact_picker`
-[src/ui/color_wheel.rs:487](../../../src/ui/color_wheel.rs#L487)
+[src/ui/color_wheel.rs:504](../../../src/ui/color_wheel.rs#L504)
 
 ```rust
 fn compact_picker(ui: &mut Ui, c: &mut Hsl) -> bool
@@ -340,7 +349,7 @@ fn compact_picker(ui: &mut Ui, c: &mut Hsl) -> bool
 The compact picker: disc, lightness bar and fields, no harmonies.
 
 ### `hsl_edit_button`
-[src/ui/color_wheel.rs:519](../../../src/ui/color_wheel.rs#L519)
+[src/ui/color_wheel.rs:536](../../../src/ui/color_wheel.rs#L536)
 
 ```rust
 pub fn hsl_edit_button(ui: &mut Ui, rgb: &mut [u8; 3]) -> Response
@@ -349,7 +358,7 @@ pub fn hsl_edit_button(ui: &mut Ui, rgb: &mut [u8; 3]) -> Response
 A colour button that opens the HSL picker — the app's replacement for egui's own `color_edit_button_*`. The picker keeps its HSL between frames, so a grey keeps its hue and nothing drifts through the 8-bit round trip; it only re-reads the bytes when they change from outside.
 
 ### `hsl_edit_button_f32`
-[src/ui/color_wheel.rs:556](../../../src/ui/color_wheel.rs#L556)
+[src/ui/color_wheel.rs:573](../../../src/ui/color_wheel.rs#L573)
 
 ```rust
 pub fn hsl_edit_button_f32(ui: &mut Ui, rgb: &mut [f32; 3]) -> Response
@@ -358,21 +367,22 @@ pub fn hsl_edit_button_f32(ui: &mut Ui, rgb: &mut [f32; 3]) -> Response
 `hsl_edit_button` for a colour held as `0..=1` floats.
 
 ### `color_panel`
-[src/ui/color_wheel.rs:578](../../../src/ui/color_wheel.rs#L578)
+[src/ui/color_wheel.rs:595](../../../src/ui/color_wheel.rs#L595)
 
 ```rust
 pub fn color_panel(state: &mut AppState, ui: &mut Ui)
 ```
 
 The Brush panel's colour section: the harmony scheme, the wheel with every point on it as a numbered dot,
-the points as swatches with a lock under each and Reset under the +, and exact numbers for the one being painted
+the points as swatches (right-click one to lock it: a padlock takes its number's place), the + that pins the set
+and Reset at the end of their row, and exact numbers for the one being painted
 with. Pressing a dot picks it. Dragging the base moves it anywhere and takes the set with it; dragging any other dot
 slides it along its own line from the centre (its hue stays, only its saturation changes), the pointer read as
 `s · cos(angle off the line)`. Pressing bare disc moves the base there. A brush colour that changed elsewhere picks the point that has it, or else moves the base onto it
 (unless the wheel is pinned).
 
 ### `color_panel_fit`
-[src/ui/color_wheel.rs:587](../../../src/ui/color_wheel.rs#L587)
+[src/ui/color_wheel.rs:604](../../../src/ui/color_wheel.rs#L604)
 
 ```rust
 pub fn color_panel_fit(state: &mut AppState, ui: &mut Ui, fit: Option<WheelFit>) -> f32
@@ -388,43 +398,43 @@ Run with `cargo test ui::color_wheel::tests` · 24 tests
 
 | Test | What it checks |
 |---|---|
-| [`a_press_on_bare_disc_paints_with_what_is_under_it`](../../../src/ui/color_wheel.rs#L1004) | A press on bare disc paints with what is under it. |
-| [`a_press_on_a_dot_paints_with_it_and_leaves_the_set`](../../../src/ui/color_wheel.rs#L1016) | A press on a dot paints with it and leaves the set. |
-| [`dragging_a_dot_slides_it_along_its_line`](../../../src/ui/color_wheel.rs#L1032) | A point other than the base slides along its own line: dragged out it keeps its hue, and a drag off to one side moves it as far as the pointer is along that line. Nothing else moves. |
-| [`a_monochrome_set_is_one_dot_and_its_ticks_set_the_spacing`](../../../src/ui/color_wheel.rs#L1054) | Monochromatic: one dot on the disc, a tick per lightness on the bar and no locks; dragging the top tick spreads the whole ladder. |
-| [`labels_spread_apart_only_as_far_as_they_must`](../../../src/ui/color_wheel.rs#L1085) | Labels keep to their ticks where there is room, and push apart where there isn't, staying on the bar. |
-| [`a_tick_s_label_picks_it_out_of_a_stack`](../../../src/ui/color_wheel.rs#L1096) | Ticks stacked together (a near-black brush puts every point at the bottom) are told apart by their labels, which don't overlap; pressing one drags its own tick. |
-| [`dragging_the_base_dot_turns_every_point`](../../../src/ui/color_wheel.rs#L1134) | Dragging the base dot turns every point. |
-| [`the_points_are_numbered`](../../../src/ui/color_wheel.rs#L1145) | Every point is numbered on the disc and on its swatch, the base with a star. |
-| [`locks_and_reset_under_the_swatches`](../../../src/ui/color_wheel.rs#L1159) | A lock under a swatch holds that point when the base turns; Reset under the + puts the others back and leaves it. |
-| [`the_base_follows_the_brush_when_it_changes_elsewhere`](../../../src/ui/color_wheel.rs#L1195) | The base follows the brush when it changes elsewhere. |
-| [`a_colour_from_the_set_picks_its_point`](../../../src/ui/color_wheel.rs#L1212) | A brush colour that is one of the set picks that point, pinned or not, rather than moving the base onto it. |
-| [`pin_set_pins_every_member_once`](../../../src/ui/color_wheel.rs#L1223) | Pin set pins every member once. |
-| [`a_pinned_wheel_keeps_its_set_whatever_picks_a_colour`](../../../src/ui/color_wheel.rs#L1240) | Pinned, colours picked elsewhere (the swatch pie, a swatch) never move the set: one of its own selects that member, any other leaves it be. Unpinned, it follows the brush again. |
-| [`the_pin_pins_the_wheel_and_lets_it_go`](../../../src/ui/color_wheel.rs#L1265) | The pin pins the wheel and lets it go. |
-| [`the_colour_button_opens_an_hsl_picker`](../../../src/ui/color_wheel.rs#L1279) | The colour button opens an hsl picker. |
-| [`the_fields_are_in_the_format_picked`](../../../src/ui/color_wheel.rs#L1352) | Each format has its own fields, letters and all at the width the Brush panel opens at, beside Copy and Paste. |
-| [`a_typed_hex_is_the_brush_colour_exactly`](../../../src/ui/color_wheel.rs#L1374) | Typing in the hex box replaces what it held, and nothing changes until Enter. The brush then has exactly that colour. |
-| [`esc_or_no_colour_leaves_the_hex_box_as_it_was`](../../../src/ui/color_wheel.rs#L1394) | Esc or no colour leaves the hex box as it was. |
-| [`a_click_away_takes_the_typed_hex`](../../../src/ui/color_wheel.rs#L1410) | A click away takes what was typed, as Enter does, in the panel and in a colour button's picker, which the same click closes. |
-| [`an_open_hex_box_gives_way_to_a_colour_picked_elsewhere`](../../../src/ui/color_wheel.rs#L1447) | A colour picked elsewhere while the hex box is open stands: the box closing doesn't bring the one it held back. |
-| [`an_rgb_field_moves_its_own_channel`](../../../src/ui/color_wheel.rs#L1464) | Dragging one RGB field changes that channel and no other. |
-| [`copy_writes_the_colour_in_the_format_picked`](../../../src/ui/color_wheel.rs#L1483) | Copy puts the colour on the clipboard as the fields show it. |
-| [`the_grid_button_shows_and_hides_the_mix`](../../../src/ui/color_wheel.rs#L1501) | The button in the scheme's row opens the Color mix panel and closes it again. |
-| [`disc_positions_round_trip`](../../../src/ui/color_wheel.rs#L1517) | Disc positions round trip. |
+| [`a_press_on_bare_disc_paints_with_what_is_under_it`](../../../src/ui/color_wheel.rs#L997) | A press on bare disc paints with what is under it. |
+| [`a_press_on_a_dot_paints_with_it_and_leaves_the_set`](../../../src/ui/color_wheel.rs#L1009) | A press on a dot paints with it and leaves the set. |
+| [`dragging_a_dot_slides_it_along_its_line`](../../../src/ui/color_wheel.rs#L1025) | A point other than the base slides along its own line: dragged out it keeps its hue, and a drag off to one side moves it as far as the pointer is along that line. Nothing else moves. |
+| [`a_monochrome_set_is_one_dot_and_its_ticks_set_the_spacing`](../../../src/ui/color_wheel.rs#L1047) | Monochromatic: one dot on the disc, a tick per lightness on the bar and no locks; dragging the top tick spreads the whole ladder. |
+| [`labels_spread_apart_only_as_far_as_they_must`](../../../src/ui/color_wheel.rs#L1077) | Labels keep to their ticks where there is room, and push apart where there isn't, staying on the bar. |
+| [`a_tick_s_label_picks_it_out_of_a_stack`](../../../src/ui/color_wheel.rs#L1088) | Ticks stacked together (a near-black brush puts every point at the bottom) are told apart by their labels, which don't overlap; pressing one drags its own tick. |
+| [`dragging_the_base_dot_turns_every_point`](../../../src/ui/color_wheel.rs#L1126) | Dragging the base dot turns every point. |
+| [`the_points_are_numbered`](../../../src/ui/color_wheel.rs#L1137) | Every point is numbered on the disc and on its swatch, the base with a star. |
+| [`a_right_click_on_a_swatch_locks_it_and_reset_sits_beside_the_plus`](../../../src/ui/color_wheel.rs#L1153) | A right-click on a swatch locks its point, which shows a padlock for its number and holds when the base turns; Reset beside the + puts the others back and leaves it. Another right-click unlocks it. The base has no lock, and a right-click never paints. |
+| [`the_base_follows_the_brush_when_it_changes_elsewhere`](../../../src/ui/color_wheel.rs#L1216) | The base follows the brush when it changes elsewhere. |
+| [`a_colour_from_the_set_picks_its_point`](../../../src/ui/color_wheel.rs#L1233) | A brush colour that is one of the set picks that point, pinned or not, rather than moving the base onto it. |
+| [`pin_set_pins_every_member_once`](../../../src/ui/color_wheel.rs#L1244) | Pin set pins every member once. |
+| [`a_pinned_wheel_keeps_its_set_whatever_picks_a_colour`](../../../src/ui/color_wheel.rs#L1261) | Pinned, colours picked elsewhere (the swatch pie, a swatch) never move the set: one of its own selects that member, any other leaves it be. Unpinned, it follows the brush again. |
+| [`the_pin_pins_the_wheel_and_lets_it_go`](../../../src/ui/color_wheel.rs#L1286) | The pin pins the wheel and lets it go. |
+| [`the_colour_button_opens_an_hsl_picker`](../../../src/ui/color_wheel.rs#L1300) | The colour button opens an hsl picker. |
+| [`the_fields_are_in_the_format_picked`](../../../src/ui/color_wheel.rs#L1373) | Each format has its own fields, letters and all at the width the Brush panel opens at, beside Copy and Paste. |
+| [`a_typed_hex_is_the_brush_colour_exactly`](../../../src/ui/color_wheel.rs#L1395) | Typing in the hex box replaces what it held, and nothing changes until Enter. The brush then has exactly that colour. |
+| [`esc_or_no_colour_leaves_the_hex_box_as_it_was`](../../../src/ui/color_wheel.rs#L1415) | Esc or no colour leaves the hex box as it was. |
+| [`a_click_away_takes_the_typed_hex`](../../../src/ui/color_wheel.rs#L1431) | A click away takes what was typed, as Enter does, in the panel and in a colour button's picker, which the same click closes. |
+| [`an_open_hex_box_gives_way_to_a_colour_picked_elsewhere`](../../../src/ui/color_wheel.rs#L1468) | A colour picked elsewhere while the hex box is open stands: the box closing doesn't bring the one it held back. |
+| [`an_rgb_field_moves_its_own_channel`](../../../src/ui/color_wheel.rs#L1485) | Dragging one RGB field changes that channel and no other. |
+| [`copy_writes_the_colour_in_the_format_picked`](../../../src/ui/color_wheel.rs#L1504) | Copy puts the colour on the clipboard as the fields show it. |
+| [`the_grid_button_shows_and_hides_the_mix`](../../../src/ui/color_wheel.rs#L1522) | The button in the scheme's row opens the Color mix panel and closes it again. |
+| [`disc_positions_round_trip`](../../../src/ui/color_wheel.rs#L1538) | Disc positions round trip. |
 
 **Test helpers** (used only by the tests above):
 
-- [`run`](../../../src/ui/color_wheel.rs#L916) — Run one frame of `ui_fn` across a narrow panel-sized screen.
-- [`disc_geom`](../../../src/ui/color_wheel.rs#L929) — Centre and radius of the disc painted in `out`, found by its mesh.
-- [`text_pos`](../../../src/ui/color_wheel.rs#L944) — Where the text `label` was painted in `out`.
-- [`press`](../../../src/ui/color_wheel.rs#L954) — Press.
-- [`release`](../../../src/ui/color_wheel.rs#L966) — Release.
-- [`brush_rgb`](../../../src/ui/color_wheel.rs#L975) — Brush rgb.
-- [`state_on`](../../../src/ui/color_wheel.rs#L981) — A state whose brush and harmony set start on `rgb` under `scheme`.
-- [`drag_panel`](../../../src/ui/color_wheel.rs#L989) — Press at `from`, drag through to `to`, let go; returns the disc.
-- [`themed`](../../../src/ui/color_wheel.rs#L1313) — The panel in the real theme, as wide inside as it opens.
-- [`themed_ctx`](../../../src/ui/color_wheel.rs#L1324) — Themed ctx.
-- [`has_text`](../../../src/ui/color_wheel.rs#L1330) — Has text.
-- [`key`](../../../src/ui/color_wheel.rs#L1334) — Key.
-- [`type_hex`](../../../src/ui/color_wheel.rs#L1339) — Click the hex box and type over what it holds.
+- [`run`](../../../src/ui/color_wheel.rs#L909) — Run one frame of `ui_fn` across a narrow panel-sized screen.
+- [`disc_geom`](../../../src/ui/color_wheel.rs#L922) — Centre and radius of the disc painted in `out`, found by its mesh.
+- [`text_pos`](../../../src/ui/color_wheel.rs#L937) — Where the text `label` was painted in `out`.
+- [`press`](../../../src/ui/color_wheel.rs#L947) — Press.
+- [`release`](../../../src/ui/color_wheel.rs#L959) — Release.
+- [`brush_rgb`](../../../src/ui/color_wheel.rs#L968) — Brush rgb.
+- [`state_on`](../../../src/ui/color_wheel.rs#L974) — A state whose brush and harmony set start on `rgb` under `scheme`.
+- [`drag_panel`](../../../src/ui/color_wheel.rs#L982) — Press at `from`, drag through to `to`, let go; returns the disc.
+- [`themed`](../../../src/ui/color_wheel.rs#L1334) — The panel in the real theme, as wide inside as it opens.
+- [`themed_ctx`](../../../src/ui/color_wheel.rs#L1345) — Themed ctx.
+- [`has_text`](../../../src/ui/color_wheel.rs#L1351) — Has text.
+- [`key`](../../../src/ui/color_wheel.rs#L1355) — Key.
+- [`type_hex`](../../../src/ui/color_wheel.rs#L1360) — Click the hex box and type over what it holds.

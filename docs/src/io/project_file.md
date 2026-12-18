@@ -670,7 +670,7 @@ They go to a sibling `<name>.saving` first, are flushed to the disk, and only th
 [src/io/project_file.rs:1074](../../../src/io/project_file.rs#L1074)
 
 ```rust
-fn sibling(path: &Path, suffix: &str) -> PathBuf
+pub(crate) fn sibling(path: &Path, suffix: &str) -> PathBuf
 ```
 
 `path` with `suffix` added to its file name: `a.anim` → `a.anim.saving`.

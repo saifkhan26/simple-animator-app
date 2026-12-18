@@ -437,9 +437,26 @@ pub fn import(pool: &Pool, group: &SourceGroup, c: &Candidate, root: &Path) -> R
 
 /// Put a preset's `files` (the `.kpp` first) and its `source.toml` into a
 /// new folder under `root` named after `name`, and return its library id.
-/// The folder is built aside and renamed into place, so the library never
-/// sees half of it, and must load on its own before it is.
+/// It must load on its own before it is there at all.
 pub(super) fn install(root: &Path, name: &str, files: Vec<(String, Vec<u8>)>, info: SourceInfo) -> Result<String> {
+    let kpp = &files.first().ok_or_else(|| anyhow!("no preset to install"))?.1;
+    place(root, name, &files, &info, |dir| {
+        PixelBrush::load(kpp, &FolderTips(dir)).context("the copy does not load")?;
+        Ok(())
+    })
+}
+
+/// Put a brush's `files` and its `source.toml` into a new folder under `root`
+/// named after `name`, and return its library id. The folder is built aside
+/// and renamed into place, so the library never sees half of it, and only if
+/// `check` finds it good.
+pub(super) fn place(
+    root: &Path,
+    name: &str,
+    files: &[(String, Vec<u8>)],
+    info: &SourceInfo,
+    check: impl FnOnce(&Path) -> Result<()>,
+) -> Result<String> {
     std::fs::create_dir_all(root).with_context(|| root.display().to_string())?;
     let tmp = root.join(format!(".import-{}", std::process::id()));
     if tmp.exists() {
@@ -447,13 +464,11 @@ pub(super) fn install(root: &Path, name: &str, files: Vec<(String, Vec<u8>)>, in
     }
     std::fs::create_dir(&tmp).with_context(|| tmp.display().to_string())?;
     let written = (|| -> Result<()> {
-        for (file, data) in &files {
+        for (file, data) in files {
             std::fs::write(tmp.join(file), data)?;
         }
-        std::fs::write(tmp.join("source.toml"), toml::to_string(&info)?)?;
-        let kpp = &files.first().ok_or_else(|| anyhow!("no preset to install"))?.1;
-        PixelBrush::load(kpp, &FolderTips(&tmp)).context("the copy does not load")?;
-        Ok(())
+        std::fs::write(tmp.join("source.toml"), toml::to_string(info)?)?;
+        check(&tmp)
     })();
     if let Err(e) = written {
         std::fs::remove_dir_all(&tmp).ok();

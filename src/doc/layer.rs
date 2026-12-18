@@ -25,7 +25,7 @@ use crate::timeline::onion::{OnionPin, PIN_TINTS};
 /// `a` is the primary point (translation); `b` is optional and enables
 /// rotation/scale correction when present on both the reference frame and the
 /// tracked frame.
-#[derive(Clone, Copy, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct TrackSample {
     pub a: Option<[f32; 2]>,
     pub b: Option<[f32; 2]>,
@@ -170,6 +170,28 @@ impl Layer {
         self.kind == LayerKind::Group
     }
 
+    /// This layer is one end of an undo step and `left` is the other. Take
+    /// from `now`, the layer as it is, every setting the step left alone: it
+    /// may have been changed since, and that is not the step's to undo. The
+    /// drawings, the pose and where the layer sits are the step's. `frames`
+    /// is how long the timeline is at this end.
+    pub fn keep_since(&mut self, left: &Layer, now: &Layer, frames: usize) {
+        macro_rules! keep {
+            ($($field:ident),*) => {
+                $(if self.$field == left.$field {
+                    self.$field = now.$field.clone();
+                })*
+            };
+        }
+        keep!(name, opacity, visible, locked, reference, clip, alpha_lock, blend, collapsed);
+        keep!(onion, onion_pins, keys_from, track_points);
+        self.onion_pins.retain(|p| p.frame < frames);
+        // Parallel to the exposures, or empty while unused.
+        if !self.track_points.is_empty() {
+            self.track_points.resize(self.exposures.len(), TrackSample::default());
+        }
+    }
+
     /// Size of the cells this layer draws into: its own override, or the
     /// project frame size when unset.
     pub fn cell_size(&self, pw: u32, ph: u32) -> (u32, u32) {
@@ -309,6 +331,24 @@ impl Layer {
 
     pub fn delete_transform_key(&mut self, frame: usize) {
         self.transform_keys.retain(|k| k.frame != frame);
+    }
+
+    /// Move the transform key on `from` to `to`, or copy it there, as
+    /// [`crate::doc::project::Project::move_camera_key`] does the camera's:
+    /// its ease comes along, and it takes the place of any key already
+    /// there. `false`, with nothing changed, when there is no key on `from`
+    /// or it isn't going anywhere.
+    pub fn move_transform_key(&mut self, from: usize, to: usize, copy: bool) -> bool {
+        if from == to {
+            return false;
+        }
+        let Some(key) = self.transform_keys.iter().find(|k| k.frame == from).copied() else {
+            return false;
+        };
+        self.transform_keys.retain(|k| k.frame != to && (copy || k.frame != from));
+        self.transform_keys.push(TransformKey { frame: to, ..key });
+        self.transform_keys.sort_by_key(|k| k.frame);
+        true
     }
 
     /// Returns the resolved CellId showing on `frame`, walking back through

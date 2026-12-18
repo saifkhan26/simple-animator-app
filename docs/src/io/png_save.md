@@ -1,6 +1,6 @@
 # `src/io/png_save.rs` — saving one frame as PNG, or copying it
 
-> **Source:** [src/io/png_save.rs](../../../src/io/png_save.rs) · **Module:** `crate::io::png_save` · **Size:** 70 lines · Line links as of commit `119096d`
+> **Source:** [src/io/png_save.rs](../../../src/io/png_save.rs) · **Module:** `crate::io::png_save` · **Size:** 71 lines · Line links as of commit `119096d`
 
 ## What this file is for
 
@@ -33,7 +33,7 @@ pub fn save_dialog(canvas: &Canvas) -> Result<()>
 Shows a save dialog (default name `frame.png`) and writes `canvas` as a PNG there. Cancelling does nothing.
 
 ### `copy_to_clipboard`
-[src/io/png_save.rs:28](../../../src/io/png_save.rs#L28)
+[src/io/png_save.rs:29](../../../src/io/png_save.rs#L29)
 
 ```rust
 pub fn copy_to_clipboard(canvas: &Canvas) -> Result<()>
@@ -42,7 +42,7 @@ pub fn copy_to_clipboard(canvas: &Canvas) -> Result<()>
 Puts `canvas` on the system clipboard as an image.
 
 ### `clipboard_pixels`
-[src/io/png_save.rs:42](../../../src/io/png_save.rs#L42)
+[src/io/png_save.rs:43](../../../src/io/png_save.rs#L43)
 
 ```rust
 fn clipboard_pixels(canvas: &Canvas) -> Vec<u8>
@@ -60,4 +60,4 @@ Run with `cargo test io::png_save::tests` · 1 tests
 
 | Test | What it checks |
 |---|---|
-| [`clipboard_pixels_put_white_under_clear_pixels_only`](../../../src/io/png_save.rs#L59) | Clipboard pixels put white under clear pixels only. |
+| [`clipboard_pixels_put_white_under_clear_pixels_only`](../../../src/io/png_save.rs#L60) | Clipboard pixels put white under clear pixels only. |

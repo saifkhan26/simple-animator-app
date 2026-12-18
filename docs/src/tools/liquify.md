@@ -1,6 +1,6 @@
 # `src/tools/liquify.rs` — Liquify: warp field and resampling
 
-> **Source:** [src/tools/liquify.rs](../../../src/tools/liquify.rs) · **Module:** `crate::tools::liquify` · **Size:** 760 lines · Line links as of commit `119096d`
+> **Source:** [src/tools/liquify.rs](../../../src/tools/liquify.rs) · **Module:** `crate::tools::liquify` · **Size:** 868 lines · Line links as of commit `119096d`
 
 ## What this file is for
 
@@ -24,6 +24,11 @@ Pushes are *composed* with the existing warp (not simply added), so repeated dab
 image. Smooth dabs ease each grid point toward the average of its neighbours. Selections limit the warp
 through per-point edge weights that fade over a falloff width, so the warp never tears at the selection edge.
 Resampling is always from the **original** drawing, so going back and forth never blurs it.
+
+**A dab and its symmetry copies** are pushed together ([`LiquifyField::push_all`](#liquifyfieldpush_all)).
+One after the other, the second would read a field the first had already changed, and a push across the axis
+would come out lopsided. Where several reach the same point it moves in their average direction at the
+strongest one's weight: opposite pushes cancel on the axis, and two that coincide push once, not twice.
 
 ## How it connects
 
@@ -87,6 +92,25 @@ Where each point of a drawing reads from in the original: pixel `p` shows the or
 | `nw` | `usize` | Grid points across and down. |
 | `nh` | `usize` | Grid points down (see `nw`). |
 | `d` | `Vec<[f32; 2]>` | The displacement `[dx, dy]` at each grid point, row by row. |
+
+### `type Window`
+[src/tools/liquify.rs:283](../../../src/tools/liquify.rs#L283)
+
+```rust
+type Window = (usize, usize, usize, usize);
+```
+
+Grid points `(i0..=i1, j0..=j1)`.
+
+### `struct PushDab`
+[src/tools/liquify.rs:287](../../../src/tools/liquify.rs#L287)
+
+One push dab: where, and how far it carries what is under it.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `at` | `(f32, f32)` | Its centre. |
+| `by` | `(f32, f32)` | The step the pen took. |
 
 ## `impl LiquifyField`
 
@@ -155,8 +179,17 @@ pub fn push(&mut self, (cx, cy): (f32, f32), v: (f32, f32), radius: f32, strengt
 One push dab: points under the brush move by `v` (full at the centre, fading to 0 at the rim), scaled by
 `strength` and each point's edge weight, composed with the existing warp. Returns the affected pixels.
 
+### `LiquifyField::push_all`
+[src/tools/liquify.rs:174](../../../src/tools/liquify.rs#L174)
+
+```rust
+pub fn push_all(&mut self, dabs: &[PushDab], radius: f32, strength: f32, edge: &[f32]) -> Vec<Option<DirtyRect>>
+```
+
+`LiquifyField::push` for a dab and its symmetry copies at once, each a centre and a step. Where several reach one point it moves their shared way, at the weight of the nearest, all reading the same old warp: a push over the axis stays mirrored, and one along it goes no further than it would alone. The pixels each dab may have changed.
+
 ### `LiquifyField::each_row`
-[src/tools/liquify.rs:173](../../../src/tools/liquify.rs#L173)
+[src/tools/liquify.rs:215](../../../src/tools/liquify.rs#L215)
 
 ```rust
 fn each_row(&mut self, (i0, i1, j0, j1): (usize, usize, usize, usize), f: impl Fn(usize, &mut [[f32; 2]]) + Sync)
@@ -164,19 +197,30 @@ fn each_row(&mut self, (i0, i1, j0, j1): (usize, usize, usize, usize), f: impl F
 
 Runs `f` on every grid row of a window, on several threads when the window is big enough to be worth it.
 
-### `LiquifyField::smooth`
-[src/tools/liquify.rs:204](../../../src/tools/liquify.rs#L204)
+### `LiquifyField::smooth_all`
+[src/tools/liquify.rs:250](../../../src/tools/liquify.rs#L250)
 
 ```rust
-pub fn smooth(&mut self, (cx, cy): (f32, f32), radius: f32, strength: f32, edge: &[f32]) -> Option<DirtyRect>
+pub fn smooth_all(&mut self, at: &[(f32, f32)], radius: f32, strength: f32, edge: &[f32]) -> Vec<Option<DirtyRect>>
 ```
 
-One smoothing dab: each point under the brush eases toward the average of its four neighbours.
+One smoothing dab: each point under the brush eases toward the average of its four neighbours, so a kinked warp flows evenly.
+
+Several at once for a dab and its symmetry copies, so that where two meet neither eases what the other already did. The pixels each may have changed.
 
 ## Free functions
 
+### `touching`
+[src/tools/liquify.rs:294](../../../src/tools/liquify.rs#L294)
+
+```rust
+fn touching(wins: &[Option<Window>]) -> Vec<(Window, Vec<usize>)>
+```
+
+`wins` in groups that meet, each with the box round its own: dabs whose windows don't touch can't feel each other, and are cheaper apart.
+
 ### `falloff`
-[src/tools/liquify.rs:235](../../../src/tools/liquify.rs#L235)
+[src/tools/liquify.rs:314](../../../src/tools/liquify.rs#L314)
 
 ```rust
 fn falloff(dx: f32, dy: f32, radius: f32) -> f32
@@ -185,7 +229,7 @@ fn falloff(dx: f32, dy: f32, radius: f32) -> f32
 The brush weight at an offset from its centre: 1 at the centre, smoothly to 0 at the rim (no kink in slope).
 
 ### `edge_weights`
-[src/tools/liquify.rs:247](../../../src/tools/liquify.rs#L247)
+[src/tools/liquify.rs:326](../../../src/tools/liquify.rs#L326)
 
 ```rust
 pub fn edge_weights(field: &LiquifyField, clip: Option<&Mask>, width: f32) -> Vec<f32>
@@ -195,7 +239,7 @@ How far each grid point may move: 1 with no selection; inside one, the selection
 `width` pixels in from its edge.
 
 ### `resample`
-[src/tools/liquify.rs:329](../../../src/tools/liquify.rs#L329)
+[src/tools/liquify.rs:408](../../../src/tools/liquify.rs#L408)
 
 ```rust
 pub fn resample<F>(
@@ -215,7 +259,7 @@ Writes `rect` of the output from the original through `src` (where each pixel ce
 bilinearly on premultiplied colour so soft edges don't darken, respecting the selection and alpha lock.
 
 ### `resample_field`
-[src/tools/liquify.rs:373](../../../src/tools/liquify.rs#L373)
+[src/tools/liquify.rs:452](../../../src/tools/liquify.rs#L452)
 
 ```rust
 pub fn resample_field(
@@ -235,7 +279,7 @@ pub fn resample_field(
 then each pixel blends just two values; with `dabs`, only the area those dabs reached is redone.
 
 ### `put`
-[src/tools/liquify.rs:455](../../../src/tools/liquify.rs#L455)
+[src/tools/liquify.rs:534](../../../src/tools/liquify.rs#L534)
 
 ```rust
 fn put(orig: &[u8], cw: u32, ch: u32, row: &mut [u8], x: u32, y: u32, clip: Option<&Mask>, alpha_lock: bool, to: Option<(f32, f32)>)
@@ -245,7 +289,7 @@ Writes one output pixel: the original where nothing moved it, otherwise the orig
 by selection coverage and alpha lock.
 
 ### `sample`
-[src/tools/liquify.rs:487](../../../src/tools/liquify.rs#L487)
+[src/tools/liquify.rs:566](../../../src/tools/liquify.rs#L566)
 
 ```rust
 fn sample(px: &[u8], w: u32, h: u32, x: f32, y: f32) -> [u8; 4]
@@ -258,27 +302,28 @@ common cases (all four pixels clear, or all identical) without arithmetic.
 
 ### `mod tests`
 
-Run with `cargo test tools::liquify::tests` · 10 tests
+Run with `cargo test tools::liquify::tests` · 11 tests
 
 | Test | What it checks |
 |---|---|
-| [`a_zero_field_is_identity`](../../../src/tools/liquify.rs#L594) | A zero field is identity. |
-| [`a_push_moves_a_dot_along_the_push`](../../../src/tools/liquify.rs#L601) | A push moves a dot along the push. |
-| [`two_pushes_compose_like_one_twice_as_far`](../../../src/tools/liquify.rs#L612) | Two pushes of 3 go as far as one of 6 — the warp composes. |
-| [`pixels_outside_the_selection_are_untouched`](../../../src/tools/liquify.rs#L626) | Pixels outside the selection are untouched. |
-| [`the_edge_falloff_is_continuous`](../../../src/tools/liquify.rs#L652) | The weight eases in from the edge: no jump between neighbours that a push could tear along. |
-| [`smooth_reduces_field_variance`](../../../src/tools/liquify.rs#L675) | Smooth reduces field variance. |
-| [`pressure_scales_strength`](../../../src/tools/liquify.rs#L691) | Pressure scales strength. |
-| [`alpha_lock_keeps_alpha`](../../../src/tools/liquify.rs#L704) | Alpha lock keeps alpha. |
-| [`back_and_forth_never_compounds_blur`](../../../src/tools/liquify.rs#L719) | Back and forth ten times reads the original once each time, so it is no softer than going once. |
-| [`perf_400px_dab_on_4k`](../../../src/tools/liquify.rs#L738) | Timings for one 400 px dab on a 4K drawing: the field update and the resample it causes. `cargo test --release perf_400px -- --ignored --nocapture`. |
+| [`copies_of_a_dab_never_push_further_than_one`](../../../src/tools/liquify.rs#L675) | Two copies of a dab on the same spot push once, not twice as far; far apart, each is what it would be alone. |
+| [`a_zero_field_is_identity`](../../../src/tools/liquify.rs#L702) | A zero field is identity. |
+| [`a_push_moves_a_dot_along_the_push`](../../../src/tools/liquify.rs#L709) | A push moves a dot along the push. |
+| [`two_pushes_compose_like_one_twice_as_far`](../../../src/tools/liquify.rs#L720) | Two pushes of 3 go as far as one of 6 — the warp composes. |
+| [`pixels_outside_the_selection_are_untouched`](../../../src/tools/liquify.rs#L734) | Pixels outside the selection are untouched. |
+| [`the_edge_falloff_is_continuous`](../../../src/tools/liquify.rs#L760) | The weight eases in from the edge: no jump between neighbours that a push could tear along. |
+| [`smooth_reduces_field_variance`](../../../src/tools/liquify.rs#L783) | Smooth reduces field variance. |
+| [`pressure_scales_strength`](../../../src/tools/liquify.rs#L799) | Pressure scales strength. |
+| [`alpha_lock_keeps_alpha`](../../../src/tools/liquify.rs#L812) | Alpha lock keeps alpha. |
+| [`back_and_forth_never_compounds_blur`](../../../src/tools/liquify.rs#L827) | Back and forth ten times reads the original once each time, so it is no softer than going once. |
+| [`perf_400px_dab_on_4k`](../../../src/tools/liquify.rs#L846) | Timings for one 400 px dab on a 4K drawing: the field update and the resample it causes. `cargo test --release perf_400px -- --ignored --nocapture`. |
 
 **Test helpers** (used only by the tests above):
 
-- [`whole`](../../../src/tools/liquify.rs#L548) — Whole.
-- [`dot`](../../../src/tools/liquify.rs#L558) — A clear `W`×`H` cell with an opaque 4×4 dot at `(x, y)`.
-- [`through`](../../../src/tools/liquify.rs#L569) — Through.
-- [`warp`](../../../src/tools/liquify.rs#L576) — Warp.
-- [`centre_x`](../../../src/tools/liquify.rs#L583) — Centroid of alpha, x.
+- [`whole`](../../../src/tools/liquify.rs#L627) — Whole.
+- [`dot`](../../../src/tools/liquify.rs#L637) — A clear `W`×`H` cell with an opaque 4×4 dot at `(x, y)`.
+- [`through`](../../../src/tools/liquify.rs#L648) — Through.
+- [`warp`](../../../src/tools/liquify.rs#L655) — Warp.
+- [`centre_x`](../../../src/tools/liquify.rs#L662) — Centroid of alpha, x.
 
-**Test-only types and constants:** [`W`](../../../src/tools/liquify.rs#L545), [`H`](../../../src/tools/liquify.rs#L546)
+**Test-only types and constants:** [`W`](../../../src/tools/liquify.rs#L624), [`H`](../../../src/tools/liquify.rs#L625)

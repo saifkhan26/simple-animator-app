@@ -39,7 +39,7 @@ impl AppState {
         self.project
             .layer_cell_ids(layer)
             .into_iter()
-            .filter(|id| self.blank_cache.get(id) != Some(&true))
+            .filter(|&id| !self.known_blank(id))
             .collect()
     }
 

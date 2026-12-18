@@ -2,7 +2,8 @@
 //! presets, the Krita presets the app ships, the brushes the user made here
 //! (a new brush, or an edit saved as new), and Krita presets the user has
 //! imported. The last two each live in a folder of their own under
-//! `<config>/brushes/`, and only they can be deleted.
+//! `<config>/brushes/`, and only they can be deleted. A Krita brush is kept
+//! there as a `.kpp`, a Ribbon or Dabs one as its settings in a text file.
 //!
 //! Loading a Krita preset decodes its tip and texture, which is too slow to
 //! do for a whole group in one frame, so a background thread loads every
@@ -63,6 +64,16 @@ pub enum Source {
     Embedded(&'static str),
     /// An imported preset: its folder and the `.kpp` inside it.
     Folder(PathBuf, String),
+    /// A Ribbon or Dabs brush the user saved: its folder, the settings file
+    /// inside it, and what that says.
+    Settings(PathBuf, String, Box<BrushSettings>),
+}
+
+impl Source {
+    /// Whether the Krita engine paints it.
+    fn krita(&self) -> bool {
+        matches!(self, Source::Embedded(_) | Source::Folder(..))
+    }
 }
 
 /// Whether a Krita entry paints.
@@ -215,6 +226,9 @@ const NEW_BRUSH_BASE: &str = "krita/c)_Pencil-5_Tilted";
 const EDITED_FROM: &str = "edited from ";
 const MADE_FROM: &str = "made from the tip ";
 
+/// What a saved Ribbon or Dabs brush's file is called, after its name.
+const SETTINGS_EXT: &str = ".brush.ron";
+
 /// A new brush's size, in pixels.
 const NEW_BRUSH_SIZE: f64 = 48.0;
 
@@ -228,15 +242,32 @@ fn load_source(source: &Source) -> Result<PixelBrush, String> {
             let bytes = std::fs::read(dir.join(kpp)).map_err(|e| format!("{kpp}: {e}"))?;
             PixelBrush::load(&bytes, &FolderTips(dir)).map_err(|e| format!("{e:#}"))
         }
-        Source::App(_) => Err("an app preset is not a Krita preset".into()),
+        Source::App(_) | Source::Settings(..) => Err("not a Krita preset".into()),
     }
+}
+
+/// A Ribbon or Dabs brush as its file keeps it: what makes it the brush it
+/// is, and nothing of where it came from.
+fn settings_text(b: &BrushSettings) -> anyhow::Result<String> {
+    let b = BrushSettings {
+        preset: None,
+        krita_id: None,
+        krita_overrides: Vec::new(),
+        ..b.clone()
+    };
+    Ok(ron::ser::to_string_pretty(&b, ron::ser::PrettyConfig::default())?)
+}
+
+fn read_settings(path: &Path) -> Result<BrushSettings, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    ron::from_str(&text).map_err(|e| e.to_string())
 }
 
 fn kpp_bytes(source: &Source) -> Option<Vec<u8>> {
     match source {
         Source::Embedded(name) => defaults::kpp(name),
         Source::Folder(dir, kpp) => std::fs::read(dir.join(kpp)).ok(),
-        Source::App(_) => None,
+        Source::App(_) | Source::Settings(..) => None,
     }
 }
 
@@ -257,7 +288,8 @@ fn kpp_thumbnail(kpp: &[u8]) -> Option<egui::ColorImage> {
     Some(color_image(size, img.as_raw()))
 }
 
-/// An app preset drawn as a short S-stroke, dark on clear.
+/// An app preset, or a saved Ribbon or Dabs brush, drawn as a short S-stroke,
+/// dark on clear.
 fn app_thumbnail(brush: BrushSettings) -> egui::ColorImage {
     use crate::doc::canvas::Canvas;
     use crate::input::pointer::PointerSample;
@@ -285,7 +317,8 @@ fn app_thumbnail(brush: BrushSettings) -> egui::ColorImage {
     color_image([w as usize, h as usize], &c.pixels())
 }
 
-/// The folders under `root` that hold a `.kpp`, sorted by name.
+/// The folders under `root` that hold a `.kpp` or a saved Ribbon or Dabs
+/// brush, sorted by name.
 fn scan_imported(root: &Path) -> Vec<Entry> {
     let Ok(dirs) = std::fs::read_dir(root) else {
         return Vec::new();
@@ -298,11 +331,19 @@ fn scan_imported(root: &Path) -> Vec<Entry> {
             continue;
         }
         let Ok(files) = std::fs::read_dir(&dir) else { continue };
-        let kpp = files
-            .flatten()
-            .map(|f| f.file_name().to_string_lossy().into_owned())
-            .find(|n| n.to_ascii_lowercase().ends_with(".kpp"));
-        let Some(kpp) = kpp else { continue };
+        let files: Vec<String> = files.flatten().map(|f| f.file_name().to_string_lossy().into_owned()).collect();
+        let ending = |e: &str| files.iter().find(|n| !n.starts_with('.') && n.to_ascii_lowercase().ends_with(e)).cloned();
+        let (name, source, status) = if let Some(kpp) = ending(".kpp") {
+            (display_name(&kpp), Source::Folder(dir.clone(), kpp), Status::Loading)
+        } else if let Some(file) = ending(SETTINGS_EXT) {
+            let (b, status) = match read_settings(&dir.join(&file)) {
+                Ok(b) => (b, Status::Ready),
+                Err(why) => (BrushSettings::default(), Status::Refused(why)),
+            };
+            (file[..file.len() - SETTINGS_EXT.len()].to_owned(), Source::Settings(dir.clone(), file, Box::new(b)), status)
+        } else {
+            continue;
+        };
         let folder = dir.file_name().unwrap_or_default().to_string_lossy().into_owned();
         // Where it came from, as `source.toml` beside it says. A folder put
         // there by hand has none, and counts as imported.
@@ -315,16 +356,18 @@ fn scan_imported(root: &Path) -> Vec<Entry> {
             (Group::Mine, format!("Made here from the tip {from}"))
         } else if let Some(from) = origin.strip_prefix(EDITED_FROM) {
             (Group::Mine, format!("Edited here from {from}"))
-        } else {
+        } else if let Source::Folder(_, kpp) = &source {
             (Group::Imported, format!("Imported from Krita: {kpp}"))
+        } else {
+            (Group::Mine, "Made here".to_owned())
         };
         out.push(Entry {
             id: format!("user/{folder}"),
-            name: display_name(&kpp),
+            name,
             group,
             tooltip,
-            source: Source::Folder(dir, kpp),
-            status: Status::Loading,
+            source,
+            status,
         });
     }
     out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
@@ -388,6 +431,7 @@ impl BrushLibrary {
                 for (id, source) in jobs {
                     let (brush, thumb) = match &source {
                         Source::App(i) => (Err(String::new()), Some(app_thumbnail((BrushSettings::PRESETS[*i].2)()))),
+                        Source::Settings(_, _, b) => (Err(String::new()), Some(app_thumbnail((**b).clone()))),
                         _ => (
                             load_source(&source).map(Arc::new),
                             kpp_bytes(&source).and_then(|b| kpp_thumbnail(&b)),
@@ -408,13 +452,17 @@ impl BrushLibrary {
     pub fn poll(&mut self) -> bool {
         let Some(rx) = &self.incoming else { return false };
         let mut changed = false;
-        while let Ok(l) = rx.try_recv() {
+        let done = loop {
+            let l = match rx.try_recv() {
+                Ok(l) => l,
+                Err(e) => break e == mpsc::TryRecvError::Disconnected,
+            };
             changed = true;
             if let Some(t) = l.thumb {
                 self.thumbs.insert(l.id.clone(), t);
             }
             let Some(e) = self.entries.iter_mut().find(|e| e.id == l.id) else { continue };
-            if e.group == Group::App {
+            if !e.source.krita() {
                 continue;
             }
             match l.brush {
@@ -424,13 +472,17 @@ impl BrushLibrary {
                 }
                 Err(why) => e.status = Status::Refused(why),
             }
+        };
+        if done {
+            self.incoming = None;
         }
         changed
     }
 
-    /// Whether the loader is still working.
+    /// Whether the loader is still working: on brushes, or on the pictures
+    /// of those that need no loading.
     pub fn loading(&self) -> bool {
-        self.entries.iter().any(|e| e.status == Status::Loading)
+        self.incoming.is_some()
     }
 
     pub fn entry(&self, id: &str) -> Option<&Entry> {
@@ -500,13 +552,96 @@ impl BrushLibrary {
         self.save_new(id, overrides, name, format!("{EDITED_FROM}{id}"))
     }
 
-    /// [`save_as_new`](Self::save_as_new), noting `origin` beside it.
-    fn save_new(&mut self, id: &str, overrides: &[(String, String)], name: &str, origin: String) -> anyhow::Result<String> {
-        use crate::tools::krita::{edit, kpp_write};
+    /// Write entry `id`, a brush of the user's own, over with `overrides`
+    /// set: the same brush, for every pen that has it.
+    pub fn save_over(&mut self, id: &str, overrides: &[(String, String)]) -> anyhow::Result<()> {
+        let (dir, file) = self.own_folder(id)?;
+        let (_, kpp) = self.packed(id, overrides, None)?;
+        let part = dir.join(format!(".{file}.part"));
+        std::fs::write(&part, kpp)?;
+        std::fs::rename(&part, dir.join(&file))?;
+        self.rescan();
+        Ok(())
+    }
+
+    /// Save `b`, a Ribbon or Dabs brush, as a new one of the user's own
+    /// called `name`, noting the brush it was made `from`. Its size and
+    /// opacity are kept with it. Returns its id.
+    pub fn save_settings_as_new(&mut self, b: &BrushSettings, name: &str, from: &str) -> anyhow::Result<String> {
         let root = self.root.clone().ok_or_else(|| anyhow::anyhow!("there is no brushes folder to save into"))?;
+        let name = name.trim();
+        let text = settings_text(b)?.into_bytes();
+        let file = format!("{}{SETTINGS_EXT}", import::folder_name(name));
+        let info = import::SourceInfo {
+            origin: format!("{EDITED_FROM}{from}"),
+            file: file.clone(),
+            hash: format!("{:016x}", import::hash(&text)),
+        };
+        let reads = |dir: &Path| read_settings(&dir.join(&file)).map(|_| ()).map_err(|e| anyhow::anyhow!(e));
+        let id = import::place(&root, name, &[(file.clone(), text)], &info, reads)?;
+        self.rescan();
+        Ok(id)
+    }
+
+    /// Write entry `id`, a Ribbon or Dabs brush of the user's own, over with
+    /// `b`: the same brush, for every pen that has it.
+    pub fn save_settings_over(&mut self, id: &str, b: &BrushSettings) -> anyhow::Result<()> {
+        let (dir, file) = self.own_folder(id)?;
+        if !file.ends_with(SETTINGS_EXT) {
+            anyhow::bail!("`{file}` is a Krita brush");
+        }
+        let part = dir.join(format!(".{file}.part"));
+        std::fs::write(&part, settings_text(b)?)?;
+        std::fs::rename(&part, dir.join(&file))?;
+        self.rescan();
+        Ok(())
+    }
+
+    /// Call entry `id`, a brush of the user's own, `name`. It is named by
+    /// its preset's file; its folder, and so its id, stays, and whatever
+    /// paints with it goes on doing so.
+    pub fn rename(&mut self, id: &str, name: &str) -> anyhow::Result<()> {
+        let (dir, file) = self.own_folder(id)?;
+        let ext = if file.ends_with(SETTINGS_EXT) { SETTINGS_EXT } else { ".kpp" };
+        let to = format!("{}{ext}", import::folder_name(name.trim()));
+        if to != file {
+            // A change of case alone names the file there already.
+            if !to.eq_ignore_ascii_case(&file) && dir.join(&to).exists() {
+                anyhow::bail!("there is a file called `{to}` beside it already");
+            }
+            std::fs::rename(dir.join(&file), dir.join(&to))?;
+            self.rescan();
+        }
+        Ok(())
+    }
+
+    /// The folder of entry `id`, a brush the user made or imported, and the
+    /// preset file in it. Never anything but a folder straight inside the
+    /// brushes folder, and nothing for what comes with the app.
+    fn own_folder(&self, id: &str) -> anyhow::Result<(PathBuf, String)> {
+        let e = self.entry(id).ok_or_else(|| anyhow::anyhow!("no brush `{id}`"))?;
+        if !e.group.deletable() {
+            anyhow::bail!("`{}` comes with the app and can't be changed", e.name);
+        }
+        let (Source::Folder(dir, file) | Source::Settings(dir, file, _)) = &e.source else {
+            anyhow::bail!("`{}` has no folder of its own", e.name);
+        };
+        let root = self.root.as_deref().ok_or_else(|| anyhow::anyhow!("there is no brushes folder"))?;
+        if dir.parent() != Some(root) || dir.file_name().map_or(true, |n| n.to_string_lossy().starts_with('.')) {
+            anyhow::bail!("`{}` is not a brush folder", dir.display());
+        }
+        Ok((dir.clone(), file.clone()))
+    }
+
+    /// Entry `id`'s preset with `overrides` set, called `name` if one is
+    /// given, as a `.kpp` that carries its tip; and its name.
+    fn packed(&self, id: &str, overrides: &[(String, String)], name: Option<&str>) -> anyhow::Result<(String, Vec<u8>)> {
+        use crate::tools::krita::{edit, kpp_write};
         let source = self.entry(id).ok_or_else(|| anyhow::anyhow!("no brush `{id}`"))?.source.clone();
         let mut p = self.preset(id).ok_or_else(|| anyhow::anyhow!("no preset for `{id}`"))?.with_overrides(overrides);
-        p.name = name.trim().to_owned();
+        if let Some(name) = name {
+            p.name = name.trim().to_owned();
+        }
         let def = p.string("brush_definition").unwrap_or_default();
         if let Some(file) = edit::attr(&def, "Brush", "filename").filter(|f| !f.is_empty()) {
             if !p.resources.iter().any(|r| r.kind == "brushes" && r.filename == file) {
@@ -517,13 +652,20 @@ impl BrushLibrary {
         }
         let brush = build_edited(&source, self.user_tips().as_deref(), &p).map_err(|e| anyhow::anyhow!(e))?;
         let kpp = kpp_write::write(&p, &krita_picture(Arc::new(brush), 128))?;
-        let file = format!("{}.kpp", import::folder_name(&p.name));
+        Ok((p.name.clone(), kpp))
+    }
+
+    /// [`save_as_new`](Self::save_as_new), noting `origin` beside it.
+    fn save_new(&mut self, id: &str, overrides: &[(String, String)], name: &str, origin: String) -> anyhow::Result<String> {
+        let root = self.root.clone().ok_or_else(|| anyhow::anyhow!("there is no brushes folder to save into"))?;
+        let (name, kpp) = self.packed(id, overrides, Some(name))?;
+        let file = format!("{}.kpp", import::folder_name(&name));
         let info = import::SourceInfo {
             origin,
             file: file.clone(),
             hash: format!("{:016x}", import::hash(&kpp)),
         };
-        let new_id = import::install(&root, &p.name, vec![(file, kpp)], info)?;
+        let new_id = import::install(&root, &name, vec![(file, kpp)], info)?;
         self.rescan();
         Ok(new_id)
     }
@@ -692,18 +834,7 @@ impl BrushLibrary {
     /// Delete a brush the user made or imported: its folder goes, preset
     /// and all, for good. What comes with the app can't be deleted.
     pub fn delete(&mut self, id: &str) -> anyhow::Result<()> {
-        let e = self.entry(id).ok_or_else(|| anyhow::anyhow!("no brush `{id}`"))?;
-        if !e.group.deletable() {
-            anyhow::bail!("`{}` comes with the app and can't be deleted", e.name);
-        }
-        let Source::Folder(dir, _) = &e.source else {
-            anyhow::bail!("`{}` has no folder of its own", e.name);
-        };
-        // Only ever a folder straight inside the brushes folder.
-        let root = self.root.as_deref().ok_or_else(|| anyhow::anyhow!("there is no brushes folder"))?;
-        if dir.parent() != Some(root) || dir.file_name().map_or(true, |n| n.to_string_lossy().starts_with('.')) {
-            anyhow::bail!("`{}` is not a brush folder", dir.display());
-        }
+        let (dir, _) = self.own_folder(id)?;
         std::fs::remove_dir_all(dir)?;
         self.rescan();
         Ok(())

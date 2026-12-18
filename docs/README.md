@@ -35,15 +35,18 @@ Each link opens that file's page. The page links to the source itself.
 | [`src/app/blender.rs`](src/app/blender.md) | File ▸ Blender on the app's side |
 | [`src/app/brush_sizes.rs`](src/app/brush_sizes.md) | remembered brush sizes (recent, pinned, swap, detents) |
 | [`src/app/button_drag.rs`](src/app/button_drag.md) | what middle/right-button drags do on the canvas |
+| [`src/app/export.rs`](src/app/export.md) | running an export, with progress and Stop |
 | [`src/app/grids.rs`](src/app/grids.md) | perspective grids on the app side (per-file store, follow, keys, drags) |
 | [`src/app/groups.rs`](src/app/groups.md) | drawing layer groups on screen |
 | [`src/app/lasso_fill.rs`](src/app/lasso_fill.md) | the Fill tool's lasso mode |
 | [`src/app/layer_pick.rs`](src/app/layer_pick.md) | picking a layer by clicking it on the canvas |
 | [`src/app/liquify.rs`](src/app/liquify.md) | a Liquify session on AppState |
+| [`src/app/loop_range.rs`](src/app/loop_range.md) | the part of the timeline playback goes round |
 | [`src/app/orient.rs`](src/app/orient.md) | flipping and turning the artwork |
 | [`src/app/panel_actions.rs`](src/app/panel_actions.md) | keys and pie wedges for options set in panels |
 | [`src/app/pen_slots.rs`](src/app/pen_slots.md) | the pen slots (the row of pens in the Tools panel) |
 | [`src/app/pie.rs`](src/app/pie.md) | opening a pie menu and picking from it |
+| [`src/app/reach.rs`](src/app/reach.md) | which drawings an edit lands on |
 | [`src/app/recolor.rs`](src/app/recolor.md) | the Replace color command |
 | [`src/app/select.rs`](src/app/select.md) | the selection: mask, gestures and floating pixels |
 | [`src/app/spring.rs`](src/app/spring.md) | holding a tool key to use a tool for a moment |
@@ -131,7 +134,7 @@ Each link opens that file's page. The page links to the source itself.
 | [`src/ui/krita_editor.rs`](src/ui/krita_editor.md) | the Krita brush editor |
 | [`src/ui/krita_import.rs`](src/ui/krita_import.md) | TITLE |
 | [`src/ui/mod.rs`](src/ui/mod.md) | the ui folder |
-| [`src/ui/shell.rs`](src/ui/shell.md) | TITLE |
+| [`src/ui/shell.rs`](src/ui/shell.md) | everything on screen, and what a press on the canvas does |
 | [`src/ui/sweep_tests.rs`](src/ui/sweep_tests.md) | TITLE |
 | [`src/ui/theme.rs`](src/ui/theme.md) | colour schemes, fonts and icon buttons |
 | [`src/ui/tracks.rs`](src/ui/tracks.md) | the timeline's layer tracks |
@@ -158,6 +161,7 @@ Each link opens that file's page. The page links to the source itself.
 |---|---|
 | [`src/io/autosave.rs`](src/io/autosave.md) | the autosave folders, and finding what a crash left |
 | [`src/io/composite.rs`](src/io/composite.md) | flatten all layers of a frame into one picture |
+| [`src/io/export_run.rs`](src/io/export_run.md) | counting, stopping and safely replacing |
 | [`src/io/fit.rs`](src/io/fit.md) | fit an image inside the canvas, centred, without stretching |
 | [`src/io/frame_order.rs`](src/io/frame_order.md) | which timeline frame each exported frame shows |
 | [`src/io/gif_export.rs`](src/io/gif_export.md) | write the animation as an animated GIF |
@@ -215,8 +219,9 @@ Each link opens that file's page. The page links to the source itself.
 | [`src/blender_link.rs`](src/blender_link.md) | the small server the Blender add-on connects to |
 | [`src/blender_link/camera.rs`](src/blender_link/camera.md) | Blender's camera turned into a floor grid |
 | [`src/blender_link/live_tests.rs`](src/blender_link/live_tests.md) | the link tested against a real Blender |
+| [`src/blender_link/solve.rs`](src/blender_link/solve.md) | a floor grid turned into the camera that sees it so |
 | [`src/color.rs`](src/color.md) | HSL colours and colour harmonies |
 | [`src/platform.rs`](src/platform.md) | rounded corners and a border for the frameless window (Windows) |
 | [`src/undo.rs`](src/undo.md) | undo and redo history |
 
-_138 pages._
+_143 pages._

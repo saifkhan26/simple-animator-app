@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 use std::fs::File;
-use std::path::PathBuf;
+use std::path::Path;
 
 use anyhow::{Context, Result};
 use color_quant::NeuQuant;
@@ -14,6 +14,7 @@ use gif::{Encoder, Frame, Repeat};
 
 use crate::doc::camera::Camera;
 use crate::doc::project::Project;
+use crate::io::export_run::Progress;
 use crate::io::{composite, frame_order};
 
 const NQ_SAMPLE_FACTOR: i32 = 10; // 1..=30; 10 = quality/speed sweet spot.
@@ -21,7 +22,13 @@ const NQ_SAMPLE_FACTOR: i32 = 10; // 1..=30; 10 = quality/speed sweet spot.
 /// Write the timeline frames in `order` (see [`crate::io::frame_order`]) as
 /// one GIF that repeats forever. `cams`, when the camera's move is stretched
 /// over loops, is the camera each of them is seen through.
-pub fn export_to(project: &Project, path: &PathBuf, order: &[usize], cams: Option<&[Camera]>) -> Result<()> {
+pub fn export_to(
+    project: &Project,
+    path: &Path,
+    order: &[usize],
+    cams: Option<&[Camera]>,
+    progress: &Progress,
+) -> Result<()> {
     let file = File::create(path).with_context(|| format!("creating {path:?}"))?;
     let (w, h) = project.output_size();
     let (w, h) = (w as u16, h as u16);
@@ -53,9 +60,11 @@ pub fn export_to(project: &Project, path: &PathBuf, order: &[usize], cams: Optio
         if remaining > 0 && reuse {
             kept.insert(f, frame);
         }
+        progress.step()?;
     }
-
-    log::info!("Exported GIF → {}", path.display());
+    // Closed here rather than as it is dropped, where a full disk would go
+    // unnoticed.
+    encoder.into_inner().context("closing the GIF")?;
     Ok(())
 }
 
@@ -96,7 +105,7 @@ mod camera_size_tests {
     use super::*;
 
     /// The logical screen size a GIF's header declares.
-    fn size(path: &PathBuf) -> (u16, u16) {
+    fn size(path: &Path) -> (u16, u16) {
         let b = std::fs::read(path).unwrap();
         (u16::from_le_bytes([b[6], b[7]]), u16::from_le_bytes([b[8], b[9]]))
     }
@@ -105,10 +114,10 @@ mod camera_size_tests {
     fn a_gif_is_the_camera_s_size() {
         let mut p = Project::new(8, 6, 12.0);
         let path = std::env::temp_dir().join(format!("animator-gif-cam-{}.gif", std::process::id()));
-        export_to(&p, &path, &[0], None).unwrap();
+        export_to(&p, &path, &[0], None, &Progress::default()).unwrap();
         assert_eq!(size(&path), (8, 6), "the canvas's, with none of its own");
         p.camera_opts.size = Some((4, 2));
-        export_to(&p, &path, &[0], None).unwrap();
+        export_to(&p, &path, &[0], None, &Progress::default()).unwrap();
         assert_eq!(size(&path), (4, 2));
         let _ = std::fs::remove_file(&path);
     }

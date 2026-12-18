@@ -460,7 +460,13 @@ mod tests {
     #[test]
     fn blender_actions_wait_for_a_linked_blender_and_say_why() {
         let mut st = AppState::for_test();
-        for a in [Action::BlenderPerspective, Action::BlenderFrameToBackground, Action::BlenderFramesToBackground] {
+        for a in [
+            Action::BlenderPerspective,
+            Action::BlenderFrameToBackground,
+            Action::BlenderFramesToBackground,
+            Action::BlenderGrabAgain,
+            Action::BlenderSendPerspective,
+        ] {
             assert!(!st.action_ready(a), "{a:?}: no Blender linked");
             st.krita_toast = None;
             st.dispatch(a);

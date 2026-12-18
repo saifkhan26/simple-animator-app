@@ -22,6 +22,7 @@ use image_webp::{ColorType, WebPEncoder};
 
 use crate::doc::camera::Camera;
 use crate::doc::project::Project;
+use crate::io::export_run::Progress;
 use crate::io::{composite, frame_order};
 
 /// The widest and tallest a VP8L frame can be.
@@ -44,6 +45,7 @@ pub fn export_to(
     order: &[usize],
     cams: Option<&[Camera]>,
     plays: u16,
+    progress: &Progress,
 ) -> Result<()> {
     let (w, h) = project.output_size();
     if w > MAX_SIDE || h > MAX_SIDE {
@@ -84,11 +86,9 @@ pub fn export_to(
         if remaining == 0 {
             kept.remove(&f);
         }
+        progress.step()?;
     }
-    anim.finish(at(order.len()))?;
-
-    log::info!("Exported WebP → {}", path.display());
-    Ok(())
+    anim.finish(at(order.len()))
 }
 
 /// A frame stored but not yet written: how long it shows is only known once
@@ -307,7 +307,7 @@ mod tests {
         // Keys on 0, 1 and 3: frame 2 holds frame 1's drawing.
         let p = project(4, &[0, 1, 3]);
         let path = tmp("exact");
-        export_to(&p, &path, &[0, 1, 2, 3], None, 0).unwrap();
+        export_to(&p, &path, &[0, 1, 2, 3], None, 0, &Progress::default()).unwrap();
         let (frames, plays) = decode(&path);
         let _ = std::fs::remove_file(&path);
 
@@ -339,7 +339,7 @@ mod tests {
     fn ping_pong_and_play_count() {
         let p = project(3, &[0, 1, 2]);
         let path = tmp("pingpong");
-        export_to(&p, &path, &[0, 1, 2, 1], None, 3).unwrap();
+        export_to(&p, &path, &[0, 1, 2, 1], None, 3, &Progress::default()).unwrap();
         let (frames, plays) = decode(&path);
         let _ = std::fs::remove_file(&path);
         assert_eq!(plays, 3);
@@ -353,7 +353,7 @@ mod tests {
         let mut p = project(1, &[0]);
         p.camera_opts.size = Some((4, 2));
         let path = tmp("cam");
-        export_to(&p, &path, &[0], None, 0).unwrap();
+        export_to(&p, &path, &[0], None, 0, &Progress::default()).unwrap();
         let d = image_webp::WebPDecoder::new(std::io::BufReader::new(File::open(&path).unwrap())).unwrap();
         let _ = std::fs::remove_file(&path);
         assert_eq!(d.dimensions(), (4, 2));
@@ -377,12 +377,12 @@ mod tests {
 
         let webp = dir.join("animator-probe.webp");
         let start = Instant::now();
-        export_to(&p, &webp, &order, None, 0).unwrap();
+        export_to(&p, &webp, &order, None, 0, &Progress::default()).unwrap();
         eprintln!("WebP {:>12} bytes {:>8.0} ms", size(&webp), start.elapsed().as_secs_f64() * 1e3);
 
         let gif = dir.join("animator-probe.gif");
         let start = Instant::now();
-        crate::io::gif_export::export_to(&p, &gif, &order, None).unwrap();
+        crate::io::gif_export::export_to(&p, &gif, &order, None, &Progress::default()).unwrap();
         eprintln!("GIF  {:>12} bytes {:>8.0} ms", size(&gif), start.elapsed().as_secs_f64() * 1e3);
     }
 
@@ -393,7 +393,7 @@ mod tests {
         c.pixels_mut().chunks_exact_mut(4).for_each(|px| px.copy_from_slice(&[10, 20, 30, 255]));
         p.cells[0] = c.into();
         let path = tmp("opaque");
-        export_to(&p, &path, &[0], None, 0).unwrap();
+        export_to(&p, &path, &[0], None, 0, &Progress::default()).unwrap();
         let bytes = std::fs::read(&path).unwrap();
         let _ = std::fs::remove_file(&path);
         assert_eq!(bytes[20], 0b10, "animation, no alpha");

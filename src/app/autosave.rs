@@ -94,6 +94,8 @@ impl Autosave {
 pub enum Pending {
     Quit,
     Open,
+    /// Open this one, from File ▸ Open recent.
+    OpenRecent(PathBuf),
     New { width: u32, height: u32, fps: f32 },
     /// Recover the orphan in this folder.
     Recover(PathBuf),
@@ -104,7 +106,7 @@ impl Pending {
     pub fn verb(&self) -> &'static str {
         match self {
             Pending::Quit => "closing",
-            Pending::Open => "opening another project",
+            Pending::Open | Pending::OpenRecent(_) => "opening another project",
             Pending::New { .. } => "starting a new project",
             Pending::Recover(_) => "recovering the autosave",
         }
@@ -171,6 +173,16 @@ impl AppState {
                 Ok(None) => {}
                 Err(e) => self.report_failure("Couldn't open the project", &e),
             },
+            Pending::OpenRecent(path) => match project_file::load_from(&path) {
+                Ok(project) => self.load_project(project, Some(path)),
+                Err(e) => {
+                    // Moved or deleted: it won't open next time either.
+                    if !path.exists() {
+                        self.recent_projects.retain(|p| *p != path);
+                    }
+                    self.report_failure("Couldn't open the project", &e);
+                }
+            },
             Pending::New { width, height, fps } => self.reset_with(width, height, fps),
             Pending::Recover(dir) => self.recover_now(&dir),
         }
@@ -184,6 +196,10 @@ impl AppState {
             return;
         }
         if self.quit_ok || !ctx.input(|i| i.viewport().close_requested()) {
+            return;
+        }
+        if self.export_holds_close() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             return;
         }
         // A save in flight would count as unsaved until it lands. Closing

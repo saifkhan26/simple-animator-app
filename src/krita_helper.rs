@@ -3,7 +3,7 @@
 //! has no reload of its own — and the mailbox files the two talk through.
 //!
 //! The plugin ships inside the app (`krita-plugin/`) and is written into
-//! Krita's user plugin folder by File ▸ Install Krita helper. The protocol
+//! Krita's user plugin folder by File ▸ Krita ▸ Install Krita helper. The protocol
 //! itself is described in `krita-plugin/animator_link/mailbox.py`.
 
 use std::collections::HashMap;

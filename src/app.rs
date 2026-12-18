@@ -4,14 +4,17 @@ pub mod autosave;
 pub mod blender;
 pub mod brush_sizes;
 mod button_drag;
+pub mod export;
 mod grids;
 mod groups;
 mod lasso_fill;
 mod layer_pick;
 mod liquify;
+mod loop_range;
 mod orient;
 mod panel_actions;
 mod pie;
+pub mod reach;
 pub mod recolor;
 mod substitute;
 pub mod pen_slots;
@@ -23,7 +26,8 @@ pub use button_drag::ButtonDragState;
 pub use pen_slots::PenSlot;
 pub use lasso_fill::{FillMode, LassoHeld};
 pub use select::SelGesture;
-pub use pie::{PieItem, PieOpen, PieVia};
+pub use pie::{PieItem, PieOpen, PieVia, RingAim};
+pub use reach::Reach;
 pub use recolor::{RecolorCfg, RecolorSpan, Well};
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -150,14 +154,14 @@ impl ExportKind {
         }
     }
 
-    /// Present-tense label for the busy overlay.
-    fn busy(self) -> &'static str {
+    /// What it writes, for a message: "Exporting GIF".
+    fn noun(self) -> &'static str {
         match self {
-            ExportKind::PngSequence => "Exporting PNG sequence…",
-            ExportKind::Gif => "Exporting GIF…",
-            ExportKind::Webp => "Exporting WebP…",
-            ExportKind::Mp4 => "Exporting MP4…",
-            ExportKind::SpriteSheet => "Exporting sprite sheet…",
+            ExportKind::PngSequence => "PNG sequence",
+            ExportKind::Gif => "GIF",
+            ExportKind::Webp => "WebP",
+            ExportKind::Mp4 => "MP4",
+            ExportKind::SpriteSheet => "sprite sheet",
         }
     }
 }
@@ -540,6 +544,15 @@ struct UiPrefs {
     /// Pinned colour swatches. A workspace preference, not project data: a
     /// palette follows the artist between files.
     palette: Vec<[u8; 3]>,
+    /// Colours painted with lately, newest first.
+    recent_colors: Vec<[u8; 3]>,
+    /// File ▸ Open recent's, newest first.
+    recent_projects: Vec<String>,
+    /// Whether the colour wheel was pinned.
+    wheel_pinned: bool,
+    /// Library brushes as they were left, changed and not saved: see
+    /// [`AppState::kept_brushes`].
+    kept_brushes: Vec<BrushSettings>,
     /// The sizes each tool's brush was drawn at, and the ones pinned, laid
     /// out as `tool_brushes` is. The first two are written from the first
     /// two pen slots, for an older build; each slot keeps its own in `pens`.
@@ -740,6 +753,10 @@ impl Default for UiPrefs {
             tool_brushes: None,
             pens: Vec::new(),
             palette: Vec::new(),
+            recent_colors: Vec::new(),
+            recent_projects: Vec::new(),
+            wheel_pinned: false,
+            kept_brushes: Vec::new(),
             brush_sizes: Vec::new(),
             track_frame_w: crate::ui::tracks::DEFAULT_FRAME_W,
             perspective: PerspectiveConfig::default(),
@@ -1258,7 +1275,8 @@ pub struct ImportRangeState {
 pub type PreviewFrame = (u32, u32, Vec<u8>);
 
 /// A long-running import step running on a worker thread. Polled each frame so
-/// the UI never blocks on ffmpeg / decoding. Only one runs at a time.
+/// the UI never blocks on ffmpeg / decoding. Only one runs at a time. Exports
+/// have a job of their own ([`export::ExportJob`]).
 pub enum BgJob {
     /// Decoding an animated image (`format`: GIF, WebP) before the range
     /// dialog opens.
@@ -1271,8 +1289,6 @@ pub enum BgJob {
         rx: Receiver<Result<(usize, f64)>>,
         path: PathBuf,
     },
-    /// Writing an export. `Ok` carries the file name for the success toast.
-    Export(Receiver<Result<String>>),
     /// Extracting the chosen video range, to be dropped on a new layer.
     VideoExtract {
         rx: Receiver<Result<Vec<Canvas>>>,
@@ -1432,6 +1448,15 @@ pub struct AppState {
     /// Pinned swatches, most recently added last. Capped at
     /// [`AppState::MAX_SWATCHES`].
     pub palette: Vec<[u8; 3]>,
+    /// Colours painted with lately, newest first, under the swatches. A
+    /// workspace preference like them.
+    pub recent_colors: Vec<[u8; 3]>,
+    /// Projects opened and saved lately, newest first: File ▸ Open recent.
+    pub recent_projects: Vec<PathBuf>,
+    /// The library brushes left changed and not saved, each as it was left
+    /// and naming its brush ([`BrushSettings::preset`]): picking one again
+    /// brings it back so (see `brush_picker::pick`). A workspace preference.
+    pub kept_brushes: Vec<BrushSettings>,
     /// The sizes each tool that isn't a pen was drawn at, and the ones
     /// pinned, by `ActiveTool::idx`; each pen slot keeps its own. See
     /// [`brush_sizes`].
@@ -1458,6 +1483,9 @@ pub struct AppState {
     /// make themselves — keys move, and a stale entry would select whatever
     /// slid into its place.
     pub track_sel: BTreeSet<(usize, usize)>,
+    /// The canvas was pressed while drawings stayed picked in the Timeline
+    /// (see [`AppState::canvas_pressed`]): Delete and Esc are the canvas's.
+    pub canvas_has_keys: bool,
     /// Where the last plain click in the tracks landed, as (layer, frame):
     /// the corner a Shift-click selects a rectangle from.
     pub track_anchor: Option<(usize, usize)>,
@@ -1502,10 +1530,12 @@ pub struct AppState {
     pub sel_gesture: Option<SelGesture>,
     /// Sticky selection mode; a held modifier overrides it for one drag.
     pub sel_op: SelOp,
-    /// Land a moved selection on every drawing of the active layer, not just
-    /// the one it was lifted from. Session-only: it starts off every launch,
-    /// so it can't quietly spread an edit next week.
-    pub sel_all_frames: bool,
+    /// Which drawings a moved selection, a warp, a flip and Symmetrize land
+    /// on. Session-only: it starts at the drawing on show every launch, so it
+    /// can't quietly spread an edit next week.
+    pub reach: Reach,
+    /// What the float or warp in hand reaches. See [`reach::Held`].
+    reach_held: reach::Held,
     /// What a selection drag draws.
     pub sel_shape: SelShape,
     /// How the magic select picks.
@@ -1971,6 +2001,8 @@ pub struct AppState {
     pub bg_job: Option<BgJob>,
     /// Label for the modal "busy" overlay while a `bg_job` runs.
     pub bg_label: Option<&'static str>,
+    /// The export under way.
+    pub export_job: Option<export::ExportJob>,
     /// Cached range-dialog preview textures, keyed by source frame index.
     pub preview_tex: HashMap<usize, TextureHandle>,
     /// In-flight preview extraction (video only), with the frame it's for.
@@ -2112,6 +2144,9 @@ impl AppState {
             brush_thumbs: HashMap::new(),
             krita_import: None,
             palette: prefs.palette,
+            recent_colors: prefs.recent_colors,
+            recent_projects: prefs.recent_projects.into_iter().map(PathBuf::from).collect(),
+            kept_brushes: prefs.kept_brushes,
             brush_sizes: other_sizes,
             size_swap: None,
             harmony: HarmonySet::from_repr(&prefs.harmony_set).unwrap_or_else(|| {
@@ -2123,6 +2158,7 @@ impl AppState {
             project_presets: prefs.project_presets,
             cell_clip: None,
             track_sel: BTreeSet::new(),
+            canvas_has_keys: false,
             track_anchor: None,
             track_drag: None,
             track_scroll: egui::Vec2::ZERO,
@@ -2141,7 +2177,8 @@ impl AppState {
             clip_cache: None,
             sel_gesture: None,
             sel_op: SelOp::Replace,
-            sel_all_frames: false,
+            reach: Reach::default(),
+            reach_held: reach::Held::default(),
             sel_shape: prefs.sel_shape,
             wand: prefs.wand,
             wand_drag: None,
@@ -2171,7 +2208,7 @@ impl AppState {
             prev_pen: None,
             pen_menu_search: String::new(),
             pen_remove_armed: None,
-            wheel_pinned: false,
+            wheel_pinned: prefs.wheel_pinned,
             stroke: None,
             stroke_target: None,
             shape_drag: None,
@@ -2319,6 +2356,7 @@ impl AppState {
             tracker_pending_b: None,
             bg_job: None,
             bg_label: None,
+            export_job: None,
             preview_tex: HashMap::new(),
             preview_rx: None,
             preview_clear_pending: false,
@@ -2348,6 +2386,9 @@ impl AppState {
         // old file — the exact overwrite the reset below is guarding against.
         self.finish_pending_save();
         self.stop_krita_link();
+        // Its frames were for the project going away.
+        self.cancel_blender_job();
+        self.blender.last_grab = None;
         self.stash_grids();
         self.project = Project::new(width, height, fps);
         self.project.keep_inside_by_default();
@@ -2950,6 +2991,7 @@ impl AppState {
         // Keys may move under the track selection; the track edits that want
         // one re-select after this returns.
         self.track_sel.clear();
+        self.canvas_has_keys = false;
         let before = undo::TimelineState::capture(&self.project);
         // Shared handles, not copies: a cell the edit writes to is copied on
         // that write, so a changed pointer is a changed cell.
@@ -3610,106 +3652,6 @@ impl AppState {
         self.bg_label = Some(busy);
     }
 
-    /// File → Export MP4…: pick an output path, then encode the whole project on
-    /// a worker thread via ffmpeg. Called when the settings dialog is confirmed.
-    /// Ask for a destination and run the configured export on a worker thread.
-    ///
-    /// Every format goes through here, not just MP4: flattening a long range is
-    /// far too slow to hold the UI thread, and one path means one place where
-    /// success and failure reach the user.
-    pub fn start_export(&mut self) {
-        let kind = self.export_cfg.kind;
-        let dialog = rfd::FileDialog::new().set_title(kind.title());
-        let target = match kind {
-            ExportKind::PngSequence => dialog.pick_folder(),
-            ExportKind::Gif => dialog
-                .add_filter("GIF", &["gif"])
-                .set_file_name("animation.gif")
-                .save_file(),
-            ExportKind::Webp => dialog
-                .add_filter("WebP", &["webp"])
-                .set_file_name("animation.webp")
-                .save_file(),
-            ExportKind::Mp4 => dialog
-                .add_filter("MP4 video", &["mp4"])
-                .set_file_name("animation.mp4")
-                .save_file(),
-            ExportKind::SpriteSheet => dialog
-                .add_filter("PNG image", &["png"])
-                .set_file_name("sheet.png")
-                .save_file(),
-        };
-        let Some(path) = target else {
-            return;
-        };
-
-        let last = self.project.frame_count.saturating_sub(1);
-        let range = (
-            self.export_cfg.start.min(last),
-            self.export_cfg.end.min(last),
-        );
-        let sheet = crate::io::sprite_sheet::SheetOptions {
-            columns: self.export_cfg.sheet_columns,
-            padding: self.export_cfg.sheet_padding,
-        };
-        let settings = crate::io::mp4_export::Mp4Settings {
-            crf: self.export_cfg.mp4.crf,
-            preset: MP4_PRESETS[self
-                .export_cfg
-                .mp4
-                .preset_idx
-                .min(MP4_PRESETS.len() - 1)],
-        };
-        // 0 = forever, as the file has it.
-        let plays = if self.export_cfg.webp_stop { self.export_cfg.webp_plays.max(1) } else { 0 };
-        let name = path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| path.display().to_string());
-        let (order, cams) = self.export_order(kind, range);
-        let separate = self.export_cfg.separate;
-        let passes = if separate { self.export_passes() } else { Vec::new() };
-        let flat = !separate || self.export_cfg.with_flat;
-        let name = if separate {
-            let list: Vec<&str> = passes.iter().map(|(_, n)| n.as_str()).collect();
-            let n = passes.len();
-            let what = format!("{n} {} ({})", if n == 1 { "pass" } else { "passes" }, list.join(", "));
-            if flat { format!("{name} + {what}") } else { what }
-        } else {
-            name
-        };
-        let project = self.project.clone();
-        let (tx, rx) = mpsc::channel();
-        thread::spawn(move || {
-            let run = |project: &Project, path: &PathBuf| match kind {
-                ExportKind::PngSequence => {
-                    crate::io::png_seq::export_to(project, path, &order, cams.as_deref())
-                }
-                ExportKind::Gif => {
-                    crate::io::gif_export::export_to(project, path, &order, cams.as_deref())
-                }
-                ExportKind::Webp => {
-                    crate::io::webp_export::export_to(project, path, &order, cams.as_deref(), plays)
-                }
-                ExportKind::Mp4 => crate::io::mp4_export::export_to(
-                    project,
-                    path,
-                    &settings,
-                    &order,
-                    cams.as_deref(),
-                ),
-                ExportKind::SpriteSheet => {
-                    crate::io::sprite_sheet::export_to(project, path, range, &sheet)
-                }
-            };
-            let folder = kind == ExportKind::PngSequence;
-            let res = crate::io::passes::write(&project, &path, folder, flat, &passes, run);
-            let _ = tx.send(res.map(|()| name));
-        });
-        self.bg_job = Some(BgJob::Export(rx));
-        self.bg_label = Some(kind.busy());
-    }
-
     /// Confirm the frame-range dialog: slice (GIF / WebP, instant) or extract (video,
     /// on a worker thread) the chosen `[start, end]` range onto a new layer.
     pub fn confirm_import_range(&mut self) {
@@ -4005,6 +3947,22 @@ impl AppState {
         });
     }
 
+    /// Move layer `li`'s transform key on `from` to `to`, or copy it there.
+    /// Undoable. See [`crate::doc::layer::Layer::move_transform_key`].
+    pub fn move_transform_key(&mut self, li: usize, from: usize, to: usize, copy: bool) {
+        let has = self.project.layers.get(li).is_some_and(|l| l.has_transform_key(from));
+        if from == to || !has || self.project.locked_eff(li) {
+            return;
+        }
+        self.structural_edit(false, |p| {
+            let f = p.current_frame;
+            let l = &mut p.layers[li];
+            l.move_transform_key(from, to, copy);
+            // Keep the live buffer on what the keys now say for this frame.
+            l.transform = l.resolve_transform(f);
+        });
+    }
+
     // --- Camera ---
 
     /// The camera to draw the guide with: the live edit buffer on the current
@@ -4051,6 +4009,7 @@ impl AppState {
             return;
         }
         self.play_from = Some(self.project.current_frame);
+        self.enter_loop();
         match now {
             Some(t) => self.playback.toggle(t),
             None => self.playback.toggle_unclocked(),
@@ -4880,32 +4839,6 @@ impl AppState {
                     None
                 }
             },
-            BgJob::Export(rx) => match rx.try_recv() {
-                Ok(res) => {
-                    self.bg_label = None;
-                    // Exports used to fail into the log only, where nobody saw
-                    // them: both outcomes show.
-                    match res {
-                        Ok(name) => {
-                            self.save_toast = Some((format!("Exported {name}"), Instant::now() + Self::TOAST_TTL));
-                            self.export_error = None;
-                        }
-                        Err(e) => {
-                            log::error!("Export failed: {e:#}");
-                            self.export_error = Some(format!("{e:#}"));
-                        }
-                    }
-                    None
-                }
-                Err(TryRecvError::Empty) => Some(BgJob::Export(rx)),
-                Err(TryRecvError::Disconnected) => {
-                    self.bg_label = None;
-                    let msg = "Export worker died".to_string();
-                    log::error!("{msg}");
-                    self.export_error = Some(msg);
-                    None
-                }
-            },
         };
     }
 
@@ -5680,7 +5613,7 @@ impl AppState {
     }
 
     /// The cell a paint edit on the active slot should write to, allocating
-    /// it if the slot is empty. `None` on a locked or reference layer.
+    /// it if the slot is empty. `None` on a layer that can't be drawn on.
     fn begin_edit_cell(&mut self) -> Option<CellId> {
         let (id, key) = self.edit_cell_on(self.project.current_layer)?;
         if let Some(cmd) = key {
@@ -5692,7 +5625,8 @@ impl AppState {
     /// [`AppState::begin_edit_cell`] for layer `li`, with the undo step of a
     /// key auto-key adds handed back rather than recorded.
     fn edit_cell_on(&mut self, li: usize) -> Option<(CellId, Option<undo::Command>)> {
-        if !self.project.paintable(li) {
+        // Nor on a hidden one, where the paint would land unseen.
+        if !self.project.paintable(li) || !self.project.shows(li) {
             return None;
         }
         // Break the hold first where the stroke starts a drawing of its own
@@ -5702,30 +5636,112 @@ impl AppState {
         // the previous drawing is what onion skin is for.
         let f = self.project.current_frame;
         let mut key = None;
-        if self.starts_drawing_on(li).is_some() {
+        if let Some((_, at)) = self.starts_drawing_on(li) {
             key = Some(self.structural_command(false, |p| {
                 let id = p.alloc_cell_for(li);
-                p.layers[li].set_key(f, id);
+                p.layers[li].set_key(at, id);
             }));
         }
         Some((self.project.ensure_cell(li, f), key))
     }
 
-    /// The cell layer `li` holds on the playhead's frame when a stroke there
-    /// starts a drawing of that frame's own instead of painting it. With
-    /// auto-key on, on any held frame: the stroke would otherwise edit the
-    /// drawing every frame of the hold shares. And always inside a gap,
-    /// where nothing shows to paint into: the drawing starts on the frame
-    /// painted, not back where the gap does. `None` on a key, or where the
-    /// layer holds nothing yet (`ensure_cell` keys that frame anyway).
-    fn starts_drawing_on(&self, li: usize) -> Option<CellId> {
+    /// When a stroke on layer `li` starts a drawing of its own instead of
+    /// painting the one showing: what the layer holds here now, and the
+    /// frame the new drawing starts on.
+    ///
+    /// With auto-key on, on any held frame: the stroke would otherwise edit
+    /// the drawing every frame of the hold shares. On a layer linked to
+    /// another's keys (a cleanup over its rough), where the other has moved
+    /// on to its next drawing and this one hasn't: the new one starts where
+    /// the other's did, or the clean line would go over the last one. And
+    /// always inside a gap, where nothing shows to paint into: the drawing
+    /// starts on the frame painted, not back where the gap does. `None` on a
+    /// key, or where the layer holds nothing and follows nothing
+    /// (`ensure_cell` keys that frame anyway).
+    fn starts_drawing_on(&self, li: usize) -> Option<(Option<CellId>, usize)> {
         let l = self.project.layers.get(li)?;
         let f = self.project.current_frame;
         if l.is_key(f) {
             return None;
         }
-        let held = l.resolve(f)?;
-        (self.auto_key_draw || self.known_gap(held)).then_some(held)
+        let held = l.resolve(f);
+        if self.auto_key_draw && held.is_some() {
+            return Some((held, f));
+        }
+        if let Some(at) = self.linked_drawing_start(li) {
+            return Some((held, at));
+        }
+        held.filter(|&id| self.known_gap(id)).map(|id| (Some(id), f))
+    }
+
+    /// The frame the layer `li` follows ([`Project::key_link`]) starts the
+    /// drawing it shows here on, when `li` has had no key since then.
+    fn linked_drawing_start(&self, li: usize) -> Option<usize> {
+        let p = &self.project;
+        let last_key = |l: usize| (0..=p.current_frame).rev().find(|&f| p.layers[l].is_key(f));
+        let src = p.key_link(li)?;
+        let at = last_key(src)?;
+        let shown = p.layers[src].exposures[at]?;
+        (!self.known_gap(shown) && last_key(li).map_or(true, |own| own < at)).then_some(at)
+    }
+
+    /// Whether the tool in hand changes the active layer's drawing where the
+    /// pen goes.
+    fn tool_paints(&self) -> bool {
+        matches!(
+            self.tool,
+            ActiveTool::Pen(_) | ActiveTool::Eraser | ActiveTool::Fill | ActiveTool::Shape | ActiveTool::Liquify
+        )
+    }
+
+    /// Why the tool in hand can't draw on the active layer, for the tag
+    /// beside the pen. `None` when it can, and for a tool that doesn't draw.
+    pub fn paint_refusal(&self) -> Option<String> {
+        let (p, li) = (&self.project, self.project.current_layer);
+        let l = p.layers.get(li).filter(|_| self.tool_paints())?;
+        // A warp works on whichever picked layers it can.
+        if self.tool == ActiveTool::Liquify && !self.liquify_targets().is_empty() {
+            return None;
+        }
+        let named = |i: usize| format!("\u{201c}{}\u{201d}", short_name(&p.layers[i].name));
+        if l.is_group() {
+            return Some(format!("{} is a group: pick a layer in it", named(li)));
+        }
+        let group = p.group_of(li);
+        // The layer's own reason first: it is the nearer switch.
+        let why = |locked: bool, hidden: bool| match (locked, hidden) {
+            (true, _) => Some("is locked"),
+            (_, true) => Some("is hidden"),
+            _ => None,
+        };
+        if let Some(w) = why(l.locked, !l.visible) {
+            return Some(format!("{} {w}", named(li)));
+        }
+        if l.reference {
+            return Some(format!("{} is a reference layer", named(li)));
+        }
+        let g = group?;
+        let w = why(p.layers[g].locked, !p.layers[g].visible)?;
+        Some(format!("The group {} {w}", named(g)))
+    }
+
+    /// Whose drawing a stroke changes, when that isn't this frame's own: the
+    /// one it holds from an earlier frame, or a new one that starts on an
+    /// earlier frame with the layer this one follows.
+    pub fn stroke_note(&self) -> Option<String> {
+        let (p, li) = (&self.project, self.project.current_layer);
+        let l = p.layers.get(li)?;
+        let idle = self.playback.playing || !self.tool_paints() || !p.paintable(li) || !p.shows(li);
+        if idle || l.is_key(p.current_frame) {
+            return None;
+        }
+        // A warp takes the drawing showing, whatever a stroke would do.
+        let starts = self.starts_drawing_on(li).filter(|_| self.tool != ActiveTool::Liquify);
+        if let Some((_, at)) = starts {
+            return (at != p.current_frame).then(|| format!("New drawing, from frame {at}"));
+        }
+        let at = (0..p.current_frame).rev().find(|&f| l.is_key(f))?;
+        Some(format!("Editing frame {at}'s drawing"))
     }
 
     pub fn pointer_down(&mut self, sample: PointerSample) {
@@ -6200,10 +6216,10 @@ impl AppState {
     fn pen_cell(&self) -> Option<Option<CellId>> {
         let p = &self.project;
         let l = p.layers.get(p.current_layer)?;
-        if !p.paintable(p.current_layer) {
+        if !p.paintable(p.current_layer) || !p.shows(p.current_layer) {
             return None;
         }
-        match self.held_for_auto_key() {
+        match self.starts_drawing_on(p.current_layer) {
             Some(_) => Some(None),
             None => Some(l.resolve(p.current_frame)),
         }
@@ -6217,7 +6233,7 @@ impl AppState {
         if !p.paintable(p.current_layer) {
             return None;
         }
-        self.starts_drawing_on(p.current_layer)
+        self.starts_drawing_on(p.current_layer)?.0
     }
 
     /// The onion ghost the next stroke would bring on: with auto-key about
@@ -6522,6 +6538,7 @@ impl AppState {
     /// and which cells are blank. For when the project itself is replaced.
     fn clear_track_state(&mut self) {
         self.track_sel.clear();
+        self.canvas_has_keys = false;
         self.track_anchor = None;
         self.track_drag = None;
         self.blank_cache.clear();
@@ -6608,6 +6625,7 @@ impl AppState {
     fn painted(&mut self, id: CellId) {
         if self.project.cell(id).is_some_and(|c| c.dirty.is_some()) {
             self.blank_cache.insert(id, false);
+            self.remember_color();
         }
     }
 
@@ -7213,6 +7231,20 @@ impl AppState {
     /// Most swatches kept. Past this the oldest is dropped, so the strip stays
     /// one or two rows and never eats the Brush panel.
     pub const MAX_SWATCHES: usize = 32;
+
+    /// Most recent colours kept.
+    pub const MAX_RECENT_COLORS: usize = 12;
+
+    /// Paint landed in the brush's colour: to the front of the recent ones.
+    fn remember_color(&mut self) {
+        let [r, g, b, _] = self.brush.color;
+        if self.recent_colors.first() == Some(&[r, g, b]) {
+            return;
+        }
+        self.recent_colors.retain(|&c| c != [r, g, b]);
+        self.recent_colors.insert(0, [r, g, b]);
+        self.recent_colors.truncate(Self::MAX_RECENT_COLORS);
+    }
 
     /// Set the brush colour everywhere it is mirrored. `brush` alone is not
     /// enough: the per-tool copy in `tool_brushes` or the pen slot is what a
@@ -8002,6 +8034,9 @@ impl AppState {
             Action::TrackCloseGap => self.close_track_selection(),
             Action::TrackReverse => self.reverse_track_selection(),
             Action::TrackSwing => self.swing_track_selection(),
+            Action::TrackOnes => self.set_track_timing(1),
+            Action::TrackTwos => self.set_track_timing(2),
+            Action::TrackThrees => self.set_track_timing(3),
             Action::ReplaceColor => self.open_recolor(),
             Action::TrackUnlink => self.unlink_track_selection(),
             Action::SelectionDeselect => self.deselect(),
@@ -8156,6 +8191,10 @@ impl AppState {
             Action::GoToFirstFrame => self.project.goto(0),
             Action::GoToLastFrame => self.project.goto(self.project.frame_count.saturating_sub(1)),
             Action::GoToLoopStart => self.project.goto(self.project.loop_start),
+            Action::LoopStartHere => self.loop_from(self.project.current_frame),
+            Action::LoopEndHere => self.loop_to(self.project.current_frame),
+            Action::LoopPicked => self.loop_picked(),
+            Action::LoopWhole => self.loop_whole(),
             Action::LayerDuplicate => self.duplicate_layer(self.project.current_layer),
             Action::LayerMergeDown => self.merge_layer_down(),
             Action::OnionPinFrame => self.toggle_onion_pin_here(),
@@ -8164,7 +8203,9 @@ impl AppState {
             }
             Action::BlenderPerspective
             | Action::BlenderFrameToBackground
-            | Action::BlenderFramesToBackground => self.dispatch_blender(action),
+            | Action::BlenderFramesToBackground
+            | Action::BlenderGrabAgain
+            | Action::BlenderSendPerspective => self.dispatch_blender(action),
         }
     }
 
@@ -8229,6 +8270,7 @@ impl AppState {
             Err(TryRecvError::Empty) => self.save_job = Some(job),
             Ok(Ok(())) => {
                 self.grids_saved_as(&job.path);
+                self.remember_project(&job.path);
                 self.project_path = Some(job.path);
                 self.save_toast = Some((format!("Saved  {}", job.name), Instant::now() + Self::TOAST_TTL));
                 self.save_error = None;
@@ -8269,6 +8311,7 @@ impl AppState {
             // fire on some later save.
             Ok(Ok(())) => {
                 self.grids_saved_as(&job.path);
+                self.remember_project(&job.path);
                 self.project_path = Some(job.path);
                 self.saved_key = Some(job.key);
                 self.after_save = None;
@@ -8282,6 +8325,16 @@ impl AppState {
                 self.save_failed();
             }
         }
+    }
+
+    /// Most projects File ▸ Open recent lists.
+    const MAX_RECENT_PROJECTS: usize = 10;
+
+    /// Put `path` first in File ▸ Open recent.
+    fn remember_project(&mut self, path: &std::path::Path) {
+        self.recent_projects.retain(|p| p != path);
+        self.recent_projects.insert(0, path.to_path_buf());
+        self.recent_projects.truncate(Self::MAX_RECENT_PROJECTS);
     }
 
     /// Replace the current project with a loaded one, resetting derived editing
@@ -8299,12 +8352,16 @@ impl AppState {
         self.stop_krita_link();
         // Its frames were for the project going away.
         self.cancel_blender_job();
+        self.blender.last_grab = None;
         self.stash_grids();
         self.project = project;
         // Nothing holds an id into it yet, so this is the one moment the
         // cells nothing shows can go for good, renumbering the rest.
         self.project.compact_cells();
         self.unstash_grids(path.as_deref());
+        if let Some(p) = &path {
+            self.remember_project(p);
+        }
         self.project_path = path;
         self.show_export = false;
         self.export_cfg.forget_range();
@@ -8359,7 +8416,13 @@ impl AppState {
     }
 
     pub fn undo(&mut self) {
+        let picks = self.picks_aside();
         self.track_sel.clear();
+        self.undo_step();
+        self.pick_again(picks);
+    }
+
+    fn undo_step(&mut self) {
         // Back out of whatever is in hand before touching the history: a
         // polygon loses its newest corner, a warp its last stroke, and
         // floating pixels go back where they were picked up — nothing about
@@ -8376,16 +8439,20 @@ impl AppState {
     }
 
     pub fn redo(&mut self) {
-        self.track_sel.clear();
         self.cancel_gesture();
         // Landing a float or a warp is a new edit, and like any other it ends
         // the redo chain; there is nothing left to redo after it.
-        if self.selection.is_some() || self.liquify.is_some() {
+        let landing = self.selection.is_some() || self.liquify.is_some();
+        if landing {
             self.land_float();
-            return;
         }
-        let touched = self.history.redo(&mut self.project);
-        self.apply_touched(touched);
+        let picks = self.picks_aside();
+        self.track_sel.clear();
+        if !landing {
+            let touched = self.history.redo(&mut self.project);
+            self.apply_touched(touched);
+        }
+        self.pick_again(picks);
     }
 
     /// Load edits made to shortcuts.toml outside the app (Settings' Reload
@@ -8470,7 +8537,7 @@ impl AppState {
                 // in the tracks claim it, and otherwise the selection does —
                 // a selection can now stay up for as long as the user likes,
                 // so it cannot be the one to win whenever it exists.
-                let tracks_own_delete = !self.track_selection().is_empty();
+                let tracks_own_delete = self.tracks_have_keys();
                 // Backspace takes back a polygon corner while one is being
                 // placed, rather than clearing the drawing under it.
                 let polygon = self.polygon_active() || self.fill_polygon_active();
@@ -8530,7 +8597,7 @@ impl AppState {
                         || self.cancel_gesture()
                         || self.track_drag.take().is_some()
                     {
-                    } else if !self.track_sel.is_empty() {
+                    } else if !self.track_sel.is_empty() && !(self.canvas_has_keys && self.sel_mask.is_some()) {
                         self.track_sel.clear();
                     } else {
                         self.deselect();
@@ -8588,6 +8655,7 @@ impl eframe::App for AppState {
     /// it instead.
     fn on_exit(&mut self) {
         self.finish_pending_save();
+        self.end_export();
         self.end_autosave();
     }
 
@@ -8631,6 +8699,11 @@ impl eframe::App for AppState {
                 tool_brushes: Some(tool_brushes),
                 pens: self.pens.clone(),
                 palette: self.palette.clone(),
+                recent_colors: self.recent_colors.clone(),
+                // Text, so one path that isn't can't lose every preference.
+                recent_projects: self.recent_projects.iter().filter_map(|p| p.to_str()).map(String::from).collect(),
+                wheel_pinned: self.wheel_pinned,
+                kept_brushes: self.kept_brushes.clone(),
                 brush_sizes,
                 track_frame_w: self.track_frame_w,
                 perspective: PerspectiveConfig {
@@ -8785,6 +8858,7 @@ impl eframe::App for AppState {
 
         // Advance background import jobs / preview fetches without blocking.
         self.poll_bg_jobs();
+        self.poll_export();
         self.poll_save_job();
         // The pen can draw without egui seeing a button held.
         let dragging = ctx.input(|i| i.pointer.any_down()) || self.stroke.is_some();
@@ -8798,6 +8872,11 @@ impl eframe::App for AppState {
         // the toast would wait for the next mouse move to appear.
         if self.bg_job.is_some() || self.preview_rx.is_some() || self.save_job.is_some() {
             ctx.request_repaint();
+        }
+        // Often enough to see the count move, and no more: the export wants
+        // the machine.
+        if self.export_job.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(100));
         }
 
         self.collect_cells();
@@ -9126,6 +9205,24 @@ impl AppState {
         self.krita_send = None;
     }
 
+    /// What a send to Krita is doing, while one is under way.
+    pub fn krita_sending(&self) -> Option<&'static str> {
+        let stage = self.krita.as_ref().and_then(|k| k.round.as_ref()).map(|r| &r.stage);
+        match stage {
+            Some(krita_link::Stage::AwaitReloaded { .. }) => Some("Waiting for Krita to reload it…"),
+            Some(_) => Some("Sending to Krita…"),
+            None => self.krita_send.is_some().then_some("Sending to Krita…"),
+        }
+    }
+
+    /// The layers here that Krita has too, top of the stack first. `None`
+    /// with no link.
+    pub fn krita_linked_layers(&self) -> Option<Vec<String>> {
+        let link = self.krita.as_ref()?;
+        let sent = self.project.layers.iter().rev().filter(|l| link.uuids.contains_key(&l.uid));
+        Some(sent.map(|l| l.name.clone()).collect())
+    }
+
     /// Whether Edit in Krita would re-send rather than start a link.
     pub fn krita_linked(&self) -> bool {
         self.krita.is_some()
@@ -9190,7 +9287,7 @@ impl AppState {
                              Settings › Configure Krita › Python Plugin Manager and restart Krita.",
                         );
                     } else if resend && !crate::krita_helper::installed() {
-                        msg.push_str(" File › Install Krita helper makes this automatic.");
+                        msg.push_str(" File › Krita › Install Krita helper makes this automatic.");
                     }
                     self.krita_notice(msg, warn);
                 }
@@ -9328,7 +9425,13 @@ impl AppState {
                 return;
             }
         };
-        let warnings = plan.warnings.join("; ");
+        let mut warnings = plan.warnings.join("; ");
+        // First: it is about work lost, and it can be had back.
+        if let Some(ours) = plan.replaced_text() {
+            let undo = self.shortcuts.get(Action::Undo).map_or_else(|| "Undo".into(), |c| c.display());
+            let clash = format!("Krita's version replaced drawings you had changed here too: {ours}. {undo} brings yours back");
+            warnings = if warnings.is_empty() { clash } else { format!("{clash}. {warnings}") };
+        }
         let next = plan.next.clone();
         let unlink = plan.unlink.clone();
         let summary = (!plan.is_noop()).then(|| plan.report.summary());
@@ -9520,42 +9623,6 @@ impl AppState {
             self.krita_notice(format!("{msg}. {}", warnings.join("; ")), true);
         }
     }
-
-    /// File ▸ Export .kra…: the whole project as an animated Krita document.
-    /// One-way — this starts no link.
-    pub fn export_kra(&mut self) {
-        let stem = self
-            .project_path
-            .as_ref()
-            .and_then(|p| p.file_stem())
-            .map_or_else(|| "animation".to_string(), |s| s.to_string_lossy().into_owned());
-        let Some(path) = rfd::FileDialog::new()
-            .set_title("Export Krita document")
-            .add_filter("Krita document", &["kra"])
-            .set_file_name(format!("{stem}.kra"))
-            .save_file()
-        else {
-            return;
-        };
-        let name = path
-            .file_name()
-            .map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
-        let uuids: Vec<String> = self.project.layers.iter().map(|_| krita_link::new_uuid()).collect();
-        let selected = self.project.current_layer;
-        let project = self.project.clone();
-        let (tx, rx) = mpsc::channel();
-        thread::spawn(move || {
-            // Krita has no clipping to match ours: clipped layers go cut.
-            let mut project = project;
-            crate::doc::clip::bake_clipping(&mut project);
-            let res = kra::write(&project, &kra::WriteOpts { layer_uuids: &uuids, selected_layer: selected, carried: &[] })
-                .and_then(|bytes| std::fs::write(&path, bytes).with_context(|| format!("writing {}", path.display())))
-                .map(|()| name);
-            let _ = tx.send(res);
-        });
-        self.bg_job = Some(BgJob::Export(rx));
-        self.bg_label = Some("Exporting Krita document…");
-    }
 }
 
 /// Downscale a canvas (aspect-preserving) so neither side exceeds `max`. No-op
@@ -9572,6 +9639,15 @@ fn cap_canvas(c: Canvas, max: u32) -> Canvas {
     };
     let resized = image::imageops::resize(&img, nw, nh, image::imageops::FilterType::Lanczos3);
     Canvas::from_pixels(nw, nh, resized.into_raw())
+}
+
+/// A layer's name short enough for a tag beside the pen.
+fn short_name(name: &str) -> String {
+    const MAX: usize = 24;
+    if name.chars().count() <= MAX {
+        return name.to_owned();
+    }
+    name.chars().take(MAX - 1).chain(['…']).collect()
 }
 
 /// A document-space canvas `pw`×`ph` brought into the pixels of a
@@ -9709,13 +9785,14 @@ mod tests {
         let ctx = egui::Context::default();
         let _ = sync(&mut st, &ctx);
         let w = st.project.width as usize;
-        st.orient_drawings(0, Orient::FLIP_H, false);
+        st.project.current_layer = 0;
+        st.orient_art(Orient::FLIP_H);
         let delta = sync(&mut st, &ctx);
         let tex = st.layer_texture(1).expect("still drawn").1.id();
         assert_eq!(uploaded_alpha(&delta, tex, 10, 10), 0, "the base left this side");
         assert_eq!(uploaded_alpha(&delta, tex, w - 10, 10), 255, "and moved here");
         // A quarter turn makes the base a different size: still a clean cut.
-        st.orient_drawings(0, Orient::CW, false);
+        st.orient_art(Orient::CW);
         let _ = sync(&mut st, &ctx);
         assert!(st.layer_texture(1).is_some());
         assert!(st.layer_texture(0).is_some());
@@ -12342,6 +12419,84 @@ mod tests {
         assert_eq!(pencil.radius, 33.0);
     }
 
+    /// Opening and saving put a project first in Open recent, each once and
+    /// over a restart; one that is gone says so and leaves the list.
+    #[test]
+    fn recent_projects_are_kept_and_a_lost_one_drops_out() {
+        use eframe::App as _;
+        let mut st = AppState::for_test();
+        let path = |n: &str| PathBuf::from(format!("Z:/nowhere/{n}.anim"));
+        for n in ["a", "b", "a"] {
+            st.load_project(Project::new(32, 32, 12.0), Some(path(n)));
+        }
+        st.load_project(Project::new(32, 32, 12.0), None);
+        assert_eq!(st.recent_projects, [path("a"), path("b")]);
+
+        let mut storage = MemStorage::default();
+        st.save(&mut storage);
+        let prefs: UiPrefs = eframe::get_value(&storage, UI_PREFS_KEY).unwrap();
+        assert_eq!(prefs.recent_projects.len(), 2);
+
+        st.request(autosave::Pending::OpenRecent(path("b")));
+        assert_eq!(st.recent_projects, [path("a")]);
+        assert!(st.krita_toast.as_ref().is_some_and(|t| t.1), "and says so");
+        for i in 0..30 {
+            st.load_project(Project::new(32, 32, 12.0), Some(path(&i.to_string())));
+        }
+        assert_eq!(st.recent_projects.len(), AppState::MAX_RECENT_PROJECTS);
+    }
+
+    /// Colours painted with lead the recent ones, each once; an eraser
+    /// paints in none.
+    #[test]
+    fn colours_painted_with_are_kept_newest_first() {
+        let mut st = AppState::for_test();
+        let stroke = |st: &mut AppState, rgb: [u8; 3]| {
+            st.set_brush_color(rgb);
+            st.pointer_down(st.make_sample(20.0, 20.0, 0.0));
+            st.pointer_move(st.make_sample(60.0, 20.0, 0.1));
+            st.pointer_up();
+        };
+        let (red, blue, green) = ([200, 0, 0], [0, 0, 200], [0, 200, 0]);
+        stroke(&mut st, red);
+        stroke(&mut st, blue);
+        stroke(&mut st, red);
+        assert_eq!(st.recent_colors, [red, blue]);
+        st.set_brush_color(green);
+        assert_eq!(st.recent_colors, [red, blue], "picked, not painted with");
+        st.dispatch(Action::ToolEraser);
+        stroke(&mut st, green);
+        assert_eq!(st.recent_colors, [red, blue]);
+        st.dispatch(Action::ToolPencil);
+        for i in 0..20 {
+            stroke(&mut st, [i, i, i]);
+        }
+        assert_eq!(st.recent_colors.len(), AppState::MAX_RECENT_COLORS);
+        assert_eq!(st.recent_colors[0], [19, 19, 19]);
+    }
+
+    /// The wheel's pin, the recent colours and the brushes left changed all
+    /// outlast a restart.
+    #[test]
+    fn the_pin_recent_colours_and_kept_brushes_outlast_a_restart() {
+        use eframe::App as _;
+        let mut st = AppState::for_test();
+        st.set_brush_color([200, 40, 40]);
+        st.set_wheel_pinned(true);
+        st.recent_colors = vec![[1, 2, 3], [4, 5, 6]];
+        let left = BrushSettings { preset: Some("app/4B".into()), grain: 0.77, ..BrushSettings::pencil_4b() };
+        st.kept_brushes = vec![left.clone()];
+        let mut storage = MemStorage::default();
+        st.save(&mut storage);
+        let prefs: UiPrefs = eframe::get_value(&storage, UI_PREFS_KEY).unwrap();
+        let mut st = AppState::with_prefs(prefs, 8192, None);
+        assert!(st.wheel_pinned());
+        st.dispatch(Action::ToolFill);
+        assert_eq!(st.brush.color, [200, 40, 40, 255], "still one colour for every tool");
+        assert_eq!(st.recent_colors, [[1, 2, 3], [4, 5, 6]]);
+        assert_eq!(st.kept_brushes, [left]);
+    }
+
     /// Each pen's smoothing is saved as its own.
     #[test]
     fn each_pen_s_smoothing_outlasts_a_restart() {
@@ -14466,27 +14621,6 @@ mod import_export_tests {
         assert!(st.bg_job.is_none() && st.bg_label.is_none());
     }
 
-    /// Its own message, never the save's: that one offers to save the
-    /// project. And an export that works says nothing of a save that didn't.
-    #[test]
-    fn a_failed_export_is_not_a_failed_save() {
-        let mut st = state();
-        let finish = |st: &mut AppState, res: Result<String>| {
-            let (tx, rx) = mpsc::channel();
-            tx.send(res).unwrap();
-            st.bg_job = Some(BgJob::Export(rx));
-            st.poll_bg_jobs();
-        };
-        finish(&mut st, Err(anyhow::anyhow!("no ffmpeg")));
-        assert_eq!(st.export_error.as_deref(), Some("no ffmpeg"));
-        assert_eq!(st.save_error, None);
-
-        st.save_error = Some("disk full".into());
-        finish(&mut st, Ok("a.gif".into()));
-        assert_eq!(st.export_error, None);
-        assert_eq!(st.save_error.as_deref(), Some("disk full"), "the save still failed");
-    }
-
     #[test]
     fn the_export_range_follows_the_timeline_until_it_is_narrowed() {
         let mut c = ExportConfig::default();
@@ -14728,6 +14862,124 @@ mod inbetween_tests {
 
     fn keys(st: &AppState, layer: usize) -> Vec<usize> {
         (0..st.project.frame_count).filter(|&f| st.project.layers[layer].is_key(f)).collect()
+    }
+
+    /// What the pen's next stroke lands in, with something drawn there.
+    fn ink(st: &mut AppState) -> CellId {
+        let id = st.begin_edit_cell().expect("a drawing to paint");
+        st.project.cell_mut(id).unwrap().pixels_mut()[3] = 255;
+        id
+    }
+
+    /// A cleanup layer keeps its rough's timing: drawn on where the rough
+    /// has moved on to its next drawing, the clean line starts one of its
+    /// own from there, rather than going over the last.
+    #[test]
+    fn a_cleanup_layer_starts_a_drawing_where_its_rough_does() {
+        let mut st = three_layers();
+        st.auto_key_draw = false;
+        st.add_cleanup_layer(2);
+        let clean = st.project.current_layer;
+        assert_eq!(st.project.key_link(clean), Some(2));
+        // Partway through the rough's first drawing, which starts on 0.
+        st.project.goto(1);
+        let first = ink(&mut st);
+        assert_eq!(keys(&st, clean), [0]);
+        // And its second, which starts on 4.
+        st.project.goto(5);
+        assert_eq!(st.stroke_note().as_deref(), Some("New drawing, from frame 4"));
+        let second = ink(&mut st);
+        assert_ne!(first, second);
+        assert_eq!(keys(&st, clean), [0, 4]);
+        // From there on, each is drawn on from any frame that shows it.
+        for (f, id) in [(7, second), (4, second), (3, first), (0, first)] {
+            st.project.goto(f);
+            assert_eq!(st.begin_edit_cell(), Some(id), "frame {f}");
+        }
+        assert_eq!(keys(&st, clean), [0, 4]);
+        // The drawing is a step of its own.
+        st.undo();
+        assert_eq!(keys(&st, clean), [0]);
+    }
+
+    /// Where the rough stops on a gap, or nothing is linked, a held drawing
+    /// is still drawn on.
+    #[test]
+    fn only_a_drawing_of_the_rough_s_starts_one() {
+        let mut st = three_layers();
+        st.auto_key_draw = false;
+        st.track_sel = [(2, 4)].into_iter().collect();
+        st.clear_track_selection();
+        assert!(st.project.is_gap_key(2, 4));
+        st.add_cleanup_layer(2);
+        let clean = st.project.current_layer;
+        st.project.goto(0);
+        let first = ink(&mut st);
+        st.project.goto(6);
+        assert_eq!(st.begin_edit_cell(), Some(first), "the rough shows nothing here");
+        assert_eq!(keys(&st, clean), [0]);
+
+        let mut st = three_layers();
+        st.auto_key_draw = false;
+        st.project.layers[2].exposures[4] = None;
+        st.project.goto(5);
+        assert!(st.project.key_link(2).is_none());
+        assert_eq!(st.begin_edit_cell(), st.project.layers[2].exposures[0]);
+    }
+
+    /// Each reason a layer can't be drawn on has its own words, and a tool
+    /// that draws nothing has none.
+    #[test]
+    fn a_layer_that_cannot_be_drawn_on_says_why() {
+        let mut st = three_layers();
+        st.dispatch(Action::ToolPencil);
+        let says = |st: &AppState| st.paint_refusal().unwrap_or_default();
+        assert_eq!(says(&st), "");
+        st.project.layers[2].visible = false;
+        assert_eq!(says(&st), "\u{201c}L2\u{201d} is hidden");
+        assert!(st.begin_edit_cell().is_none(), "nothing lands unseen");
+        st.project.layers[2].locked = true;
+        assert_eq!(says(&st), "\u{201c}L2\u{201d} is locked");
+        st.dispatch(Action::ToolLasso);
+        assert_eq!(says(&st), "", "a selection can be made over any layer");
+        st.dispatch(Action::ToolPencil);
+        st.project.layers[2].locked = false;
+        st.project.layers[2].visible = true;
+        st.project.layers[2].reference = true;
+        assert_eq!(says(&st), "\u{201c}L2\u{201d} is a reference layer");
+        st.project.layers[2].reference = false;
+
+        let g = st.project.group_layers(&[1, 2]).unwrap();
+        st.project.layers[g].name = "A group with a long, long name".into();
+        st.project.current_layer = g;
+        assert_eq!(says(&st), "\u{201c}A group with a long, lo…\u{201d} is a group: pick a layer in it");
+        st.project.current_layer = g - 1;
+        st.project.layers[g].visible = false;
+        assert_eq!(says(&st), "The group \u{201c}A group with a long, lo…\u{201d} is hidden");
+        assert!(st.begin_edit_cell().is_none());
+    }
+
+    /// On a hold, the note names the frame whose drawing a stroke changes;
+    /// not where the stroke makes this frame a drawing of its own.
+    #[test]
+    fn a_hold_says_whose_drawing_it_is() {
+        let mut st = three_layers();
+        st.auto_key_draw = false;
+        st.dispatch(Action::ToolPencil);
+        let at = |st: &mut AppState, f: usize| {
+            st.project.goto(f);
+            st.stroke_note()
+        };
+        assert_eq!(at(&mut st, 0), None);
+        assert_eq!(at(&mut st, 2).as_deref(), Some("Editing frame 0's drawing"));
+        assert_eq!(at(&mut st, 4), None);
+        assert_eq!(at(&mut st, 7).as_deref(), Some("Editing frame 4's drawing"));
+        st.auto_key_draw = true;
+        assert_eq!(at(&mut st, 2), None, "auto-key gives the frame its own");
+        st.dispatch(Action::ToolLiquify);
+        assert_eq!(at(&mut st, 2).as_deref(), Some("Editing frame 0's drawing"), "a warp takes what shows");
+        st.dispatch(Action::ToolLasso);
+        assert_eq!(at(&mut st, 2), None);
     }
 
     fn pick(st: &mut AppState, layer: usize) {

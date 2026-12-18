@@ -1,6 +1,6 @@
 # `src/io/gif_export.rs` — write the animation as an animated GIF
 
-> **Source:** [src/io/gif_export.rs](../../../src/io/gif_export.rs) · **Module:** `crate::io::gif_export` · **Size:** 116 lines · Line links as of commit `119096d`
+> **Source:** [src/io/gif_export.rs](../../../src/io/gif_export.rs) · **Module:** `crate::io::gif_export` · **Size:** 125 lines · Line links as of commit `119096d`
 
 ## What this file is for
 
@@ -19,12 +19,12 @@ everything else is solid.
 The frame list comes from [frame_order.rs](frame_order.md). Because ping-pong comes back
 through the same frames, each distinct frame is quantised once and kept until its last use.
 
-The export runs on a **worker thread** started by `start_export` in [app.rs](../app.md), so
+The export runs on a **worker thread** started by `start_export` in [app/export.rs](../app/export.md), so
 the UI stays responsive; the result (`Ok` or an error) is sent back over a channel.
 
 ## How it connects
 
-- **Used by:** [app.rs](../app.md) — `start_export` (on a worker thread) for `ExportKind::Gif`;
+- **Used by:** [app/export.rs](../app/export.md) — `Plan::one` (on a worker thread) for `ExportKind::Gif`;
   a test in [webp_export.rs](webp_export.md) writes a GIF to compare sizes.
 - **Uses:** [composite.rs](composite.md) (`flatten_through`), [frame_order.rs](frame_order.md)
   (`uses`), [doc/project.rs](../doc/project.md) (`output_size`, `fps`),
@@ -65,7 +65,7 @@ More: [Smart pointers](../../rust-primer.md#smart-pointers), [Lifetimes](../../r
 ## Types
 
 ### `const NQ_SAMPLE_FACTOR`
-[src/io/gif_export.rs:19](../../../src/io/gif_export.rs#L19)
+[src/io/gif_export.rs:20](../../../src/io/gif_export.rs#L20)
 
 ```rust
 const NQ_SAMPLE_FACTOR: i32 = 10; // 1..=30; 10 = quality/speed sweet spot.
@@ -77,10 +77,16 @@ slower). The comment calls 10 the quality/speed sweet spot.
 ## Free functions
 
 ### `export_to`
-[src/io/gif_export.rs:24](../../../src/io/gif_export.rs#L24)
+[src/io/gif_export.rs:25](../../../src/io/gif_export.rs#L25)
 
 ```rust
-pub fn export_to(project: &Project, path: &PathBuf, order: &[usize], cams: Option<&[Camera]>) -> Result<()>
+pub fn export_to(
+    project: &Project,
+    path: &Path,
+    order: &[usize],
+    cams: Option<&[Camera]>,
+    progress: &Progress,
+) -> Result<()>
 ```
 
 **What it does.** Writes the timeline frames listed in `order` as one infinitely repeating GIF
@@ -108,10 +114,10 @@ at `path`.
 5. Writes the frame; if `f` is needed again later, keeps it in the `kept` map.
 6. Logs and returns `Ok(())`.
 
-**Used by:** [app.rs](../app.md) (`start_export`); test in [webp_export.rs](webp_export.md).
+**Used by:** [app/export.rs](../app/export.md) (`Plan::one`); test in [webp_export.rs](webp_export.md).
 
 ### `encode_frame`
-[src/io/gif_export.rs:62](../../../src/io/gif_export.rs#L62)
+[src/io/gif_export.rs:71](../../../src/io/gif_export.rs#L71)
 
 ```rust
 fn encode_frame(rgba: &[u8], w: u16, h: u16, delay_cs: u16) -> Frame<'static>
@@ -152,8 +158,8 @@ Run with `cargo test io::gif_export::camera_size_tests` · 1 tests
 
 | Test | What it checks |
 |---|---|
-| [`a_gif_is_the_camera_s_size`](../../../src/io/gif_export.rs#L105) | A gif is the camera s size. |
+| [`a_gif_is_the_camera_s_size`](../../../src/io/gif_export.rs#L114) | A gif is the camera s size. |
 
 **Test helpers** (used only by the tests above):
 
-- [`size`](../../../src/io/gif_export.rs#L99) — The logical screen size a GIF's header declares.
+- [`size`](../../../src/io/gif_export.rs#L108) — The logical screen size a GIF's header declares.

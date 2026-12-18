@@ -166,6 +166,48 @@ impl LiquifyField {
         Some(self.pixels_of(win))
     }
 
+    /// [`LiquifyField::push`] for a dab and its symmetry copies at once, each
+    /// a centre and a step. Where several reach one point it moves their
+    /// shared way, at the weight of the nearest, all reading the same old
+    /// warp: a push over the axis stays mirrored, and one along it goes no
+    /// further than it would alone. The pixels each dab may have changed.
+    pub fn push_all(&mut self, dabs: &[PushDab], radius: f32, strength: f32, edge: &[f32]) -> Vec<Option<DirtyRect>> {
+        let wins: Vec<Option<Window>> = dabs.iter().map(|d| self.window(d.at.0, d.at.1, radius)).collect();
+        for (win, group) in touching(&wins) {
+            if let [k] = group[..] {
+                self.push(dabs[k].at, dabs[k].by, radius, strength, edge);
+                continue;
+            }
+            let far = group.iter().map(|&k| dabs[k].by.0.hypot(dabs[k].by.1)).fold(0.0, f32::max);
+            let travel = (far * strength.max(0.0) / STEP as f32).ceil() as usize + 1;
+            let old = self.snapshot(win, travel);
+            let (i0, i1, _, _) = win;
+            let (ox, oy) = (self.ox, self.oy);
+            self.each_row(win, |j, row| {
+                let gy = (oy + (j as u32 * STEP) as i32) as f32;
+                for i in i0..=i1 {
+                    let gx = (ox + (i as u32 * STEP) as i32) as f32;
+                    let (mut v, mut sum, mut top) = ((0.0, 0.0), 0.0, 0.0f32);
+                    for &k in &group {
+                        let d = &dabs[k];
+                        let w = falloff(gx - d.at.0, gy - d.at.1, radius);
+                        v = (v.0 + d.by.0 * w, v.1 + d.by.1 * w);
+                        sum += w;
+                        top = top.max(w);
+                    }
+                    let w = strength * top * edge[j * row.len() + i];
+                    if w <= 0.0 {
+                        continue;
+                    }
+                    let (bx, by) = (v.0 / sum * w, v.1 / sum * w);
+                    let back = old.at(gx - bx, gy - by);
+                    row[i] = [back[0] - bx, back[1] - by];
+                }
+            });
+        }
+        wins.into_iter().map(|w| w.map(|w| self.pixels_of(w))).collect()
+    }
+
     /// Run `f` on each grid row `j` of the window `win`, with all of that
     /// row's points, on several threads when the window is big enough to
     /// be worth starting them: a 1000-pixel brush's dab is a quarter of a
@@ -201,33 +243,70 @@ impl LiquifyField {
 
     /// One smoothing dab: each point under the brush eases toward the
     /// average of its four neighbours, so a kinked warp flows evenly.
-    pub fn smooth(&mut self, (cx, cy): (f32, f32), radius: f32, strength: f32, edge: &[f32]) -> Option<DirtyRect> {
-        let win = self.window(cx, cy, radius)?;
-        let old = self.snapshot(win, 1);
-        let (i0, i1, _, _) = win;
-        let (ox, oy) = (self.ox, self.oy);
-        self.each_row(win, |j, row| {
-            let gy = (oy + (j as u32 * STEP) as i32) as f32;
-            for i in i0..=i1 {
-                let gx = (ox + (i as u32 * STEP) as i32) as f32;
-                let w = strength * falloff(gx - cx, gy - cy, radius) * edge[j * row.len() + i];
-                if w <= 0.0 {
-                    continue;
+    ///
+    /// Several at once for a dab and its symmetry copies, so that where two
+    /// meet neither eases what the other already did. The pixels each may
+    /// have changed.
+    pub fn smooth_all(&mut self, at: &[(f32, f32)], radius: f32, strength: f32, edge: &[f32]) -> Vec<Option<DirtyRect>> {
+        let wins: Vec<Option<Window>> = at.iter().map(|&(x, y)| self.window(x, y, radius)).collect();
+        for (win, group) in touching(&wins) {
+            let old = self.snapshot(win, 1);
+            let (i0, i1, _, _) = win;
+            let (ox, oy) = (self.ox, self.oy);
+            self.each_row(win, |j, row| {
+                let gy = (oy + (j as u32 * STEP) as i32) as f32;
+                for i in i0..=i1 {
+                    let gx = (ox + (i as u32 * STEP) as i32) as f32;
+                    let near = group.iter().map(|&k| falloff(gx - at[k].0, gy - at[k].1, radius)).fold(0.0, f32::max);
+                    let w = strength * near * edge[j * row.len() + i];
+                    if w <= 0.0 {
+                        continue;
+                    }
+                    let s = STEP as f32;
+                    let mut avg = [0.0; 2];
+                    for (dx, dy) in [(-s, 0.0), (s, 0.0), (0.0, -s), (0.0, s)] {
+                        let n = old.at(gx + dx, gy + dy);
+                        avg[0] += n[0] * 0.25;
+                        avg[1] += n[1] * 0.25;
+                    }
+                    let cur = row[i];
+                    let t = 0.5 * w;
+                    row[i] = [cur[0] + (avg[0] - cur[0]) * t, cur[1] + (avg[1] - cur[1]) * t];
                 }
-                let s = STEP as f32;
-                let mut avg = [0.0; 2];
-                for (dx, dy) in [(-s, 0.0), (s, 0.0), (0.0, -s), (0.0, s)] {
-                    let n = old.at(gx + dx, gy + dy);
-                    avg[0] += n[0] * 0.25;
-                    avg[1] += n[1] * 0.25;
-                }
-                let cur = row[i];
-                let t = 0.5 * w;
-                row[i] = [cur[0] + (avg[0] - cur[0]) * t, cur[1] + (avg[1] - cur[1]) * t];
-            }
-        });
-        Some(self.pixels_of(win))
+            });
+        }
+        wins.into_iter().map(|w| w.map(|w| self.pixels_of(w))).collect()
     }
+}
+
+/// Grid points `(i0..=i1, j0..=j1)`.
+type Window = (usize, usize, usize, usize);
+
+/// One push dab: where, and how far it carries what is under it.
+#[derive(Clone, Copy, Debug)]
+pub struct PushDab {
+    pub at: (f32, f32),
+    pub by: (f32, f32),
+}
+
+/// `wins` in groups that meet, each with the box round its own: dabs whose
+/// windows don't touch can't feel each other, and are cheaper apart.
+fn touching(wins: &[Option<Window>]) -> Vec<(Window, Vec<usize>)> {
+    let mut out: Vec<(Window, Vec<usize>)> = Vec::new();
+    for (k, w) in wins.iter().enumerate() {
+        let Some(mut hull) = *w else {
+            continue;
+        };
+        let mut group = vec![k];
+        let meets = |a: &Window, b: &Window| a.0 <= b.1 && b.0 <= a.1 && a.2 <= b.3 && b.2 <= a.3;
+        while let Some(i) = out.iter().position(|(o, _)| meets(o, &hull)) {
+            let (o, more) = out.swap_remove(i);
+            hull = (hull.0.min(o.0), hull.1.max(o.1), hull.2.min(o.2), hull.3.max(o.3));
+            group.extend(more);
+        }
+        out.push((hull, group));
+    }
+    out
 }
 
 /// The brush's weight at offset `(dx, dy)` from its centre: 1 there, falling
@@ -590,6 +669,35 @@ mod tests {
         sum / n
     }
 
+    /// Two copies of a dab on the same spot push once, not twice as far; far
+    /// apart, each is what it would be alone.
+    #[test]
+    fn copies_of_a_dab_never_push_further_than_one() {
+        let one = |at: (f32, f32)| {
+            let mut f = LiquifyField::new(whole());
+            let edge = edge_weights(&f, None, 0.0);
+            f.push(at, (6.0, 2.0), 12.0, 0.8, &edge);
+            f
+        };
+        let all = |at: &[(f32, f32)]| {
+            let mut f = LiquifyField::new(whole());
+            let edge = edge_weights(&f, None, 0.0);
+            let dabs: Vec<PushDab> = at.iter().map(|&at| PushDab { at, by: (6.0, 2.0) }).collect();
+            let rects = f.push_all(&dabs, 12.0, 0.8, &edge);
+            assert_eq!(rects.iter().flatten().count(), at.len());
+            f
+        };
+        let (a, b) = (one((22.0, 22.0)), all(&[(22.0, 22.0), (22.0, 22.0)]));
+        for (x, y) in a.d.iter().zip(&b.d) {
+            assert!((x[0] - y[0]).abs() < 1e-4 && (x[1] - y[1]).abs() < 1e-4, "{x:?} {y:?}");
+        }
+        let apart = all(&[(14.0, 14.0), (50.0, 30.0)]);
+        let (a, b) = (one((14.0, 14.0)), one((50.0, 30.0)));
+        for (k, v) in apart.d.iter().enumerate() {
+            assert_eq!(*v, [a.d[k][0] + b.d[k][0], a.d[k][1] + b.d[k][1]]);
+        }
+    }
+
     #[test]
     fn a_zero_field_is_identity() {
         let orig = dot(20, 20);
@@ -682,7 +790,7 @@ mod tests {
         let var = |f: &LiquifyField| f.d.iter().map(|d| d[0] * d[0]).sum::<f32>();
         let before = var(&field);
         for _ in 0..4 {
-            field.smooth((32.0, 24.0), 40.0, 1.0, &edge);
+            field.smooth_all(&[(32.0, 24.0)], 40.0, 1.0, &edge);
         }
         assert!(var(&field) < before * 0.7, "{} -> {}", before, var(&field));
     }

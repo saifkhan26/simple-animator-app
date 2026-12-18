@@ -1,5 +1,6 @@
-//! The Liquify tool's session: a warp of the current drawing, painted with
-//! the pen and kept live until it is applied or cancelled.
+//! The Liquify tool's session: a warp of the current drawing — and the one on
+//! show on each other layer picked — painted with the pen and kept live until
+//! it is applied or cancelled.
 //!
 //! The drawing as the session found it is the stroke snapshot
 //! (`stroke_pre_pixels`), held for the whole session; every frame the area
@@ -7,6 +8,11 @@
 //! cell itself, so what's on screen is the result and every texture that
 //! follows the cell (clip cuts, onion) follows the warp too. See
 //! [`crate::tools::liquify`] for the field.
+//!
+//! The other picked layers' drawings follow live, each resampled from a copy
+//! of its own through the same field. The rest of what the reach takes in —
+//! the drawings picked in the Timeline, or all of them — is warped as the
+//! session lands (see [`crate::app::reach`]).
 //!
 //! The session ends — the warp lands as one undo step — on Enter, on a tool,
 //! frame or layer change, on any edit that lands a float, or on a structural
@@ -17,14 +23,16 @@
 
 use std::sync::Arc;
 
+use super::reach::Target;
 use super::{AppState, Dirty};
 use crate::tools::ribbon::union_rect;
-use crate::doc::canvas::DirtyRect;
+use crate::doc::canvas::{Canvas, DirtyRect};
 use crate::doc::layer::CellId;
 use crate::input::pointer::PointerSample;
 use crate::tools::lasso::Mask;
-use crate::tools::liquify::{edge_weights, resample, resample_field, LiquifyField, LiquifyMode, MIN_RADIUS, STEP};
+use crate::tools::liquify::{edge_weights, resample, resample_field, LiquifyField, LiquifyMode, PushDab, MIN_RADIUS, STEP};
 use crate::tools::selection::Placement;
+use crate::tools::symmetry::Affine;
 use crate::tools::ActiveTool;
 use crate::undo;
 
@@ -85,8 +93,33 @@ impl StrokeBackup {
     }
 }
 
-/// A warp under way on one drawing.
+/// What one brush — the pen's, or a symmetry copy of it — has changed the
+/// field under since the drawings were last resampled.
+#[derive(Clone, Default)]
+struct Pending {
+    rect: Option<DirtyRect>,
+    /// Where its dabs landed.
+    dabs: Vec<(f32, f32)>,
+}
+
+/// Another picked layer's drawing, warped live along with the one in hand.
+struct Follower {
+    cell: CellId,
+    /// Its pixels as the session found them.
+    pre: Vec<u8>,
+    placement: Placement,
+    clip: Option<Arc<Mask>>,
+    alpha_lock: bool,
+    /// Its pixels the warp has written since the session began.
+    touched: Option<DirtyRect>,
+}
+
+/// A warp under way: painted on one drawing, and followed by the drawing on
+/// show on each other layer picked with it.
 pub struct LiquifySession {
+    /// The drawing the pen is on: the active layer's, or with nothing there
+    /// to warp the first picked layer's that has something. The field is in
+    /// its pixels.
     pub cell: CellId,
     pub field: LiquifyField,
     /// How far each grid point may move — the selection's soft edge.
@@ -96,31 +129,169 @@ pub struct LiquifySession {
     /// The selection as this drawing sees it; `None` warps the whole drawing.
     pub clip: Option<Arc<Mask>>,
     alpha_lock: bool,
-    /// Where the drawing sat in the document, for warping its frame-mates.
-    placement: Placement,
-    /// Cell pixels the warp has written since the session began.
+    /// Where the drawing sits in the document: what carries the pen to it,
+    /// and the warp from it to the others.
+    pub placement: Placement,
+    followers: Vec<Follower>,
+    /// Pixels of `cell` the field has changed under since the session began.
     touched: Option<DirtyRect>,
     /// Where the last dab landed, while the pen is down.
     last: Option<(f32, f32)>,
     /// Where the pen has got to since, and its pressure there: dabbed toward
     /// once a frame (see [`AppState::flush_liquify`]).
     aim: Option<((f32, f32), f32)>,
-    /// Cell pixels the dabs have changed the field under since the drawing
-    /// was last resampled, and where those dabs landed.
-    pending: Option<DirtyRect>,
-    dabs: Vec<(f32, f32)>,
+    /// What each copy of the brush changed since the last resample, the
+    /// pen's own first. Apart, because copies can land far from each other.
+    pending: Vec<Pending>,
     /// The field before each stroke, newest last: what Ctrl+Z goes back to.
     backups: Vec<StrokeBackup>,
 }
 
+impl LiquifySession {
+    /// The drawings it shows on, the pen's first.
+    fn cells(&self) -> Vec<CellId> {
+        std::iter::once(self.cell).chain(self.followers.iter().map(|f| f.cell)).collect()
+    }
+}
+
+/// `r` kept inside a `cw`×`ch` cell, or `None` where they don't meet.
+fn inside(r: DirtyRect, cw: u32, ch: u32) -> Option<DirtyRect> {
+    let r = DirtyRect {
+        min_x: r.min_x.min(cw),
+        min_y: r.min_y.min(ch),
+        max_x: r.max_x.min(cw),
+        max_y: r.max_y.min(ch),
+    };
+    (r.max_x > r.min_x && r.max_y > r.min_y).then_some(r)
+}
+
+/// `p`, in the pixels of the drawing placed `from`, in those of the one
+/// placed `to`.
+fn carry(p: (f32, f32), from: &Placement, to: &Placement) -> (f32, f32) {
+    let d = from.xf.cell_to_doc(p.0, p.1, from.cw as f32, from.ch as f32, from.pw, from.ph);
+    to.xf.doc_to_cell(d.0, d.1, to.cw as f32, to.ch as f32, to.pw, to.ph)
+}
+
+/// How a drawing takes a warp: where it sits, and what holds it back.
+struct Warped<'a> {
+    at: &'a Placement,
+    clip: Option<&'a Mask>,
+    alpha_lock: bool,
+}
+
+/// Resample what `work` changed of a drawing from `pre`, its pixels as the
+/// warp found it. The field is that of the drawing placed at `p0`, read as a
+/// warp of the document: a drawing placed the same way takes it as it is, and
+/// any other has each pixel sent into that drawing's space, warped there, and
+/// sent back. With `reach`, only what `work`'s dabs reached (see
+/// `resample_field`). Returns the boxes written.
+fn warp_cell(
+    c: &mut Canvas,
+    pre: &[u8],
+    to: &Warped,
+    (field, p0): (&LiquifyField, &Placement),
+    work: &[Pending],
+    reach: Option<f32>,
+) -> Vec<DirtyRect> {
+    let (cw, ch) = (c.width, c.height);
+    let same = to.at == p0;
+    let mut out = Vec::new();
+    for w in work {
+        let Some(r) = w.rect else {
+            continue;
+        };
+        if same {
+            let Some(r) = inside(r, cw, ch) else {
+                continue;
+            };
+            let dabs = reach.map(|reach| (w.dabs.as_slice(), reach));
+            resample_field(pre, cw, ch, r, c.pixels_mut(), to.clip, to.alpha_lock, field, dabs);
+            out.push(r);
+            continue;
+        }
+        // Where the warp can reach in this drawing.
+        let corner = |x: u32, y: u32| carry((x as f32, y as f32), p0, to.at);
+        let at = [
+            corner(r.min_x, r.min_y),
+            corner(r.max_x, r.min_y),
+            corner(r.min_x, r.max_y),
+            corner(r.max_x, r.max_y),
+        ];
+        let lo = |v: f32| (v.floor() - 2.0).max(0.0) as u32;
+        let hi = |v: f32| (v.ceil() + 2.0).max(0.0) as u32;
+        let box_ = DirtyRect {
+            min_x: lo(at.iter().map(|c| c.0).fold(f32::INFINITY, f32::min)),
+            min_y: lo(at.iter().map(|c| c.1).fold(f32::INFINITY, f32::min)),
+            max_x: hi(at.iter().map(|c| c.0).fold(f32::NEG_INFINITY, f32::max)),
+            max_y: hi(at.iter().map(|c| c.1).fold(f32::NEG_INFINITY, f32::max)),
+        };
+        let Some(r) = inside(box_, cw, ch) else {
+            continue;
+        };
+        let src = |x: f32, y: f32| -> Option<(f32, f32)> {
+            let c0 = carry((x, y), to.at, p0);
+            let d = field.at(c0.0, c0.1);
+            (d != [0.0, 0.0]).then(|| carry((c0.0 + d[0], c0.1 + d[1]), p0, to.at))
+        };
+        resample(pre, cw, ch, r, c.pixels_mut(), to.clip, to.alpha_lock, &src);
+        out.push(r);
+    }
+    for r in &out {
+        c.mark_dirty(r.min_x, r.min_y, r.max_x - r.min_x, r.max_y - r.min_y);
+    }
+    out
+}
+
 impl AppState {
-    /// The pen went down with Liquify: carry on this drawing's warp, or
-    /// start one. Needs a drawing there already — a warp of nothing is
-    /// nothing — on a layer that can be edited.
+    /// The drawings a warp started now shows on: the one on this frame on
+    /// each layer picked that shows and may be edited, the pen's first.
+    pub(super) fn liquify_targets(&self) -> Vec<Target> {
+        let f = self.project.current_frame;
+        let mut out: Vec<Target> = Vec::new();
+        for li in self.lift_layers() {
+            let Some(cell) = self.project.layers[li].resolve(f).filter(|_| self.project.shows(li)) else {
+                continue;
+            };
+            if !out.iter().any(|t| t.cell == cell) {
+                out.push(Target { cell, li, f });
+            }
+        }
+        out
+    }
+
+    /// Whether the warp in hand is still the one of the drawings on show.
+    fn liquify_is_here(&self) -> bool {
+        self.liquify.as_ref().is_some_and(|l| {
+            let here = self.liquify_targets();
+            l.cells().into_iter().eq(here.into_iter().map(|t| t.cell))
+        })
+    }
+
+    /// A pen position, given in the active layer's pixels, in those of the
+    /// drawing in hand: the same, unless another picked layer's leads.
+    fn liquify_point(&self, s: &PointerSample) -> (f32, f32) {
+        let from = self.active_placement();
+        match &self.liquify {
+            Some(l) if l.placement != from => carry((s.x, s.y), &from, &l.placement),
+            _ => (s.x, s.y),
+        }
+    }
+
+    /// The brush's radius in the pixels of the drawing in hand.
+    fn liquify_radius(&self) -> f32 {
+        let scale = match &self.liquify {
+            Some(l) => self.active_placement().xf.scale.abs() / l.placement.xf.scale.abs().max(1e-6),
+            None => 1.0,
+        };
+        (self.effective_radius() * scale).max(MIN_RADIUS)
+    }
+
+    /// The pen went down with Liquify: carry on the warp in hand, or start
+    /// one. Needs a drawing there already — a warp of nothing is nothing — on
+    /// a layer that can be edited.
     pub(super) fn liquify_down(&mut self, s: PointerSample) {
         self.playback.stop();
-        let here = self.project.resolved_current();
-        if self.liquify.as_ref().is_some_and(|l| Some(l.cell) != here) {
+        if self.liquify.is_some() && !self.liquify_is_here() {
             self.commit_liquify();
         }
         // Floating pixels land first, and the selection where they landed
@@ -129,6 +300,7 @@ impl AppState {
         if self.liquify.is_none() && !self.start_liquify() {
             return;
         }
+        let at = self.liquify_point(&s);
         let width = self.brush.liquify_edge.max(0.0);
         let Some(l) = self.liquify.as_mut() else {
             return;
@@ -143,10 +315,10 @@ impl AppState {
             kept -= l.backups.remove(0).bytes();
         }
         l.backups.push(StrokeBackup::default());
-        l.last = Some((s.x, s.y));
+        l.last = Some(at);
         l.aim = None;
         if self.brush.liquify_mode == LiquifyMode::Smooth {
-            self.liquify_dab((s.x, s.y), (s.x, s.y), s.pressure);
+            self.liquify_dab(at, at, s.pressure);
         }
     }
 
@@ -156,15 +328,16 @@ impl AppState {
     /// working at the pen's rate, and a frame's worth in one would ease less.
     pub(super) fn liquify_move(&mut self, s: PointerSample) {
         let smooth = self.brush.liquify_mode == LiquifyMode::Smooth;
+        let at = self.liquify_point(&s);
         let Some(l) = self.liquify.as_mut().filter(|l| l.last.is_some()) else {
             return;
         };
         if smooth {
             if let Some(from) = l.last {
-                self.liquify_dab(from, (s.x, s.y), s.pressure);
+                self.liquify_dab(from, at, s.pressure);
             }
         } else {
-            l.aim = Some(((s.x, s.y), s.pressure));
+            l.aim = Some((at, s.pressure));
         }
     }
 
@@ -190,34 +363,34 @@ impl AppState {
         let Some(l) = self.liquify.as_mut() else {
             return;
         };
-        let dabs = std::mem::take(&mut l.dabs);
-        if let Some(r) = l.pending.take() {
+        let work = std::mem::take(&mut l.pending);
+        if !work.is_empty() {
             // Past the brush's rim the field never moved; a grid step either
             // way more, the pixels between still read from points that did.
-            let reach = self.effective_radius().max(MIN_RADIUS) + 2.0 * STEP as f32;
-            self.liquify_render(r, Some((&dabs, reach)));
+            let reach = self.liquify_radius() + 2.0 * STEP as f32;
+            self.liquify_render(&work, Some(reach));
         }
     }
 
     fn start_liquify(&mut self) -> bool {
-        let Some(cell) = self.project.resolved_current() else {
+        let targets = self.liquify_targets();
+        let Some((lead, rest)) = targets.split_first() else {
             return false;
         };
-        if self.active_layer_locked() || self.active_layer_is_reference() {
-            return false;
-        }
-        let Some((cw, ch)) = self.project.cell(cell).map(|c| (c.width, c.height)) else {
+        let cell = lead.cell;
+        let Some(placement) = self.target_placement(lead) else {
             return false;
         };
-        let clip = self.active_cell_clip();
+        let (cw, ch) = (placement.cw, placement.ch);
+        let clip = self.clip_at(&placement).map(Arc::new);
         // The field covers the selection's box, a grid step to spare, so an
         // 8K drawing with a small selection doesn't pay for the whole canvas.
         let region = match &clip {
             Some(m) => DirtyRect {
-                min_x: m.x.saturating_sub(STEP).min(cw),
-                min_y: m.y.saturating_sub(STEP).min(ch),
-                max_x: (m.x + m.w + STEP).min(cw),
-                max_y: (m.y + m.h + STEP).min(ch),
+                min_x: m.x.saturating_sub(STEP),
+                min_y: m.y.saturating_sub(STEP),
+                max_x: m.x + m.w + STEP,
+                max_y: m.y + m.h + STEP,
             },
             None => DirtyRect {
                 min_x: 0,
@@ -226,12 +399,27 @@ impl AppState {
                 max_y: ch,
             },
         };
-        if region.max_x <= region.min_x || region.max_y <= region.min_y {
+        let Some(region) = inside(region, cw, ch) else {
             return false;
-        }
+        };
         let field = LiquifyField::new(region);
         let edge_width = self.brush.liquify_edge.max(0.0);
         let edge = edge_weights(&field, clip.as_deref(), edge_width);
+        let mut followers = Vec::new();
+        for t in rest {
+            let (Some(at), Some(c)) = (self.target_placement(t), self.project.cell(t.cell)) else {
+                continue;
+            };
+            let clip = if at == placement { clip.clone() } else { self.clip_at(&at).map(Arc::new) };
+            followers.push(Follower {
+                cell: t.cell,
+                pre: c.pixels().into_owned(),
+                placement: at,
+                clip,
+                alpha_lock: self.project.layers[t.li].alpha_lock,
+                touched: None,
+            });
+        }
         // Usually free: the drawing was readied while the pen rested (see
         // `warm_pre`).
         self.snapshot_pre(cell);
@@ -244,113 +432,122 @@ impl AppState {
             edge,
             edge_width,
             clip,
-            alpha_lock: self.active_alpha_lock(),
-            placement: self.active_placement(),
+            alpha_lock: self.project.layers[lead.li].alpha_lock,
+            placement,
+            followers,
             touched: None,
             last: None,
             aim: None,
-            pending: None,
-            dabs: Vec::new(),
+            pending: Vec::new(),
             backups: Vec::new(),
         });
+        self.hold_reach();
         true
     }
 
     /// Dabs from `from` to `to`, a quarter of the brush apart: close enough
     /// that a push never carries a point past the next dab, which is what
-    /// keeps the warp from folding over itself.
+    /// keeps the warp from folding over itself. Each with its symmetry
+    /// copies.
     fn liquify_dab(&mut self, from: (f32, f32), to: (f32, f32), pressure: f32) {
-        let radius = self.effective_radius().max(MIN_RADIUS);
+        let radius = self.liquify_radius();
         let strength = self.brush.liquify_strength.clamp(0.0, 1.0) * pressure.clamp(0.0, 1.0);
         let mode = self.brush.liquify_mode;
+        let mut maps = vec![Affine::IDENTITY];
+        if let Some(l) = &self.liquify {
+            maps.extend(self.copies_at(&l.placement));
+        }
         let Some(l) = self.liquify.as_mut() else {
             return;
         };
         let (dx, dy) = (to.0 - from.0, to.1 - from.1);
         let dist = dx.hypot(dy);
         let spacing = (radius / 4.0).max(1.0);
-        let mut dirty: Option<DirtyRect> = None;
-        // What each dab is about to write is kept first, for Ctrl+Z.
-        let keep = |l: &mut LiquifySession, at: (f32, f32)| {
-            if let (Some(b), Some(win)) = (l.backups.last_mut(), l.field.window(at.0, at.1, radius)) {
-                b.save(&l.field, win);
+        let path: Vec<PushDab> = match mode {
+            LiquifyMode::Push if dist > 0.0 => {
+                let n = (dist / spacing).ceil().max(1.0);
+                let by = (dx / n, dy / n);
+                let at = |k: usize| (from.0 + by.0 * k as f32, from.1 + by.1 * k as f32);
+                (0..n as usize).map(|k| PushDab { at: at(k), by }).collect()
             }
-        };
-        match mode {
-            LiquifyMode::Push => {
-                if dist > 0.0 {
-                    let n = (dist / spacing).ceil().max(1.0);
-                    let step = (dx / n, dy / n);
-                    for k in 0..n as usize {
-                        let at = (from.0 + step.0 * k as f32, from.1 + step.1 * k as f32);
-                        keep(l, at);
-                        if let Some(r) = l.field.push(at, step, radius, strength, &l.edge) {
-                            dirty = Some(union_rect(dirty, r));
-                            l.dabs.push(at);
-                        }
-                    }
-                }
-            }
+            LiquifyMode::Push => Vec::new(),
             LiquifyMode::Smooth => {
                 let n = (dist / spacing).ceil() as usize;
-                for k in 0..=n {
-                    let t = if n == 0 { 0.0 } else { k as f32 / n as f32 };
-                    let at = (from.0 + dx * t, from.1 + dy * t);
-                    keep(l, at);
-                    if let Some(r) = l.field.smooth(at, radius, strength, &l.edge) {
-                        dirty = Some(union_rect(dirty, r));
-                        l.dabs.push(at);
-                    }
+                let t = |k: usize| if n == 0 { 0.0 } else { k as f32 / n as f32 };
+                let at = |k: usize| (from.0 + dx * t(k), from.1 + dy * t(k));
+                (0..=n).map(|k| PushDab { at: at(k), by: (0.0, 0.0) }).collect()
+            }
+        };
+        if l.pending.len() < maps.len() {
+            l.pending.resize(maps.len(), Pending::default());
+        }
+        for d in path {
+            let dabs: Vec<PushDab> = maps.iter().map(|m| PushDab { at: m.apply(d.at), by: m.vec(d.by) }).collect();
+            // What the dabs are about to write is kept first, for Ctrl+Z.
+            for d in &dabs {
+                if let (Some(b), Some(win)) = (l.backups.last_mut(), l.field.window(d.at.0, d.at.1, radius)) {
+                    b.save(&l.field, win);
+                }
+            }
+            let rects = match mode {
+                LiquifyMode::Push => l.field.push_all(&dabs, radius, strength, &l.edge),
+                LiquifyMode::Smooth => {
+                    let at: Vec<(f32, f32)> = dabs.iter().map(|d| d.at).collect();
+                    l.field.smooth_all(&at, radius, strength, &l.edge)
+                }
+            };
+            for ((p, r), d) in l.pending.iter_mut().zip(rects).zip(&dabs) {
+                if let Some(r) = r {
+                    p.rect = Some(union_rect(p.rect, r));
+                    p.dabs.push(d.at);
                 }
             }
         }
         l.last = Some(to);
-        if let Some(r) = dirty {
-            l.pending = Some(union_rect(l.pending, r));
-        }
     }
 
-    /// Resample `rect` of the warped drawing from the original: all of it,
-    /// or with `dabs` only what those dabs reached (see `resample_field`).
-    fn liquify_render(&mut self, rect: DirtyRect, dabs: Option<(&[(f32, f32)], f32)>) {
-        let Some(l) = self.liquify.as_mut() else {
+    /// Resample what `work` changed of every drawing the warp shows on, from
+    /// the originals: all of it, or with `reach` only what its dabs reached.
+    fn liquify_render(&mut self, work: &[Pending], reach: Option<f32>) {
+        let Some(mut l) = self.liquify.take() else {
             return;
         };
-        let cell = l.cell;
-        let Some(c) = self.project.cells.get_mut(cell).map(Arc::make_mut) else {
-            return;
-        };
-        let (cw, ch) = (c.width, c.height);
-        let rect = DirtyRect {
-            min_x: rect.min_x.min(cw),
-            min_y: rect.min_y.min(ch),
-            max_x: rect.max_x.min(cw),
-            max_y: rect.max_y.min(ch),
-        };
-        if rect.max_x <= rect.min_x || rect.max_y <= rect.min_y {
-            return;
+        for r in work.iter().filter_map(|w| w.rect) {
+            l.touched = Some(union_rect(l.touched, r));
         }
-        resample_field(
-            &self.stroke_pre_pixels,
-            cw,
-            ch,
-            rect,
-            c.pixels_mut(),
-            l.clip.as_deref(),
-            l.alpha_lock,
-            &l.field,
-            dabs,
-        );
-        c.mark_dirty(rect.min_x, rect.min_y, rect.max_x - rect.min_x, rect.max_y - rect.min_y);
-        l.touched = Some(union_rect(l.touched, rect));
-        self.mark_region(cell, Dirty::Rect(rect));
+        let warp = (&l.field, &l.placement);
+        if let Some(c) = self.project.cells.get_mut(l.cell).map(Arc::make_mut) {
+            let to = Warped {
+                at: &l.placement,
+                clip: l.clip.as_deref(),
+                alpha_lock: l.alpha_lock,
+            };
+            let rects = warp_cell(c, &self.stroke_pre_pixels, &to, warp, work, reach);
+            self.mark_regions(l.cell, &rects);
+        }
+        for f in &mut l.followers {
+            let Some(c) = self.project.cells.get_mut(f.cell).map(Arc::make_mut) else {
+                continue;
+            };
+            let to = Warped {
+                at: &f.placement,
+                clip: f.clip.as_deref(),
+                alpha_lock: f.alpha_lock,
+            };
+            let rects = warp_cell(c, &f.pre, &to, warp, work, reach);
+            for &r in &rects {
+                f.touched = Some(union_rect(f.touched, r));
+            }
+            self.mark_regions(f.cell, &rects);
+        }
+        self.liquify = Some(l);
     }
 
-    /// Land the warp, if one is under way: one undo step, for every drawing
-    /// it reached with the Lasso's "All frames" on.
+    /// Land the warp, if one is under way: one undo step, for the drawings it
+    /// shows on and every other one the reach takes in.
     pub fn commit_liquify(&mut self) {
         self.flush_liquify();
-        let Some(l) = self.liquify.take() else {
+        let Some(mut l) = self.liquify.take() else {
             return;
         };
         let Some(touched) = l.touched else {
@@ -358,133 +555,82 @@ impl AppState {
             return;
         };
         if let Some(c) = self.project.cell_mut(l.cell) {
-            c.dirty = Some(touched);
+            c.dirty = inside(touched, c.width, c.height);
         }
         let mut parts: Vec<undo::Command> = self.take_patch(l.cell).into_iter().collect();
-        if self.sel_all_frames {
-            parts.extend(self.liquify_other_drawings(&l, touched));
+        for f in &mut l.followers {
+            let Some(r) = f.touched else {
+                continue;
+            };
+            self.stroke_pre_pixels = std::mem::take(&mut f.pre);
+            self.pre_replaced(f.cell);
+            parts.extend(self.patch_rect(f.cell, r));
         }
-        match parts.len() {
-            0 => {}
-            1 => self.history.push(parts.remove(0)),
-            _ => self.history.push(undo::Command::Compound(parts)),
+        for t in self.reach_rest(&l.cells()) {
+            parts.extend(self.liquify_onto(&l, touched, &t));
         }
+        self.push_parts(parts);
     }
 
-    /// The same warp on every other drawing of the session's layer. The
-    /// field is the active drawing's, read as a warp of the document: a
-    /// drawing placed the same way takes it as it is, and one keyed
-    /// elsewhere has each pixel sent into the active drawing's space, warped
-    /// there, and sent back.
-    fn liquify_other_drawings(&mut self, l: &LiquifySession, touched: DirtyRect) -> Vec<undo::Command> {
-        let Some(li) = (0..self.project.layers.len())
-            .find(|&li| self.project.layers[li].exposures.contains(&Some(l.cell)))
-        else {
-            return Vec::new();
+    /// The same warp on another drawing, `t`, as it lands: its undo patch.
+    fn liquify_onto(&mut self, l: &LiquifySession, touched: DirtyRect, t: &Target) -> Option<undo::Command> {
+        let at = self.target_placement(t)?;
+        let alpha_lock = self.project.layers.get(t.li)?.alpha_lock;
+        let clip = if at == l.placement { l.clip.clone() } else { self.clip_at(&at).map(Arc::new) };
+        self.snapshot_pre(t.cell);
+        let c = self.project.cells.get_mut(t.cell).map(Arc::make_mut)?;
+        c.dirty = None;
+        let to = Warped {
+            at: &at,
+            clip: clip.as_deref(),
+            alpha_lock,
         };
-        let doc_mask = self.sel_mask.clone().filter(|m| !m.is_all());
-        let (pw, ph) = (self.project.width as f32, self.project.height as f32);
-        let p0 = l.placement;
-        let mut parts = Vec::new();
-        for (cell, f) in self.layer_drawings(li) {
-            if cell == l.cell {
-                continue;
-            }
-            let Some(canvas) = self.project.cell(cell) else {
-                continue;
-            };
-            let pk = Placement {
-                xf: self.display_transform(li, f),
-                cw: canvas.width,
-                ch: canvas.height,
-                pw,
-                ph,
-            };
-            let clip = doc_mask.as_ref().map(|m| m.to_cell(&pk.xf, pk.cw, pk.ch, pw, ph));
-            let same = pk == p0;
-            let to_k = |x: f32, y: f32| {
-                let d = p0.xf.cell_to_doc(x, y, p0.cw as f32, p0.ch as f32, pw, ph);
-                pk.xf.doc_to_cell(d.0, d.1, pk.cw as f32, pk.ch as f32, pw, ph)
-            };
-            // Where the warp can reach in this drawing.
-            let rect = if same {
-                touched
-            } else {
-                let corners = [
-                    to_k(touched.min_x as f32, touched.min_y as f32),
-                    to_k(touched.max_x as f32, touched.min_y as f32),
-                    to_k(touched.min_x as f32, touched.max_y as f32),
-                    to_k(touched.max_x as f32, touched.max_y as f32),
-                ];
-                let lo = |v: f32| (v.floor() - 2.0).max(0.0) as u32;
-                let hi = |v: f32| (v.ceil() + 2.0).max(0.0) as u32;
-                DirtyRect {
-                    min_x: lo(corners.iter().map(|c| c.0).fold(f32::INFINITY, f32::min)),
-                    min_y: lo(corners.iter().map(|c| c.1).fold(f32::INFINITY, f32::min)),
-                    max_x: hi(corners.iter().map(|c| c.0).fold(f32::NEG_INFINITY, f32::max)).min(pk.cw),
-                    max_y: hi(corners.iter().map(|c| c.1).fold(f32::NEG_INFINITY, f32::max)).min(pk.ch),
-                }
-            };
-            if rect.max_x <= rect.min_x || rect.max_y <= rect.min_y {
-                continue;
-            }
-            self.snapshot_pre(cell);
-            let field = &l.field;
-            let src = |x: f32, y: f32| -> Option<(f32, f32)> {
-                if same {
-                    let d = field.at(x, y);
-                    return (d != [0.0, 0.0]).then_some((x + d[0], y + d[1]));
-                }
-                let doc = pk.xf.cell_to_doc(x, y, pk.cw as f32, pk.ch as f32, pw, ph);
-                let c0 = p0.xf.doc_to_cell(doc.0, doc.1, p0.cw as f32, p0.ch as f32, pw, ph);
-                let d = field.at(c0.0, c0.1);
-                if d == [0.0, 0.0] {
-                    return None;
-                }
-                let s = p0.xf.cell_to_doc(c0.0 + d[0], c0.1 + d[1], p0.cw as f32, p0.ch as f32, pw, ph);
-                Some(pk.xf.doc_to_cell(s.0, s.1, pk.cw as f32, pk.ch as f32, pw, ph))
-            };
-            let Some(c) = self.project.cells.get_mut(cell).map(Arc::make_mut) else {
-                continue;
-            };
-            c.dirty = None;
-            resample(
-                &self.stroke_pre_pixels,
-                pk.cw,
-                pk.ch,
-                rect,
-                c.pixels_mut(),
-                clip.as_ref(),
-                l.alpha_lock,
-                &src,
-            );
-            c.mark_dirty(rect.min_x, rect.min_y, rect.max_x - rect.min_x, rect.max_y - rect.min_y);
-            self.mark_dirty(cell);
-            parts.extend(self.take_patch(cell));
+        let work = [Pending {
+            rect: Some(touched),
+            dabs: Vec::new(),
+        }];
+        if !warp_cell(c, &self.stroke_pre_pixels, &to, (&l.field, &l.placement), &work, None).is_empty() {
+            self.mark_dirty(t.cell);
         }
-        parts
+        self.take_patch(t.cell)
     }
 
-    /// Esc: put the drawing back as the session found it and forget the
+    /// Esc: put the drawings back as the session found them and forget the
     /// warp. `true` if there was one.
     pub fn cancel_liquify(&mut self) -> bool {
         let Some(l) = self.liquify.take() else {
             return false;
         };
         if let Some(r) = l.touched {
-            if let Some(c) = self.project.cells.get_mut(l.cell).map(Arc::make_mut) {
-                let w4 = c.width as usize * 4;
-                let (x0, x1) = (r.min_x as usize * 4, r.max_x as usize * 4);
-                let px = c.pixels_mut();
-                for y in r.min_y as usize..r.max_y as usize {
-                    px[y * w4 + x0..y * w4 + x1].copy_from_slice(&self.stroke_pre_pixels[y * w4 + x0..y * w4 + x1]);
-                }
-                c.mark_dirty(r.min_x, r.min_y, r.max_x - r.min_x, r.max_y - r.min_y);
+            let pre = std::mem::take(&mut self.stroke_pre_pixels);
+            self.put_back(l.cell, &pre, r);
+            self.stroke_pre_pixels = pre;
+        }
+        for f in &l.followers {
+            if let Some(r) = f.touched {
+                self.put_back(f.cell, &f.pre, r);
             }
-            self.mark_region(l.cell, Dirty::Rect(r));
         }
         self.stroke_pre_live = false;
         true
+    }
+
+    /// Box `r` of cell `id` as `pre`, the whole cell's pixels, has it.
+    fn put_back(&mut self, id: CellId, pre: &[u8], r: DirtyRect) {
+        let Some(c) = self.project.cells.get_mut(id).map(Arc::make_mut) else {
+            return;
+        };
+        let Some(r) = inside(r, c.width, c.height) else {
+            return;
+        };
+        let w4 = c.width as usize * 4;
+        let (x0, x1) = (r.min_x as usize * 4, r.max_x as usize * 4);
+        let px = c.pixels_mut();
+        for y in r.min_y as usize..r.max_y as usize {
+            px[y * w4 + x0..y * w4 + x1].copy_from_slice(&pre[y * w4 + x0..y * w4 + x1]);
+        }
+        c.mark_dirty(r.min_x, r.min_y, r.max_x - r.min_x, r.max_y - r.min_y);
+        self.mark_region(id, Dirty::Rect(r));
     }
 
     /// Ctrl+Z inside a session: take back the last stroke, or — with none
@@ -499,23 +645,26 @@ impl AppState {
         prev.restore(&mut l.field);
         l.last = None;
         l.aim = None;
-        l.pending = None;
-        l.dabs.clear();
-        if let Some(r) = l.touched {
-            self.liquify_render(r, None);
+        l.pending.clear();
+        if l.touched.is_some() {
+            let all = Pending {
+                rect: l.touched,
+                dabs: Vec::new(),
+            };
+            self.liquify_render(&[all], None);
         }
         true
     }
 
-    /// Per-frame upkeep: a warp lands once its drawing stops being the one
-    /// in hand — another frame or layer, or another tool.
+    /// Per-frame upkeep: a warp lands once its drawings stop being the ones
+    /// in hand — another frame, other layers, or another tool.
     pub(super) fn sync_liquify(&mut self) {
-        let here = self.project.resolved_current();
-        if self
-            .liquify
-            .as_ref()
-            .is_some_and(|l| self.tool != ActiveTool::Liquify || Some(l.cell) != here)
-        {
+        if self.liquify.is_none() {
+            return;
+        }
+        if self.tool == ActiveTool::Liquify && self.liquify_is_here() {
+            self.hold_reach();
+        } else {
             self.commit_liquify();
         }
     }
@@ -674,8 +823,8 @@ mod tests {
         assert_eq!(st.history.undo_len(), steps, "nothing recorded or undone");
     }
 
-    /// With "All frames" on, every drawing of the layer takes the same warp,
-    /// in one undo step — including one drawn on a bigger canvas, where the
+    /// Reaching all, every drawing of the layer takes the same warp, in one
+    /// undo step — including one drawn on a bigger canvas, where the
     /// same place in the document is elsewhere in the cell.
     #[test]
     fn all_frames_lands_the_warp_on_every_drawing() {
@@ -691,7 +840,7 @@ mod tests {
         st.project.goto(0);
         let starts = [centre(&st, first), centre(&st, second)];
         let befores = [pixels(&st, first), pixels(&st, second)];
-        st.sel_all_frames = true;
+        st.reach = crate::app::Reach::All;
         let steps = st.history.undo_len();
         push(&mut st, (104.0, 104.0), 8.0);
         st.land_float();
@@ -702,6 +851,182 @@ mod tests {
         st.undo();
         assert!(pixels(&st, first) == befores[0]);
         assert!(pixels(&st, second) == befores[1]);
+    }
+
+    /// A second layer over the first, active, with a dot of its own at
+    /// `(x, 100)`; both picked. The drawings, bottom first.
+    fn two_layers(x: u32) -> (AppState, [CellId; 2]) {
+        let (mut st, below) = liquify();
+        st.project.add_layer();
+        let above = st.project.ensure_active_cell();
+        dot(&mut st, above, x, 100);
+        st.selected_layers.insert(st.project.layers[0].uid);
+        (st, [below, above])
+    }
+
+    #[test]
+    fn a_push_takes_every_picked_layer_along_live() {
+        let (mut st, cells) = two_layers(100);
+        let was = cells.map(|c| centre(&st, c).0);
+        let before = cells.map(|c| pixels(&st, c));
+        let steps = st.history.undo_len();
+        push(&mut st, (104.0, 104.0), 8.0);
+        let moved = [0, 1].map(|i| centre(&st, cells[i]).0 - was[i]);
+        assert!(moved[0] > 4.0, "the layer below moves as the pen does: {moved:?}");
+        assert!((moved[0] - moved[1]).abs() < 1e-3, "the same: {moved:?}");
+        st.land_float();
+        assert_eq!(st.history.undo_len(), steps + 1, "one step");
+        let after = cells.map(|c| pixels(&st, c));
+        st.undo();
+        assert!(cells.map(|c| pixels(&st, c)) == before, "undone exactly");
+        st.redo();
+        assert!(cells.map(|c| pixels(&st, c)) == after, "redone exactly");
+    }
+
+    #[test]
+    fn esc_and_ctrl_z_put_the_picked_layers_back_too() {
+        let (mut st, cells) = two_layers(100);
+        let before = cells.map(|c| pixels(&st, c));
+        push(&mut st, (104.0, 104.0), 6.0);
+        let one = cells.map(|c| pixels(&st, c));
+        push(&mut st, (110.0, 104.0), 6.0);
+        st.undo();
+        assert!(cells.map(|c| pixels(&st, c)) == one, "back one stroke");
+        assert!(st.cancel_liquify());
+        assert!(cells.map(|c| pixels(&st, c)) == before);
+    }
+
+    /// The layer below is drawn moved 15 pixels right, so its dot sits 15
+    /// further left in its own pixels to show in the same place.
+    #[test]
+    fn a_moved_layer_follows_the_same_on_screen() {
+        let (mut st, cells) = two_layers(100);
+        let below = cells[0];
+        *st.project.cell_mut(below).unwrap() = Canvas::new(st.project.width, st.project.height);
+        dot(&mut st, below, 85, 100);
+        st.project.layers[0].transform.tx = 15.0;
+        let was = cells.map(|c| centre(&st, c).0);
+        push(&mut st, (104.0, 104.0), 8.0);
+        let moved = [0, 1].map(|i| centre(&st, cells[i]).0 - was[i]);
+        assert!(moved[0] > 4.0 && (moved[0] - moved[1]).abs() < 0.1, "{moved:?}");
+    }
+
+    #[test]
+    fn a_locked_or_hidden_layer_stays_out_and_an_alpha_lock_is_its_own() {
+        for hide in [false, true] {
+            let (mut st, cells) = two_layers(100);
+            st.project.layers[0].locked = !hide;
+            st.project.layers[0].visible = !hide;
+            let before = pixels(&st, cells[0]);
+            push(&mut st, (104.0, 104.0), 8.0);
+            st.land_float();
+            assert!(pixels(&st, cells[0]) == before);
+        }
+        let (mut st, cells) = two_layers(100);
+        st.project.layers[0].alpha_lock = true;
+        let was = cells.map(|c| centre(&st, c));
+        push(&mut st, (104.0, 104.0), 8.0);
+        assert_eq!(centre(&st, cells[0]), was[0], "its shape is locked");
+        assert!(centre(&st, cells[1]).0 > was[1].0 + 4.0, "the other's isn't");
+    }
+
+    /// A picked group has no drawing of its own: its layers warp.
+    #[test]
+    fn a_picked_group_warps_its_layers() {
+        let (mut st, cells) = two_layers(100);
+        st.group_selected_layers();
+        let g = st.project.current_layer;
+        assert!(st.project.is_group(g), "the group is what's active");
+        assert_eq!(st.paint_refusal(), None);
+        let was = cells.map(|c| centre(&st, c).0);
+        push(&mut st, (104.0, 104.0), 8.0);
+        for i in 0..2 {
+            assert!(centre(&st, cells[i]).0 > was[i] + 4.0, "layer {i}");
+        }
+    }
+
+    #[test]
+    fn changing_which_layers_are_picked_lands_the_warp() {
+        let (mut st, _) = two_layers(100);
+        push(&mut st, (104.0, 104.0), 8.0);
+        st.sync_liquify();
+        assert!(st.liquify.is_some());
+        st.selected_layers.clear();
+        st.sync_liquify();
+        assert!(st.liquify.is_none());
+    }
+
+    /// Four drawings with the same dot. The warp lands on the one it was
+    /// painted on and the ones picked, and on no other — though what ends it
+    /// is a click in the Timeline, which changes both the picks and the frame.
+    #[test]
+    fn picked_drawings_take_the_warp_and_the_rest_dont() {
+        let (mut st, first) = liquify();
+        let mut cells = vec![first];
+        for _ in 0..3 {
+            st.structural_edit(false, |p| {
+                p.add_frame();
+                p.insert_blank_key_here();
+            });
+            cells.push(st.project.resolved_current().unwrap());
+            dot(&mut st, cells[cells.len() - 1], 100, 100);
+        }
+        st.project.goto(0);
+        st.reach = crate::app::Reach::Picked;
+        st.track_sel = [(0, 0), (0, 2)].into_iter().collect();
+        st.canvas_pressed();
+        let before: Vec<_> = cells.iter().map(|&c| pixels(&st, c)).collect();
+        let steps = st.history.undo_len();
+        push(&mut st, (104.0, 104.0), 8.0);
+        st.sync_liquify();
+        assert!(pixels(&st, cells[2]) == before[2], "it waits for the warp to land");
+        st.track_sel = [(0, 3)].into_iter().collect();
+        st.project.goto(3);
+        st.sync_liquify();
+        assert!(st.liquify.is_none());
+        assert!(pixels(&st, cells[0]) == pixels(&st, cells[2]), "the same warp");
+        assert!(pixels(&st, cells[0]) != before[0]);
+        assert!(pixels(&st, cells[1]) == before[1], "not picked");
+        assert!(pixels(&st, cells[3]) == before[3], "picked only after");
+        assert_eq!(st.history.undo_len(), steps + 1);
+        st.undo();
+        assert!(cells.iter().zip(&before).all(|(&c, b)| pixels(&st, c) == *b));
+    }
+
+    /// Mirrored left to right, a push on one side makes the mirror image on
+    /// the other, and one across the axis stays the mirror image of itself.
+    #[test]
+    fn a_push_follows_symmetry() {
+        let (mut st, cell) = liquify();
+        let w = st.project.width;
+        dot(&mut st, cell, w - 108, 100);
+        // And something on the axis itself.
+        dot(&mut st, cell, w / 2 - 4, 200);
+        st.toggle_mirror_left_right();
+        let before = pixels(&st, cell);
+        let mirrored = |st: &AppState| {
+            let c = st.project.cell(cell).unwrap();
+            let px = c.pixels();
+            let mut worst = 0;
+            for y in 60..260 {
+                for x in 0..w / 2 {
+                    let at = |x: u32| px[((y * w + x) * 4 + 3) as usize] as i32;
+                    worst = worst.max((at(x) - at(w - 1 - x)).abs());
+                }
+            }
+            worst
+        };
+        assert_eq!(mirrored(&st), 0);
+        push(&mut st, (104.0, 104.0), 12.0);
+        assert!(pixels(&st, cell) != before);
+        assert!(mirrored(&st) <= 1, "off by {}", mirrored(&st));
+        push(&mut st, (w as f32 / 2.0 - 10.0, 204.0), 24.0);
+        assert!(mirrored(&st) <= 1, "across the axis, off by {}", mirrored(&st));
+        st.brush.liquify_mode = LiquifyMode::Smooth;
+        push(&mut st, (w as f32 / 2.0 - 10.0, 204.0), 24.0);
+        assert!(mirrored(&st) <= 1, "smoothed, off by {}", mirrored(&st));
+        assert!(st.cancel_liquify());
+        assert!(pixels(&st, cell) == before);
     }
 
     #[test]

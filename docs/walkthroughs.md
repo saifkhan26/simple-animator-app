@@ -128,14 +128,15 @@ textured and composited by Krita's 8-bit rules.
 
 ## 8. Exporting an MP4
 
-1. File → Export → MP4 opens the export dialog; Export → [`start_export`](src/app.md#appstatestart_export) asks for a
+1. File → Export → MP4 opens the export dialog; Export → [`start_export`](src/app/export.md#appstatestart_export) asks for a
    path, works out the frame order ([frame_order.md](src/io/frame_order.md) — the loop range, ping-pong, a camera move
    stretched over several loops), clones the project and spawns a worker thread.
 2. On the worker, [`mp4_export::export_to`](src/io/mp4_export.md#export_to) starts `ffmpeg` reading raw RGB from its
    standard input; each frame is flattened through the camera ([io/composite.md](src/io/composite.md)), composited over
-   black and piped in.
-3. The UI shows a busy overlay; [`poll_bg_jobs`](src/app.md#appstatepoll_bg_jobs) collects the result and shows a toast
-   or the error.
+   black and piped in. It writes `name.mp4.exporting`, which takes the real name only once it is whole
+   ([io/export_run.md](src/io/export_run.md)).
+3. A strip shows the frame count and Stop ([`export_progress`](src/app/export.md#appstateexport_progress));
+   [`poll_export`](src/app/export.md#appstatepoll_export) collects the result and shows a toast or the error.
 
 ## 9. Edit in Krita, round trip
 

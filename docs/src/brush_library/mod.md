@@ -1,23 +1,28 @@
 # `src/brush_library/mod.rs` — the brush library (every preset the picker offers)
 
-> **Source:** [src/brush_library/mod.rs](../../../src/brush_library/mod.rs) · **Module:** `crate::brush_library` · **Size:** 1000 lines · Line links as of commit `119096d`
+> **Source:** [src/brush_library/mod.rs](../../../src/brush_library/mod.rs) · **Module:** `crate::brush_library` · **Size:** 1131 lines · Line links as of commit `119096d`
 
 ## What this file is for
 
 This file is the app's **brush library**: the list of every brush the brush picker in
 *Brush settings* shows, plus the code that loads those brushes and draws their little
-preview pictures (thumbnails). The brushes come in three groups:
+preview pictures (thumbnails). The brushes come in four groups:
 
 | Group | What it is | Entry id looks like |
 |---|---|---|
 | **App** | The app's own presets, `BrushSettings::PRESETS` in [tools/mod.rs](../tools/mod.md). | `app/Pencil` |
 | **Krita** | The Krita presets the app ships inside its own binary (see [tools/krita/defaults.rs](../tools/krita/defaults.md)). | `krita/c)_Pencil-5_Tilted` |
+| **My brushes** | Brushes made here: a new one on a tip, or an edit saved as new. | `user/<folder name>` |
 | **Imported** | Krita presets the user imported from their own Krita install. | `user/<folder name>` |
 
 A **preset** (a `.kpp` file) is Krita's saved brush: a PNG picture of the brush with the
 brush's settings stored inside the PNG as XML. A preset usually refers to a **tip** — the
 small image (or generated shape) stamped along the stroke — by file name. See the
 [glossary](../../glossary.md).
+
+**Ribbon and Dabs brushes** have no `.kpp`, which only says what Krita's engine can do. Saved as your own,
+one is its `BrushSettings` in a text file, `<name>.brush.ron`, in a folder like the others', with its size
+and opacity. Renaming, deleting and `source.toml` work the same for both.
 
 **Where the files live on disk.** Imported presets are not read from Krita. Each one is
 copied (by [brush_library/import.rs](import.md)) into its own folder under the app's
@@ -169,7 +174,7 @@ More: [Option and Result](../../rust-primer.md#option-and-result)
 ## Types
 
 ### `const THUMB`
-[src/brush_library/mod.rs:26](../../../src/brush_library/mod.rs#L26)
+[src/brush_library/mod.rs:27](../../../src/brush_library/mod.rs#L27)
 
 ```rust
 pub const THUMB: u32 = 64;
@@ -178,7 +183,7 @@ pub const THUMB: u32 = 64;
 `u32 = 64`. Thumbnails are this many pixels on their long side.
 
 ### `enum Group`
-[src/brush_library/mod.rs:29](../../../src/brush_library/mod.rs#L29)
+[src/brush_library/mod.rs:30](../../../src/brush_library/mod.rs#L30)
 
 Which of the three picker groups an entry belongs to. Derives `Copy` and `PartialEq`, so it can
 be compared with `==` and passed by value.
@@ -191,7 +196,7 @@ be compared with `==` and passed by value.
 | `Imported` | A Krita preset the user imported into the brushes folder. |
 
 ### `const Group::ALL`
-[src/brush_library/mod.rs:40](../../../src/brush_library/mod.rs#L40)
+[src/brush_library/mod.rs:41](../../../src/brush_library/mod.rs#L41)
 
 ```rust
 pub const ALL: [Group; 4] = [Group::App, Group::Krita, Group::Mine, Group::Imported];
@@ -200,7 +205,7 @@ pub const ALL: [Group; 4] = [Group::App, Group::Krita, Group::Mine, Group::Impor
 The order the picker shows them in: what comes with the app, then what the user made, then what they brought from Krita.
 
 ### `enum Source`
-[src/brush_library/mod.rs:59](../../../src/brush_library/mod.rs#L59)
+[src/brush_library/mod.rs:60](../../../src/brush_library/mod.rs#L60)
 
 Where an entry's brush comes from.
 
@@ -209,9 +214,10 @@ Where an entry's brush comes from.
 | `App(usize)` | Index into `BrushSettings::PRESETS`. |
 | `Embedded(&'static str)` | A shipped Krita preset, by its file name (e.g. `c)_Pencil-5_Tilted.kpp`). |
 | `Folder(PathBuf, String)` | An imported preset: its folder and the `.kpp` file name inside it. |
+| `Settings(PathBuf, String, Box<BrushSettings>)` | A Ribbon or Dabs brush the user saved: its folder, the settings file inside it, and what that says. |
 
 ### `enum Status`
-[src/brush_library/mod.rs:70](../../../src/brush_library/mod.rs#L70)
+[src/brush_library/mod.rs:81](../../../src/brush_library/mod.rs#L81)
 
 Whether a Krita entry can paint yet.
 
@@ -222,7 +228,7 @@ Whether a Krita entry can paint yet.
 | `Refused(String)` | It cannot paint; the text is the loader's reason (e.g. the preset uses an engine this app does not have). |
 
 ### `struct Entry`
-[src/brush_library/mod.rs:78](../../../src/brush_library/mod.rs#L78)
+[src/brush_library/mod.rs:89](../../../src/brush_library/mod.rs#L89)
 
 One brush in the picker.
 
@@ -236,7 +242,7 @@ One brush in the picker.
 | `tooltip` | `String` | Hover text for the tile. |
 
 ### `struct Loaded`
-[src/brush_library/mod.rs:88](../../../src/brush_library/mod.rs#L88)
+[src/brush_library/mod.rs:99](../../../src/brush_library/mod.rs#L99)
 
 What the loader thread sends back for one entry.
 
@@ -247,7 +253,7 @@ What the loader thread sends back for one entry.
 | `thumb` | `Option<egui::ColorImage>` | The thumbnail picture, if one could be made. |
 
 ### `type Edited`
-[src/brush_library/mod.rs:95](../../../src/brush_library/mod.rs#L95)
+[src/brush_library/mod.rs:106](../../../src/brush_library/mod.rs#L106)
 
 ```rust
 type Edited = Vec<(String, Vec<(String, String)>, Result<Arc<PixelBrush>, String>)>;
@@ -258,7 +264,7 @@ lately from edited presets, newest last: `(entry id, overrides, brush or error)`
 (at most 4) so a slider drag does not rebuild the same brush every frame.
 
 ### `type EditedPreset`
-[src/brush_library/mod.rs:97](../../../src/brush_library/mod.rs#L97)
+[src/brush_library/mod.rs:108](../../../src/brush_library/mod.rs#L108)
 
 ```rust
 type EditedPreset = Option<(String, Vec<(String, String)>, Arc<Preset>)>;
@@ -268,7 +274,7 @@ type EditedPreset = Option<(String, Vec<(String, String)>, Arc<Preset>)>;
 `(entry id, overrides, preset with overrides applied)`.
 
 ### `struct BrushLibrary`
-[src/brush_library/mod.rs:99](../../../src/brush_library/mod.rs#L99)
+[src/brush_library/mod.rs:110](../../../src/brush_library/mod.rs#L110)
 
 The library itself. One lives in `AppState::brush_library`.
 
@@ -284,7 +290,7 @@ The library itself. One lives in `AppState::brush_library`.
 | `incoming` | `Option<Receiver<Loaded>>` | The receiving end of the loader thread's channel; `None` if the thread could not start. |
 
 ### `struct FolderTips`
-[src/brush_library/mod.rs:121](../../../src/brush_library/mod.rs#L121)
+[src/brush_library/mod.rs:132](../../../src/brush_library/mod.rs#L132)
 
 A tuple struct holding `&'a Path`: tips for a preset imported into its own folder are the files
 beside it. Implements `Resources`.
@@ -294,7 +300,7 @@ beside it. Implements `Resources`.
 | `0` | `&'a Path` |  |
 
 ### `struct Chain`
-[src/brush_library/mod.rs:132](../../../src/brush_library/mod.rs#L132)
+[src/brush_library/mod.rs:143](../../../src/brush_library/mod.rs#L143)
 
 A tuple struct of two `&dyn Resources`: look up a tip in the first, and if it is not there, in
 the second. `dyn Resources` means "any type that implements `Resources`", chosen at run time.
@@ -305,7 +311,7 @@ the second. `dyn Resources` means "any type that implements `Resources`", chosen
 | `1` | `&'a dyn Resources` |  |
 
 ### `const TIP_EXTENSIONS`
-[src/brush_library/mod.rs:206](../../../src/brush_library/mod.rs#L206)
+[src/brush_library/mod.rs:217](../../../src/brush_library/mod.rs#L217)
 
 ```rust
 const TIP_EXTENSIONS: [&str; 3] = ["png", "gbr", "gih"];
@@ -315,7 +321,7 @@ const TIP_EXTENSIONS: [&str; 3] = ["png", "gbr", "gih"];
 (PNG images, GIMP brushes, and GIMP image hoses, i.e. multi-image tips).
 
 ### `const NEW_BRUSH_BASE`
-[src/brush_library/mod.rs:211](../../../src/brush_library/mod.rs#L211)
+[src/brush_library/mod.rs:222](../../../src/brush_library/mod.rs#L222)
 
 ```rust
 const NEW_BRUSH_BASE: &str = "krita/c)_Pencil-5_Tilted";
@@ -324,7 +330,7 @@ const NEW_BRUSH_BASE: &str = "krita/c)_Pencil-5_Tilted";
 The shipped preset a new brush starts from: build-up, a bitmap tip. Its own settings are all set over (see `BrushLibrary::new_brush`); only what a brush maker leaves alone, like precision, comes from it.
 
 ### `const EDITED_FROM`
-[src/brush_library/mod.rs:215](../../../src/brush_library/mod.rs#L215)
+[src/brush_library/mod.rs:226](../../../src/brush_library/mod.rs#L226)
 
 ```rust
 const EDITED_FROM: &str = "edited from ";
@@ -333,7 +339,7 @@ const EDITED_FROM: &str = "edited from ";
 `source.toml`'s origin for a brush made here: an edit saved as new, or a new brush on a tip.
 
 ### `const MADE_FROM`
-[src/brush_library/mod.rs:216](../../../src/brush_library/mod.rs#L216)
+[src/brush_library/mod.rs:227](../../../src/brush_library/mod.rs#L227)
 
 ```rust
 const MADE_FROM: &str = "made from the tip ";
@@ -343,8 +349,17 @@ The start of the `origin` line in `source.toml` for a brush made with **New brus
 file name. Together with [`EDITED_FROM`](#const-edited_from) it is how the library tells a brush the user
 made here (shown under **My brushes**) from one imported from Krita: `scan_imported` reads the line back.
 
+### `const SETTINGS_EXT`
+[src/brush_library/mod.rs:230](../../../src/brush_library/mod.rs#L230)
+
+```rust
+const SETTINGS_EXT: &str = ".brush.ron";
+```
+
+What a saved Ribbon or Dabs brush's file is called, after its name.
+
 ### `const NEW_BRUSH_SIZE`
-[src/brush_library/mod.rs:219](../../../src/brush_library/mod.rs#L219)
+[src/brush_library/mod.rs:233](../../../src/brush_library/mod.rs#L233)
 
 ```rust
 const NEW_BRUSH_SIZE: f64 = 48.0;
@@ -354,7 +369,7 @@ A new brush's size, in pixels: how thick it paints. A new brush's tip lies along
 `new_brush` scales the tip's height, not its longer side, to this.
 
 ### `const IDENTITY_CURVE`
-[src/brush_library/mod.rs:222](../../../src/brush_library/mod.rs#L222)
+[src/brush_library/mod.rs:236](../../../src/brush_library/mod.rs#L236)
 
 ```rust
 const IDENTITY_CURVE: &str = "0,0;1,1;";
@@ -365,7 +380,7 @@ Krita's straight-line sensor curve.
 ## `impl Group`
 
 ### `Group::deletable`
-[src/brush_library/mod.rs:43](../../../src/brush_library/mod.rs#L43)
+[src/brush_library/mod.rs:44](../../../src/brush_library/mod.rs#L44)
 
 ```rust
 pub fn deletable(self) -> bool
@@ -374,7 +389,7 @@ pub fn deletable(self) -> bool
 Whether the user's own, so theirs to delete.
 
 ### `Group::label`
-[src/brush_library/mod.rs:47](../../../src/brush_library/mod.rs#L47)
+[src/brush_library/mod.rs:48](../../../src/brush_library/mod.rs#L48)
 
 ```rust
 pub fn label(self) -> &'static str
@@ -386,10 +401,21 @@ pub fn label(self) -> &'static str
 **Used by:** `groups` in [ui/brush_picker.rs](../ui/brush_picker.md) (the collapsing header
 title and its id).
 
+## `impl Source`
+
+### `Source::krita`
+[src/brush_library/mod.rs:74](../../../src/brush_library/mod.rs#L74)
+
+```rust
+fn krita(&self) -> bool
+```
+
+Whether the Krita engine paints it.
+
 ## Free functions
 
 ### `display_name`
-[src/brush_library/mod.rs:111](../../../src/brush_library/mod.rs#L111)
+[src/brush_library/mod.rs:122](../../../src/brush_library/mod.rs#L122)
 
 ```rust
 pub fn display_name(file: &str) -> String
@@ -410,7 +436,7 @@ own chooser reads: `c)_Pencil-5_Tilted.kpp` → `Pencil-5 Tilted`.
 ## `impl Resources for FolderTips<'_>`
 
 ### `FolderTips::tip`
-[src/brush_library/mod.rs:124](../../../src/brush_library/mod.rs#L124)
+[src/brush_library/mod.rs:135](../../../src/brush_library/mod.rs#L135)
 
 ```rust
 fn tip(&self, filename: &str) -> Option<std::borrow::Cow<'_, [u8]>>
@@ -429,7 +455,7 @@ data; here it always owns the bytes it just read.
 ## `impl Resources for Chain<'_>`
 
 ### `Chain::tip`
-[src/brush_library/mod.rs:135](../../../src/brush_library/mod.rs#L135)
+[src/brush_library/mod.rs:146](../../../src/brush_library/mod.rs#L146)
 
 ```rust
 fn tip(&self, filename: &str) -> Option<std::borrow::Cow<'_, [u8]>>
@@ -443,7 +469,7 @@ fn tip(&self, filename: &str) -> Option<std::borrow::Cow<'_, [u8]>>
 ## Free functions
 
 ### `edit_tips`
-[src/brush_library/mod.rs:143](../../../src/brush_library/mod.rs#L143)
+[src/brush_library/mod.rs:154](../../../src/brush_library/mod.rs#L154)
 
 ```rust
 fn edit_tips<T>(source: &Source, user: Option<&Path>, f: impl FnOnce(&dyn Resources) -> T) -> T
@@ -452,7 +478,7 @@ fn edit_tips<T>(source: &Source, user: Option<&Path>, f: impl FnOnce(&dyn Resour
 The tips an edit of `source` can use: those beside its preset, then the user's own (`user`, see `BrushLibrary::add_tip`), then the shipped ones.
 
 ### `build_edited`
-[src/brush_library/mod.rs:157](../../../src/brush_library/mod.rs#L157)
+[src/brush_library/mod.rs:168](../../../src/brush_library/mod.rs#L168)
 
 ```rust
 fn build_edited(source: &Source, user: Option<&Path>, preset: &Preset) -> Result<PixelBrush, String>
@@ -471,7 +497,7 @@ reachable because the editor lets you switch the tip to one of them.
 **Used by:** `BrushLibrary::brush_with`, `BrushLibrary::save_as_new`.
 
 ### `source_tip`
-[src/brush_library/mod.rs:162](../../../src/brush_library/mod.rs#L162)
+[src/brush_library/mod.rs:173](../../../src/brush_library/mod.rs#L173)
 
 ```rust
 fn source_tip(source: &Source, user: Option<&Path>, file: &str) -> Option<Vec<u8>>
@@ -483,7 +509,7 @@ folder, else from the shipped tips. `into_owned()` turns the `Cow` into a plain 
 **Used by:** `BrushLibrary::save_as_new` (to embed the tip in a saved preset).
 
 ### `krita_picture`
-[src/brush_library/mod.rs:167](../../../src/brush_library/mod.rs#L167)
+[src/brush_library/mod.rs:178](../../../src/brush_library/mod.rs#L178)
 
 ```rust
 fn krita_picture(brush: Arc<PixelBrush>, size: u32) -> image::RgbaImage
@@ -521,7 +547,7 @@ const over = (ch, paper, a) => Math.floor((ch * a + paper * (255 - a) + 127) / 2
 **Used by:** `BrushLibrary::save_as_new`.
 
 ### `load_source`
-[src/brush_library/mod.rs:224](../../../src/brush_library/mod.rs#L224)
+[src/brush_library/mod.rs:238](../../../src/brush_library/mod.rs#L238)
 
 ```rust
 fn load_source(source: &Source) -> Result<PixelBrush, String>
@@ -536,8 +562,27 @@ engine other than the pixel brush).
 
 **Used by:** the loader thread in `BrushLibrary::start_loading`, and `BrushLibrary::brush`.
 
+### `settings_text`
+[src/brush_library/mod.rs:251](../../../src/brush_library/mod.rs#L251)
+
+```rust
+fn settings_text(b: &BrushSettings) -> anyhow::Result<String>
+```
+
+A Ribbon or Dabs brush as its file keeps it: what makes it the brush it is, and nothing of where it came from.
+
+### `read_settings`
+[src/brush_library/mod.rs:261](../../../src/brush_library/mod.rs#L261)
+
+```rust
+fn read_settings(path: &Path) -> Result<BrushSettings, String>
+```
+
+Reads a saved Ribbon or Dabs brush back. The error is the reader's own words, which the picker shows on the
+tile. A setting the file doesn't have (it was saved by an older build) takes its default.
+
 ### `kpp_bytes`
-[src/brush_library/mod.rs:235](../../../src/brush_library/mod.rs#L235)
+[src/brush_library/mod.rs:266](../../../src/brush_library/mod.rs#L266)
 
 ```rust
 fn kpp_bytes(source: &Source) -> Option<Vec<u8>>
@@ -549,7 +594,7 @@ folder. `None` for an app preset or an unreadable file.
 **Used by:** `BrushLibrary::start_loading` (for thumbnails), `BrushLibrary::preset`.
 
 ### `color_image`
-[src/brush_library/mod.rs:245](../../../src/brush_library/mod.rs#L245)
+[src/brush_library/mod.rs:276](../../../src/brush_library/mod.rs#L276)
 
 ```rust
 fn color_image(size: [usize; 2], rgba: &[u8]) -> egui::ColorImage
@@ -566,7 +611,7 @@ looping `i += 4` in JS.
 **Used by:** `kpp_thumbnail`, `app_thumbnail`.
 
 ### `kpp_thumbnail`
-[src/brush_library/mod.rs:253](../../../src/brush_library/mod.rs#L253)
+[src/brush_library/mod.rs:284](../../../src/brush_library/mod.rs#L284)
 
 ```rust
 fn kpp_thumbnail(kpp: &[u8]) -> Option<egui::ColorImage>
@@ -580,7 +625,7 @@ as PNG, shrink it to fit in `THUMB × THUMB` (triangle filter), and convert with
 [brush_library/import.rs](import.md).
 
 ### `app_thumbnail`
-[src/brush_library/mod.rs:261](../../../src/brush_library/mod.rs#L261)
+[src/brush_library/mod.rs:293](../../../src/brush_library/mod.rs#L293)
 
 ```rust
 fn app_thumbnail(brush: BrushSettings) -> egui::ColorImage
@@ -597,7 +642,7 @@ pixels so every preset fits.
 **Used by:** the loader thread in `BrushLibrary::start_loading`.
 
 ### `scan_imported`
-[src/brush_library/mod.rs:289](../../../src/brush_library/mod.rs#L289)
+[src/brush_library/mod.rs:322](../../../src/brush_library/mod.rs#L322)
 
 ```rust
 fn scan_imported(root: &Path) -> Vec<Entry>
@@ -623,7 +668,7 @@ fn scan_imported(root: &Path) -> Vec<Entry>
 ## `impl BrushLibrary`
 
 ### `BrushLibrary::new`
-[src/brush_library/mod.rs:337](../../../src/brush_library/mod.rs#L337)
+[src/brush_library/mod.rs:380](../../../src/brush_library/mod.rs#L380)
 
 ```rust
 pub fn new(root: Option<PathBuf>) -> Self
@@ -650,7 +695,7 @@ pub fn new(root: Option<PathBuf>) -> Self
 `config_dir()/brushes`); UI tests in [ui/shell.rs](../ui/shell.md).
 
 ### `BrushLibrary::start_loading`
-[src/brush_library/mod.rs:376](../../../src/brush_library/mod.rs#L376)
+[src/brush_library/mod.rs:419](../../../src/brush_library/mod.rs#L419)
 
 ```rust
 fn start_loading(&mut self)
@@ -683,7 +728,7 @@ worker.onmessage = (m) => inbox.push(m.data);   // read later by poll()
 **Used by:** `BrushLibrary::new`, `BrushLibrary::rescan`.
 
 ### `BrushLibrary::poll`
-[src/brush_library/mod.rs:408](../../../src/brush_library/mod.rs#L408)
+[src/brush_library/mod.rs:452](../../../src/brush_library/mod.rs#L452)
 
 ```rust
 pub fn poll(&mut self) -> bool
@@ -695,7 +740,8 @@ pub fn poll(&mut self) -> bool
 
 **How it works.**
 1. No receiver: return `false`.
-2. `while let Ok(l) = rx.try_recv()` — loop while a message is waiting.
+2. `rx.try_recv()` in a loop, while a message is waiting. When the thread has hung up, the receiver is
+   dropped: nothing more will come.
 3. Store the thumbnail if there is one.
 4. Find the entry by id. App entries stop here (they only wanted a thumbnail).
 5. A brush: mark the entry `Ready` and add the brush to the cache — but only if no brush is
@@ -705,20 +751,21 @@ pub fn poll(&mut self) -> bool
 **Used by:** `AppState::update` in [app.rs](../app.md), every frame; tests.
 
 ### `BrushLibrary::loading`
-[src/brush_library/mod.rs:432](../../../src/brush_library/mod.rs#L432)
+[src/brush_library/mod.rs:484](../../../src/brush_library/mod.rs#L484)
 
 ```rust
 pub fn loading(&self) -> bool
 ```
 
-**What it does.** `true` while any entry is still `Loading`. The app keeps asking for repaints
-(every 50 ms) while this is true so tiles appear as they load.
+**What it does.** `true` until the loader thread has sent everything: the brushes, and the pictures of
+those that need no loading, like a saved Ribbon brush. The app keeps asking for repaints (every 50 ms)
+while this is true so tiles appear as they load.
 
 **Used by:** `AppState::update` in [app.rs](../app.md); the `settle` test helpers here and in
 [ui/shell.rs](../ui/shell.md).
 
 ### `BrushLibrary::entry`
-[src/brush_library/mod.rs:436](../../../src/brush_library/mod.rs#L436)
+[src/brush_library/mod.rs:488](../../../src/brush_library/mod.rs#L488)
 
 ```rust
 pub fn entry(&self, id: &str) -> Option<&Entry>
@@ -732,7 +779,7 @@ pub fn entry(&self, id: &str) -> Option<&Entry>
 [ui/krita_editor.rs](../ui/krita_editor.md).
 
 ### `BrushLibrary::brush`
-[src/brush_library/mod.rs:441](../../../src/brush_library/mod.rs#L441)
+[src/brush_library/mod.rs:493](../../../src/brush_library/mod.rs#L493)
 
 ```rust
 pub fn brush(&self, id: &str) -> Option<Arc<PixelBrush>>
@@ -749,7 +796,7 @@ preset that does not load.
 `pick` in [ui/brush_picker.rs](../ui/brush_picker.md).
 
 ### `BrushLibrary::preset`
-[src/brush_library/mod.rs:452](../../../src/brush_library/mod.rs#L452)
+[src/brush_library/mod.rs:504](../../../src/brush_library/mod.rs#L504)
 
 ```rust
 pub fn preset(&self, id: &str) -> Option<Arc<Preset>>
@@ -763,7 +810,7 @@ them (no overrides). Parsed once with `Preset::read`, then cached.
 against).
 
 ### `BrushLibrary::brush_with`
-[src/brush_library/mod.rs:464](../../../src/brush_library/mod.rs#L464)
+[src/brush_library/mod.rs:516](../../../src/brush_library/mod.rs#L516)
 
 ```rust
 pub fn brush_with(&self, id: &str, overrides: &[(String, String)]) -> Result<Arc<PixelBrush>, String>
@@ -790,7 +837,7 @@ tip definition). Errors are cached too.
 edit does not build); `krita_editor` in [ui/krita_editor.rs](../ui/krita_editor.md).
 
 ### `BrushLibrary::edited_preset`
-[src/brush_library/mod.rs:486](../../../src/brush_library/mod.rs#L486)
+[src/brush_library/mod.rs:538](../../../src/brush_library/mod.rs#L538)
 
 ```rust
 pub fn edited_preset(&self, id: &str, overrides: &[(String, String)]) -> Option<Arc<Preset>>
@@ -803,7 +850,7 @@ change.
 **Used by:** `krita_editor` in [ui/krita_editor.rs](../ui/krita_editor.md).
 
 ### `BrushLibrary::save_as_new`
-[src/brush_library/mod.rs:499](../../../src/brush_library/mod.rs#L499)
+[src/brush_library/mod.rs:551](../../../src/brush_library/mod.rs#L551)
 
 ```rust
 pub fn save_as_new(&mut self, id: &str, overrides: &[(String, String)], name: &str) -> anyhow::Result<String>
@@ -838,8 +885,62 @@ unreadable preset, missing tip, a brush that does not build, or a failed write.
 
 **Used by:** `krita_editor` in [ui/krita_editor.rs](../ui/krita_editor.md).
 
+### `BrushLibrary::save_over`
+[src/brush_library/mod.rs:557](../../../src/brush_library/mod.rs#L557)
+
+```rust
+pub fn save_over(&mut self, id: &str, overrides: &[(String, String)]) -> anyhow::Result<()>
+```
+
+Write entry `id`, a brush of the user's own, over with `overrides` set: the same brush, for every pen that has it.
+
+### `BrushLibrary::save_settings_as_new`
+[src/brush_library/mod.rs:570](../../../src/brush_library/mod.rs#L570)
+
+```rust
+pub fn save_settings_as_new(&mut self, b: &BrushSettings, name: &str, from: &str) -> anyhow::Result<String>
+```
+
+Save `b`, a Ribbon or Dabs brush, as a new one of the user's own called `name`, noting the brush it was made `from`. Its size and opacity are kept with it. Returns its id.
+
+### `BrushLibrary::save_settings_over`
+[src/brush_library/mod.rs:588](../../../src/brush_library/mod.rs#L588)
+
+```rust
+pub fn save_settings_over(&mut self, id: &str, b: &BrushSettings) -> anyhow::Result<()>
+```
+
+Write entry `id`, a Ribbon or Dabs brush of the user's own, over with `b`: the same brush, for every pen that has it.
+
+### `BrushLibrary::rename`
+[src/brush_library/mod.rs:603](../../../src/brush_library/mod.rs#L603)
+
+```rust
+pub fn rename(&mut self, id: &str, name: &str) -> anyhow::Result<()>
+```
+
+Call entry `id`, a brush of the user's own, `name`. It is named by its preset's file; its folder, and so its id, stays, and whatever paints with it goes on doing so.
+
+### `BrushLibrary::own_folder`
+[src/brush_library/mod.rs:621](../../../src/brush_library/mod.rs#L621)
+
+```rust
+fn own_folder(&self, id: &str) -> anyhow::Result<(PathBuf, String)>
+```
+
+The folder of entry `id`, a brush the user made or imported, and the preset file in it. Never anything but a folder straight inside the brushes folder, and nothing for what comes with the app.
+
+### `BrushLibrary::packed`
+[src/brush_library/mod.rs:638](../../../src/brush_library/mod.rs#L638)
+
+```rust
+fn packed(&self, id: &str, overrides: &[(String, String)], name: Option<&str>) -> anyhow::Result<(String, Vec<u8>)>
+```
+
+Entry `id`'s preset with `overrides` set, called `name` if one is given, as a `.kpp` that carries its tip; and its name.
+
 ### `BrushLibrary::save_new`
-[src/brush_library/mod.rs:504](../../../src/brush_library/mod.rs#L504)
+[src/brush_library/mod.rs:659](../../../src/brush_library/mod.rs#L659)
 
 ```rust
 fn save_new(&mut self, id: &str, overrides: &[(String, String)], name: &str, origin: String) -> anyhow::Result<String>
@@ -848,7 +949,7 @@ fn save_new(&mut self, id: &str, overrides: &[(String, String)], name: &str, ori
 `save_as_new`, noting `origin` beside it.
 
 ### `BrushLibrary::tips_for`
-[src/brush_library/mod.rs:533](../../../src/brush_library/mod.rs#L533)
+[src/brush_library/mod.rs:675](../../../src/brush_library/mod.rs#L675)
 
 ```rust
 pub fn tips_for(&self, id: &str) -> Vec<String>
@@ -862,7 +963,7 @@ that is not already in the list.
 drop-down).
 
 ### `BrushLibrary::user_tips`
-[src/brush_library/mod.rs:553](../../../src/brush_library/mod.rs#L553)
+[src/brush_library/mod.rs:695](../../../src/brush_library/mod.rs#L695)
 
 ```rust
 fn user_tips(&self) -> Option<PathBuf>
@@ -871,7 +972,7 @@ fn user_tips(&self) -> Option<PathBuf>
 Where the tips the user makes are kept: `<brushes>/.tips/`, which the scan for imported presets skips.
 
 ### `BrushLibrary::add_tip`
-[src/brush_library/mod.rs:559](../../../src/brush_library/mod.rs#L559)
+[src/brush_library/mod.rs:701](../../../src/brush_library/mod.rs#L701)
 
 ```rust
 pub fn add_tip(&mut self, hint: &str, coverage: &image::GrayImage) -> anyhow::Result<String>
@@ -880,7 +981,7 @@ pub fn add_tip(&mut self, hint: &str, coverage: &image::GrayImage) -> anyhow::Re
 Keep `coverage` (255 paints) as a tip any brush can be edited to use, named after `hint`. Returns its file name.
 
 ### `BrushLibrary::user_tip_files`
-[src/brush_library/mod.rs:573](../../../src/brush_library/mod.rs#L573)
+[src/brush_library/mod.rs:715](../../../src/brush_library/mod.rs#L715)
 
 ```rust
 pub fn user_tip_files(&self) -> Vec<String>
@@ -889,7 +990,7 @@ pub fn user_tip_files(&self) -> Vec<String>
 The tips the user made, by file name, sorted.
 
 ### `BrushLibrary::user_tip_path`
-[src/brush_library/mod.rs:588](../../../src/brush_library/mod.rs#L588)
+[src/brush_library/mod.rs:730](../../../src/brush_library/mod.rs#L730)
 
 ```rust
 fn user_tip_path(&self, file: &str) -> anyhow::Result<PathBuf>
@@ -898,7 +999,7 @@ fn user_tip_path(&self, file: &str) -> anyhow::Result<PathBuf>
 A tip of the user's by file name, as a path, refusing anything that would reach outside their tips folder.
 
 ### `BrushLibrary::rename_tip`
-[src/brush_library/mod.rs:597](../../../src/brush_library/mod.rs#L597)
+[src/brush_library/mod.rs:739](../../../src/brush_library/mod.rs#L739)
 
 ```rust
 pub fn rename_tip(&mut self, file: &str, name: &str) -> anyhow::Result<String>
@@ -907,7 +1008,7 @@ pub fn rename_tip(&mut self, file: &str, name: &str) -> anyhow::Result<String>
 Give tip `file` the name `name` (tidied, `.png` added). Brushes already saved keep their own copy of it, under the old name. Returns the new file name.
 
 ### `BrushLibrary::delete_tip`
-[src/brush_library/mod.rs:616](../../../src/brush_library/mod.rs#L616)
+[src/brush_library/mod.rs:758](../../../src/brush_library/mod.rs#L758)
 
 ```rust
 pub fn delete_tip(&mut self, file: &str) -> anyhow::Result<()>
@@ -916,7 +1017,7 @@ pub fn delete_tip(&mut self, file: &str) -> anyhow::Result<()>
 Delete the user's tip `file`, for good. Brushes already saved keep their own copy.
 
 ### `BrushLibrary::new_brush`
-[src/brush_library/mod.rs:625](../../../src/brush_library/mod.rs#L625)
+[src/brush_library/mod.rs:767](../../../src/brush_library/mod.rs#L767)
 
 ```rust
 pub fn new_brush(&mut self, name: &str, tip: &str) -> anyhow::Result<String>
@@ -925,7 +1026,7 @@ pub fn new_brush(&mut self, name: &str, tip: &str) -> anyhow::Result<String>
 A new brush called `name` painting with tip file `tip`: build-up, size and opacity from pressure, the tip turned to the stroke's direction, close spacing. Saved like any edited brush, so it is a Krita preset of its own under Imported. Returns its id.
 
 ### `BrushLibrary::thumbnail`
-[src/brush_library/mod.rs:674](../../../src/brush_library/mod.rs#L674)
+[src/brush_library/mod.rs:816](../../../src/brush_library/mod.rs#L816)
 
 ```rust
 pub fn thumbnail(&self, id: &str) -> Option<&egui::ColorImage>
@@ -936,7 +1037,7 @@ pub fn thumbnail(&self, id: &str) -> Option<&egui::ColorImage>
 **Used by:** `sync_thumbs` in [ui/brush_picker.rs](../ui/brush_picker.md).
 
 ### `BrushLibrary::rescan`
-[src/brush_library/mod.rs:679](../../../src/brush_library/mod.rs#L679)
+[src/brush_library/mod.rs:821](../../../src/brush_library/mod.rs#L821)
 
 ```rust
 pub fn rescan(&mut self)
@@ -954,7 +1055,7 @@ pub fn rescan(&mut self)
 **Used by:** `AppState::rescan_brushes` in [app.rs](../app.md), `save_as_new`.
 
 ### `BrushLibrary::delete`
-[src/brush_library/mod.rs:694](../../../src/brush_library/mod.rs#L694)
+[src/brush_library/mod.rs:836](../../../src/brush_library/mod.rs#L836)
 
 ```rust
 pub fn delete(&mut self, id: &str) -> anyhow::Result<()>
@@ -963,7 +1064,7 @@ pub fn delete(&mut self, id: &str) -> anyhow::Result<()>
 Delete a brush the user made or imported: its folder goes, preset and all, for good. What comes with the app can't be deleted.
 
 ### `BrushLibrary::root`
-[src/brush_library/mod.rs:713](../../../src/brush_library/mod.rs#L713)
+[src/brush_library/mod.rs:844](../../../src/brush_library/mod.rs#L844)
 
 ```rust
 pub fn root(&self) -> Option<&Path>
@@ -1001,18 +1102,18 @@ Run with `cargo test brush_library::tests` · 9 tests
 
 | Test | What it checks |
 |---|---|
-| [`names_read_like_krita_s_picker`](../../../src/brush_library/mod.rs#L732) | Names read like krita s picker. |
-| [`the_library_lists_three_groups_and_loads_the_krita_ones`](../../../src/brush_library/mod.rs#L739) | The library lists three groups and loads the krita ones. |
-| [`the_library_s_pencil5_is_the_built_in_one`](../../../src/brush_library/mod.rs#L762) | The shipped Pencil-5 is the same preset as the app's built-in one, so its strokes hash the same. |
-| [`edits_build_and_save_as_new_presets`](../../../src/brush_library/mod.rs#L774) | An edit paints differently, and Save as new keeps it: the saved preset carries its tip and loads as the edited brush. |
-| [`a_new_brush_is_made_from_a_tip`](../../../src/brush_library/mod.rs#L806) | A picture becomes a tip any edit can pick, and a new brush on it paints: build-up, turned to the stroke's direction, at the new-brush size, with the tip inside its own preset. |
-| [`a_turning_tip_s_size_is_the_stroke_s_thickness`](../../../src/brush_library/mod.rs#L891) | A new brush's size is how thick it paints: a tip that turns with the stroke lies along it, so its side across the stroke is the one the size sets, whichever way the stroke goes. |
-| [`made_and_imported_brushes_group_apart_and_delete`](../../../src/brush_library/mod.rs#L909) | What the user made sits in My brushes, what they brought from Krita in Imported; either can be deleted, folder and all, and nothing that comes with the app can. |
-| [`user_tips_rename_and_delete`](../../../src/brush_library/mod.rs#L951) | The user's tips list by name; one renames (never over another, never out of the folder), one deletes, and nothing outside the tips folder can be reached that way. |
-| [`imported_presets_are_read_from_their_folders`](../../../src/brush_library/mod.rs#L980) | Imported presets are read from their folders. |
+| [`names_read_like_krita_s_picker`](../../../src/brush_library/mod.rs#L863) | Names read like krita s picker. |
+| [`the_library_lists_three_groups_and_loads_the_krita_ones`](../../../src/brush_library/mod.rs#L870) | The library lists three groups and loads the krita ones. |
+| [`the_library_s_pencil5_is_the_built_in_one`](../../../src/brush_library/mod.rs#L893) | The shipped Pencil-5 is the same preset as the app's built-in one, so its strokes hash the same. |
+| [`edits_build_and_save_as_new_presets`](../../../src/brush_library/mod.rs#L905) | An edit paints differently, and Save as new keeps it: the saved preset carries its tip and loads as the edited brush. |
+| [`a_new_brush_is_made_from_a_tip`](../../../src/brush_library/mod.rs#L937) | A picture becomes a tip any edit can pick, and a new brush on it paints: build-up, turned to the stroke's direction, at the new-brush size, with the tip inside its own preset. |
+| [`a_turning_tip_s_size_is_the_stroke_s_thickness`](../../../src/brush_library/mod.rs#L1022) | A new brush's size is how thick it paints: a tip that turns with the stroke lies along it, so its side across the stroke is the one the size sets, whichever way the stroke goes. |
+| [`made_and_imported_brushes_group_apart_and_delete`](../../../src/brush_library/mod.rs#L1040) | What the user made sits in My brushes, what they brought from Krita in Imported; either can be deleted, folder and all, and nothing that comes with the app can. |
+| [`user_tips_rename_and_delete`](../../../src/brush_library/mod.rs#L1082) | The user's tips list by name; one renames (never over another, never out of the folder), one deletes, and nothing outside the tips folder can be reached that way. |
+| [`imported_presets_are_read_from_their_folders`](../../../src/brush_library/mod.rs#L1111) | Imported presets are read from their folders. |
 
 **Test helpers** (used only by the tests above):
 
-- [`settle`](../../../src/brush_library/mod.rs#L722) — Settle.
-- [`write_hairy`](../../../src/brush_library/mod.rs#L752) — An imported preset this engine cannot paint: a Krita hairy brush.
-- [`stroke_thickness`](../../../src/brush_library/mod.rs#L845) — How thick a full-pressure stroke of `brush` at `diameter` is, from `a` to `b` on a 300 px canvas: the painted run across its middle, measured square to the stroke.
+- [`settle`](../../../src/brush_library/mod.rs#L853) — Settle.
+- [`write_hairy`](../../../src/brush_library/mod.rs#L883) — An imported preset this engine cannot paint: a Krita hairy brush.
+- [`stroke_thickness`](../../../src/brush_library/mod.rs#L976) — How thick a full-pressure stroke of `brush` at `diameter` is, from `a` to `b` on a 300 px canvas: the painted run across its middle, measured square to the stroke.

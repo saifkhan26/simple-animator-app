@@ -12,11 +12,13 @@ use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
 use anyhow::{anyhow, Context, Result};
 
 use crate::doc::camera::Camera;
 use crate::doc::project::Project;
+use crate::io::export_run::Progress;
 use crate::io::{composite, frame_order};
 
 /// Encoder settings chosen in the export dialog.
@@ -54,6 +56,7 @@ pub fn export_to(
     settings: &Mp4Settings,
     order: &[usize],
     cams: Option<&[Camera]>,
+    progress: &Progress,
 ) -> Result<()> {
     let (w, h) = project.output_size();
     // Even dimensions are required by yuv420p; pad odd sizes up by a pixel.
@@ -69,6 +72,8 @@ pub fn export_to(
         .args(["-c:v", "libx264", "-pix_fmt", "yuv420p"])
         .args(["-crf", &crf, "-preset", settings.preset])
         .args(["-movflags", "+faststart"])
+        // Said outright: it is written under another name than `.mp4`.
+        .args(["-f", "mp4"])
         .arg(path)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
@@ -124,14 +129,27 @@ pub fn export_to(
             if remaining == 0 {
                 kept.remove(&f);
             }
+            progress.step()?;
         }
         Ok(())
     })();
     // Close stdin so ffmpeg flushes and exits, even if a write failed midway.
     drop(stdin);
 
-    let status = child.wait().context("waiting for ffmpeg")?;
+    // It can be a while yet, encoding what it was fed, so Stop is still
+    // listened for.
+    let status = loop {
+        if progress.stopped() {
+            let _ = child.kill();
+            break child.wait().context("waiting for ffmpeg")?;
+        }
+        match child.try_wait().context("waiting for ffmpeg")? {
+            Some(status) => break status,
+            None => std::thread::sleep(Duration::from_millis(20)),
+        }
+    };
     let log = err_handle.join().unwrap_or_default();
+    progress.check()?;
 
     // Surface a frame-write error (e.g. ffmpeg died early) with ffmpeg's own log.
     write_result.with_context(|| format!("ffmpeg log:\n{}", log.trim()))?;
@@ -140,11 +158,6 @@ pub fn export_to(
         return Err(anyhow!("ffmpeg failed: {}", log.trim()));
     }
 
-    log::info!(
-        "Exported MP4 ({} frames, {w}x{h} @ {fps}fps) → {}",
-        order.len(),
-        path.display()
-    );
     Ok(())
 }
 
@@ -190,7 +203,34 @@ mod tests {
         for (name, ping_pong) in [("loop", false), ("pingpong", true)] {
             let pb = Playback { ping_pong, loop_secs: Some(10.0) };
             let order = frame_order(0, 20, pb, 24.0);
-            export_to(&p, &dir.join(format!("{name}.mp4")), &settings, &order, None).unwrap();
+            export_to(&p, &dir.join(format!("{name}.mp4")), &settings, &order, None, &Progress::default()).unwrap();
         }
+    }
+
+    /// Stopped, ffmpeg is gone too, and the file it was writing can be
+    /// deleted. Skipped without ffmpeg.
+    #[test]
+    fn a_stopped_mp4_lets_go_of_its_file() {
+        if cmd("ffmpeg").arg("-version").stdout(Stdio::null()).stderr(Stdio::null()).status().is_err() {
+            eprintln!("skipped: no ffmpeg");
+            return;
+        }
+        let mut p = Project::new(64, 36, 24.0);
+        p.ensure_frame_count(8);
+        let path = std::env::temp_dir().join(format!("animator-mp4-{}.mp4.exporting", std::process::id()));
+        let settings = Mp4Settings { crf: 30, preset: "ultrafast" };
+        let order: Vec<usize> = (0..8).collect();
+        let progress = Progress::default();
+        progress.set_total(8);
+        export_to(&p, &path, &settings, &order, None, &progress).unwrap();
+        assert_eq!(progress.count().0, 8);
+        // An MP4 under its passing name: `ftyp` is its first box.
+        assert_eq!(&std::fs::read(&path).unwrap()[4..8], b"ftyp");
+
+        let progress = Progress::default();
+        progress.stop();
+        let e = export_to(&p, &path, &settings, &order, None, &progress).unwrap_err();
+        assert!(e.downcast_ref::<crate::io::export_run::Stopped>().is_some(), "{e:#}");
+        std::fs::remove_file(&path).expect("nothing holds it any more");
     }
 }

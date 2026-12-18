@@ -18,8 +18,9 @@ pub fn save_dialog(canvas: &Canvas) -> Result<()> {
     let buf: ImageBuffer<Rgba<u8>, _> =
         ImageBuffer::from_raw(canvas.width, canvas.height, canvas.pixels().into_owned())
             .context("canvas dimensions did not match buffer length")?;
-    buf.save(&path)
-        .with_context(|| format!("writing {path:?}"))?;
+    let mut png = std::io::Cursor::new(Vec::new());
+    buf.write_to(&mut png, image::ImageFormat::Png).context("encoding the PNG")?;
+    crate::io::project_file::write_replacing(&path, png.get_ref())?;
     log::info!("Saved PNG → {}", path.display());
     Ok(())
 }

@@ -24,6 +24,7 @@ use crate::input::tablet::PenPacket;
 use crate::io::frame_order::shot_len;
 use crate::timeline::onion::{OnionConfig, OnionDirection, OnionStep, ONION_RANGE};
 use crate::app::symmetry::{SymGrab, SymmetrizeDir};
+use crate::app::Reach;
 use crate::tools::fill;
 use crate::tools::symmetry::{Affine, RADIAL_MAX, RADIAL_MIN};
 use crate::tools::select_mask::{SelOp, SelShape};
@@ -182,6 +183,7 @@ pub fn draw(state: &mut AppState, ctx: &egui::Context) {
     save_toast(state, ctx);
     krita_toast(state, ctx);
     blender_progress(state, ctx);
+    export_progress(state, ctx);
     wheel_map(state, ctx);
 
     egui::CentralPanel::default()
@@ -253,9 +255,7 @@ pub fn draw(state: &mut AppState, ctx: &egui::Context) {
             });
 
             if resp.drag_started() {
-                // Pressing on the canvas hands the keyboard back to it: Delete
-                // stops meaning "delete the drawings selected in the tracks".
-                state.track_sel.clear();
+                state.canvas_pressed();
                 state.drag_inert = false;
                 state.drag_began();
                 // A press on the transform box takes it, whatever bare
@@ -341,6 +341,10 @@ pub fn draw(state: &mut AppState, ctx: &egui::Context) {
                             // In camera edit mode a press on the camera's
                             // frame takes hold of it; anywhere else, and
                             // always with the mode off, the tool has it.
+                        } else if state.paint_refusal().is_some() {
+                            // The tag beside the pen says why.
+                            state.playback.stop();
+                            state.drag_inert = true;
                         } else if state.tool == ActiveTool::Tracker {
                             // Tracker takes the raw doc-space point — no cell
                             // mapping, no cell allocation.
@@ -603,6 +607,12 @@ pub fn draw(state: &mut AppState, ctx: &egui::Context) {
             let pie = state.pie.is_some() || state.button_drag.is_some_and(|d| d.kind == ButtonDrag::SwatchPie);
             // Draw camera mode draws no stroke, so it shows no brush.
             let boxing = state.camera_box && state.button_drag.is_none();
+            // A layer that can't be drawn on: no brush, and a tag saying why.
+            // A gesture in hand has its own pointer, and camera edit mode
+            // takes hold of the frame whatever the layer.
+            let over = resp.hovered() || resp.dragged();
+            let drawing = state.nav_drag.is_none() && state.button_drag.is_none() && !pie && !state.camera_edit;
+            let refused = if over && drawing { state.paint_refusal() } else { None };
             let on_handle = !resp.dragged()
                 && resp.hover_pos().is_some_and(|p| symmetry_grab_at(state, canvas_rect, p).is_some());
             if state.sym_drag.is_some() {
@@ -620,6 +630,11 @@ pub fn draw(state: &mut AppState, ctx: &egui::Context) {
                         .layer_pick_label(canvas_to_doc(pos))
                         .unwrap_or_else(|| "No layer here".to_owned());
                     draw_readout(&ui.painter_at(canvas_rect), pos, text);
+                }
+            } else if let Some(why) = refused {
+                ctx.set_cursor_icon(egui::CursorIcon::NotAllowed);
+                if let Some(pos) = resp.hover_pos().or_else(|| resp.interact_pointer_pos()) {
+                    draw_readout(&ui.painter_at(canvas_rect), pos, why);
                 }
             } else if state.nav_drag.is_none() && !pie && (resp.hovered() || resp.dragged()) {
                 let pos = resp.hover_pos().or_else(|| resp.interact_pointer_pos());
@@ -1045,7 +1060,7 @@ const ONION_DEFAULT_H: f32 = 210.0;
 
 /// The Brush panel's starting height, in points: its wheel, which takes
 /// whatever height the rest leaves, at the size it opened at before it did.
-const BRUSH_DEFAULT_H: f32 = 391.0;
+const BRUSH_DEFAULT_H: f32 = 366.0;
 
 /// The Tools panel's height as it first opens, on the pencil: where the
 /// Brush panel under it starts.
@@ -1831,7 +1846,10 @@ fn tools_content(state: &mut AppState, ui: &mut egui::Ui) {
                         Some(name) => format!("Lines from: {name} and this layer"),
                         None => "Lines from: this layer — set it in the Layers panel".to_string(),
                     };
-                    ui.label(egui::RichText::new(hint).color(theme::text_muted()).size(11.0));
+                    // One line whatever the layer is called: a long name
+                    // wrapped, and grew the panel for good.
+                    let text = egui::RichText::new(&hint).color(theme::text_muted()).size(11.0);
+                    ui.add(egui::Label::new(text).truncate()).on_hover_text(hint);
                 }
             } else if state.tool == ActiveTool::Shape {
                 ui.horizontal(|ui| {
@@ -1858,12 +1876,11 @@ fn tools_content(state: &mut AppState, ui: &mut egui::Ui) {
                 size_slider(state, ui, label, Some(&hover));
                 size_strip(state, ui);
             } else if state.tool == ActiveTool::Tracker {
-                ui.label(
-                    egui::RichText::new(
-                        "Click the same feature on each frame — the view advances a frame per point. Re-click a frame to fix a miss.",
-                    )
-                    .color(theme::text_muted())
-                    .size(11.0),
+                help_line(
+                    ui,
+                    "Click one feature on each frame",
+                    "Click the same feature of the drawing on each frame. The view goes on a frame \
+                     after each click; click a frame again to fix a miss.",
                 );
                 let two_before = state.tracker_two_points;
                 ui.checkbox(
@@ -1942,13 +1959,14 @@ const BRUSH_SIZES: std::ops::RangeInclusive<f32> = 0.5..=128.0;
 
 /// A brush's size slider, as long as its row allows next to the lock
 /// toggle at its end, its value to a tenth as the strip under it shows
-/// sizes. A line marks each pinned size, and a fainter one each size drawn
+/// sizes. Logarithmic, so the fine sizes line work is drawn at get as much of
+/// it as the big ones. A line marks each pinned size, and a fainter one each size drawn
 /// at lately, over the slider.
 fn size_slider(state: &mut AppState, ui: &mut egui::Ui, label: &str, hover: Option<&str>) {
     let m = state.size_memory();
     ui.horizontal(|ui| {
         let lock = LOCK_W + ui.spacing().item_spacing.x;
-        let slider = egui::Slider::new(&mut state.brush.radius, BRUSH_SIZES).max_decimals(1).text(label);
+        let slider = egui::Slider::new(&mut state.brush.radius, BRUSH_SIZES).logarithmic(true).max_decimals(1).text(label);
         let resp = fill_slider_leaving(ui, label, slider, lock);
         ui.painter().extend(size_marks(ui, resp.rect, &m));
         if let Some(h) = hover {
@@ -1972,8 +1990,8 @@ fn size_marks(ui: &egui::Ui, row: Rect, m: &crate::app::brush_sizes::SizeMemory)
         egui::style::HandleShape::Rect { aspect_ratio } => h / 2.5 * aspect_ratio,
     };
     let (x0, x1, y) = (row.left() + r, row.left() + w - r, row.center().y);
-    let (lo, hi) = (*BRUSH_SIZES.start(), *BRUSH_SIZES.end());
-    let x_at = |s: f32| x0 + (x1 - x0) * ((s - lo) / (hi - lo)).clamp(0.0, 1.0);
+    let (lo, hi) = (BRUSH_SIZES.start().log10(), BRUSH_SIZES.end().log10());
+    let x_at = |s: f32| x0 + (x1 - x0) * ((s.max(f32::MIN_POSITIVE).log10() - lo) / (hi - lo)).clamp(0.0, 1.0);
     let mut lines = Vec::new();
     for &s in &m.recent {
         if !m.pinned.iter().any(|&p| same_size(p, s)) {
@@ -2125,6 +2143,23 @@ fn fill_grain_options(state: &mut AppState, ui: &mut egui::Ui) {
     );
 }
 
+/// A muted "?" that says `help` while it is hovered: for what is worth
+/// reading once, where a paragraph would stand in the panel for good.
+fn help_mark(ui: &mut egui::Ui, help: &str) -> egui::Response {
+    ui.label(egui::RichText::new(ic::QUESTION).color(theme::text_muted()).size(13.0)).on_hover_text(help)
+}
+
+/// One line on what to do, after a "?" that has the rest ([`help_mark`]).
+/// The line itself says it too.
+fn help_line(ui: &mut egui::Ui, short: &str, help: &str) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        help_mark(ui, help);
+        let text = egui::RichText::new(short).color(theme::text_muted()).size(11.0);
+        ui.add(egui::Label::new(text).truncate()).on_hover_text(help);
+    });
+}
+
 /// The lasso fill's switches and how to draw one.
 fn lasso_fill_options(state: &mut AppState, ui: &mut egui::Ui) {
     let enclose_key = combo_text(state, Action::FillLassoEnclose);
@@ -2139,13 +2174,14 @@ fn lasso_fill_options(state: &mut AppState, ui: &mut egui::Ui) {
         "The fill goes under what is already on the drawing, as if on a \
          layer below: line art keeps its colour and its soft edges.",
     );
-    ui.label(
-        egui::RichText::new(format!(
-            "Drag round it, or tap corners and tap the first, double-click or \
-             Enter to fill. {erase_key}: erase. {snap_key}: 15° edges."
-        ))
-        .color(theme::text_muted())
-        .size(11.0),
+    help_line(
+        ui,
+        "Drag round it, or tap corners",
+        &format!(
+            "Drag round what to fill. Or tap its corners, then tap the first again, double-click or \
+             press Enter to fill.\n\nHold {erase_key} as it lands to erase instead, and {snap_key} for edges \
+             in 15° steps."
+        ),
     );
 }
 
@@ -2213,13 +2249,10 @@ fn swatch_strip(state: &mut AppState, ui: &mut egui::Ui) {
             if resp.clicked() {
                 pick = Some(rgb);
             }
-            resp.context_menu(|ui| {
-                if ui.button("Remove swatch").clicked() {
-                    remove = Some(i);
-                    ui.close_menu();
-                }
-            });
-            resp.on_hover_text(fmt_rgb(rgb));
+            if resp.secondary_clicked() {
+                remove = Some(i);
+            }
+            resp.on_hover_text(format!("{}\nRight-click to remove it", fmt_rgb(rgb)));
         }
         let full = state.palette.len() >= AppState::MAX_SWATCHES;
         let held = state.palette.contains(&cur);
@@ -2245,6 +2278,44 @@ fn swatch_strip(state: &mut AppState, ui: &mut egui::Ui) {
     }
 }
 
+/// The colours painted with lately, newest first, as many as fit in `w`:
+/// click one to paint with it, right-click to pin it. Takes `w` even before
+/// the first stroke, so what is beside it keeps its place.
+fn recent_colors(state: &mut AppState, ui: &mut egui::Ui, w: f32) {
+    const SIZE: f32 = 14.0;
+    let (mut pick, mut pin) = (None, None);
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(w, SETTINGS_ROW_H), Sense::hover());
+    // A child of its own, which leaves the row's cursor past all of `w`.
+    let row = egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::left_to_right(egui::Align::Center));
+    let ui = &mut ui.new_child(row);
+    if !state.recent_colors.is_empty() {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        ui.label(egui::RichText::new(ic::CLOCK_COUNTER_CLOCKWISE).size(12.0).color(theme::text_muted()))
+            .on_hover_text("Colours painted with lately");
+        for &rgb in &state.recent_colors {
+            if ui.available_width() < SIZE {
+                break;
+            }
+            let (rect, resp) = ui.allocate_exact_size(Vec2::splat(SIZE), Sense::click());
+            ui.painter().rect_filled(rect, 2.0, Color32::from_rgb(rgb[0], rgb[1], rgb[2]));
+            ui.painter().rect_stroke(rect, 2.0, Stroke::new(1.0, theme::stroke_thin()));
+            if resp.clicked() {
+                pick = Some(rgb);
+            }
+            if resp.secondary_clicked() {
+                pin = Some(rgb);
+            }
+            resp.on_hover_text(format!("{}\nRight-click to pin it", fmt_rgb(rgb)));
+        }
+    }
+    if let Some(rgb) = pick {
+        state.set_brush_color(rgb);
+    }
+    if let Some(rgb) = pin {
+        state.pin_set(&[rgb]);
+    }
+}
+
 fn brush_content(state: &mut AppState, ui: &mut egui::Ui) {
     // The colour wheel and its harmony set, then the pinned swatches. The
     // wheel takes the height the rest leaves, so it grows and shrinks with
@@ -2260,23 +2331,28 @@ fn brush_content(state: &mut AppState, ui: &mut egui::Ui) {
     ui.add_space(4.0);
     swatch_strip(state, ui);
 
-    ui.add_space(6.0);
-    // The brush settings, and how the pen is getting through as an icon
-    // beside them: three states, not two. A driver whose context opens but
-    // never reports is the failure worth seeing at a glance — it draws
-    // exactly like a mouse, and "Tablet active" would be a lie about it.
+    ui.add_space(4.0);
+    // The colours painted with lately, the brush settings, and how the pen is
+    // getting through as an icon beside them: three states, not two. A driver
+    // whose context opens but never reports is the failure worth seeing at a
+    // glance — it draws exactly like a mouse, and "Tablet active" would be a
+    // lie about it.
     let (icon, color, tip) = tablet_status(state);
     ui.horizontal(|ui| {
-        let w = (ui.available_width() - TABLET_ICON_W - ui.spacing().item_spacing.x).floor();
+        let taken = SETTINGS_BUTTON_W + TABLET_ICON_W + 2.0 * ui.spacing().item_spacing.x;
+        recent_colors(state, ui, (ui.available_width() - taken).floor().max(0.0));
         if ui
-            .add_sized([w, 24.0], egui::Button::new(theme::icon_text(ic::SLIDERS, "Brush settings…")).truncate())
-            .on_hover_text("Presets, dab shape, paper grain, pressure and tilt, smoothing.")
+            .add_sized(
+                [SETTINGS_BUTTON_W, SETTINGS_ROW_H],
+                egui::Button::new(egui::RichText::new(ic::SLIDERS).size(15.0)),
+            )
+            .on_hover_text("Brush settings: presets, dab shape, paper grain, pressure and tilt, smoothing.")
             .clicked()
         {
             state.show_brush_settings = true;
         }
         ui.add_sized(
-            [TABLET_ICON_W, 24.0],
+            [TABLET_ICON_W, SETTINGS_ROW_H],
             egui::Label::new(egui::RichText::new(icon).size(15.0).color(color)),
         )
         .on_hover_text(tip);
@@ -2298,6 +2374,10 @@ const BRUSH_BELOW_GUESS: f32 = 400.0;
 
 /// Room for the tablet status icon beside Brush settings.
 const TABLET_ICON_W: f32 = 18.0;
+
+/// The Brush settings button, an icon only, and the height of its row.
+const SETTINGS_BUTTON_W: f32 = 32.0;
+const SETTINGS_ROW_H: f32 = 24.0;
 
 /// The tablet's state as an icon, its colour, and what it means.
 fn tablet_status(state: &AppState) -> (&'static str, Color32, &'static str) {
@@ -2672,6 +2752,7 @@ fn brush_noise(state: &mut AppState, ui: &mut egui::Ui) {
 /// rasterization model: flow, spacing and tilt only mean anything to a
 /// brush that stamps dabs.
 fn brush_dynamics(state: &mut AppState, ui: &mut egui::Ui) {
+    crate::ui::brush_picker::brush_head(state, ui);
     let dab = state.brush.mode == BrushMode::Dab;
     ui.horizontal(|ui| {
         ui.label("Model");
@@ -3185,12 +3266,23 @@ fn play_button(state: &AppState, ui: &mut egui::Ui, icon: &str) -> egui::Respons
 }
 
 fn loop_toggle(ui: &mut egui::Ui, state: &AppState) -> egui::Response {
-    let tip = if state.loop_timeline {
+    let mut tip = if state.loop_timeline {
         "Loop on — playback repeats, and stepping wraps at both ends"
     } else {
         "Loop off — playback stops at the end, and stepping clamps"
-    };
-    theme::icon_toggle(ui, ic::REPEAT, tip, state.loop_timeline)
+    }
+    .to_string();
+    let p = &state.project;
+    if p.whole_loop() {
+        tip.push_str("\n\nTo play part of the timeline, right-click its frame numbers.");
+    } else {
+        tip.push_str(&format!(
+            "\n\nPlaying frames {}–{} only. Right-click the frame numbers to change that.",
+            p.loop_start,
+            p.loop_end.saturating_sub(1),
+        ));
+    }
+    theme::icon_toggle(ui, ic::REPEAT, &tip, state.loop_timeline)
 }
 
 /// The mini bar's slot for the active layer's name, in points: room for
@@ -3939,16 +4031,6 @@ fn camera_loops_ui(state: &mut AppState, ui: &mut egui::Ui) {
 
 /// Camera panel — what the export sees, and how that moves over time.
 fn camera_content(state: &mut AppState, ui: &mut egui::Ui) {
-    ui.label(
-        egui::RichText::new(
-            "The camera frames the exported video. Layers can sit outside it — park a \
-             character off to the side, then key the camera to pan over.",
-        )
-        .color(theme::text_muted())
-        .size(10.5),
-    );
-    ui.add_space(6.0);
-
     // Folded away like the Layers panel's extras, with what is set said in
     // the header: the panel is tall enough, and the size is set and left.
     let (ow, oh) = state.project.output_size();
@@ -3962,35 +4044,20 @@ fn camera_content(state: &mut AppState, ui: &mut egui::Ui) {
     ui.add_space(4.0);
     ui.separator();
 
-    if ui.checkbox(&mut state.camera_edit, "Camera edit mode").changed() && state.camera_edit {
-        state.camera_box = false;
-    }
     let toggle = combo_text(state, Action::CameraEditToggle);
-    ui.label(
-        egui::RichText::new(format!(
-            "Toggle ({toggle}), then drag the frame: inside moves it, a corner zooms, just \
-             outside a corner rolls. Or use your canvas gesture keys: pan-key = move the \
-             camera, zoom-key = push in, rotate-key = roll.",
-        ))
-        .color(theme::text_muted())
-        .size(10.5),
-    );
-    ui.add_space(4.0);
-    let mut boxing = state.camera_box;
-    let box_tip = tip(state, Action::CameraBoxToggle, "Draw camera box");
-    if ui
-        .checkbox(&mut boxing, "Draw camera box")
-        .on_hover_text(box_tip)
-        .changed()
-    {
-        state.set_camera_box(boxing);
-    }
     ui.horizontal(|ui| {
-        ui.add_space(18.0);
-        ui.checkbox(&mut state.camera_box_free, "Free shape").on_hover_text(
-            "Draw the box any shape: its size becomes the camera's own, the size exports \
-             come out at, and the camera frames it at zoom 1. Off, the box keeps the \
-             camera's shape.",
+        if ui.checkbox(&mut state.camera_edit, "Camera edit mode").changed() && state.camera_edit {
+            state.camera_box = false;
+        }
+        help_mark(
+            ui,
+            &format!(
+                "The camera frames the exported video. Layers can sit outside it: park a character \
+                 off to the side, then key the camera to pan over.\n\n\
+                 In edit mode ({toggle}), drag the frame on the canvas: inside moves it, a corner \
+                 zooms, just outside a corner rolls. Your canvas gesture keys work too: pan moves the \
+                 camera, zoom pushes in, rotate rolls."
+            ),
         );
     });
     let how = if state.camera_box_free {
@@ -4002,9 +4069,28 @@ fn camera_content(state: &mut AppState, ui: &mut egui::Ui) {
     };
     let how = match mid_drag_hint(state) {
         h if h.is_empty() => how.to_owned(),
-        h => format!("{how} Once dragging: {h}."),
+        h => format!("{how}\n\nOnce dragging: {h}."),
     };
-    ui.label(egui::RichText::new(how).color(theme::text_muted()).size(10.5));
+    let mut boxing = state.camera_box;
+    let box_tip = tip(state, Action::CameraBoxToggle, "Draw camera box");
+    ui.horizontal(|ui| {
+        if ui
+            .checkbox(&mut boxing, "Draw camera box")
+            .on_hover_text(box_tip)
+            .changed()
+        {
+            state.set_camera_box(boxing);
+        }
+        help_mark(ui, &how);
+    });
+    ui.horizontal(|ui| {
+        ui.add_space(18.0);
+        ui.checkbox(&mut state.camera_box_free, "Free shape").on_hover_text(
+            "Draw the box any shape: its size becomes the camera's own, the size exports \
+             come out at, and the camera frames it at zoom 1. Off, the box keeps the \
+             camera's shape.",
+        );
+    });
     ui.add_space(4.0);
 
     ui.horizontal(|ui| {
@@ -4209,8 +4295,7 @@ fn camera_content(state: &mut AppState, ui: &mut egui::Ui) {
 }
 
 /// The shortest the layer list gets when the sections under it want the
-/// room, in points: about one row (name, fill-boundary link, key link).
-/// Past this the panel grows instead.
+/// room, in points: about three rows. Past this the panel grows instead.
 const LAYER_LIST_MIN_H: f32 = 96.0;
 
 /// Drag-and-drop payload for a layer row: the dragged layer's index.
@@ -4286,25 +4371,6 @@ fn layer_row_menu(ui: &mut egui::Ui, m: &RowMenu, out: &mut Option<RowCmd>) {
         )
         .on_disabled_hover_text("Reference layers and layers named …-x stay here");
     item(ui, r, RowCmd::Krita);
-}
-
-/// A caption in a layer row, as wide as the widest of them so the
-/// dropdowns after them line up.
-fn row_caption(ui: &mut egui::Ui, text: &str) {
-    let rich = |t: &str| egui::RichText::new(t).color(theme::text_muted()).size(11.0);
-    let w = ["lines from", "keys with"]
-        .iter()
-        .map(|t| {
-            egui::WidgetText::from(rich(t))
-                .into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body)
-                .size()
-                .x
-        })
-        .fold(0.0, f32::max);
-    let h = ui.spacing().interact_size.y;
-    ui.allocate_ui_with_layout(egui::vec2(w, h), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-        ui.label(rich(text));
-    });
 }
 
 /// An icon button that stays lit while `on`, sized like
@@ -4411,7 +4477,126 @@ fn layer_selection_actions(state: &mut AppState, ui: &mut egui::Ui) {
     if !resp.dragged() && !resp.has_focus() && state.opacity_row_uid.is_none() {
         state.commit_layer_opacity();
     }
+
+    layer_links(state, ui);
 }
+
+/// What the active layer is linked to: the layer whose lines its fills stop
+/// at, and the one whose drawings its key jumps also stop at, with the button
+/// that adds a cleanup layer over it. Each is set on every layer picked with
+/// it, so one line layer can serve a stack of colour layers at once.
+fn layer_links(state: &mut AppState, ui: &mut egui::Ui) {
+    let p = &state.project;
+    let cur = p.current_layer;
+    let sel: Vec<usize> = state.selected_layer_indices().into_iter().filter(|&i| !p.is_group(i)).collect();
+    let lead = sel.iter().copied().find(|&i| i == cur).or_else(|| sel.first().copied());
+    // Every layer it could name, top of the stack first, as the list has them.
+    let names: Vec<(u64, &str)> = p.layers.iter().rev().filter(|l| !l.is_group()).map(|l| (l.uid, l.name.as_str())).collect();
+    let lines_of = |i: usize| p.layers[i].lines_from.and_then(|s| p.layers.get(s)).map(|l| l.uid);
+    let keys_of = |i: usize| p.key_link(i).map(|s| p.layers[s].uid);
+
+    // One dropdown as wide as `w`: the layer picked in it, `Some(None)` for
+    // "none", and nothing while it is left alone.
+    let combo = |ui: &mut egui::Ui, salt: &str, of: &dyn Fn(usize) -> Option<u64>, w: f32, tip: &str| {
+        let on = lead.and_then(of);
+        let mixed = sel.iter().any(|&i| of(i) != on);
+        let shown = if mixed {
+            "Mixed"
+        } else {
+            names.iter().find(|(u, _)| Some(*u) == on).map_or("— none —", |(_, n)| n)
+        };
+        let mut chosen = None;
+        ui.add_enabled_ui(lead.is_some(), |ui| {
+            ui.set_max_width(w);
+            egui::ComboBox::from_id_salt(salt)
+                .selected_text(shown)
+                .width(w)
+                .truncate()
+                .show_ui(ui, |ui| {
+                    if ui.selectable_label(!mixed && on.is_none(), "— none —").clicked() {
+                        chosen = Some(None);
+                    }
+                    for &(uid, name) in names.iter().filter(|(u, _)| lead.map(|l| p.layers[l].uid) != Some(*u)) {
+                        if ui.selectable_label(!mixed && on == Some(uid), name).clicked() {
+                            chosen = Some(Some(uid));
+                        }
+                    }
+                })
+                .response
+                .on_hover_text(if sel.len() > 1 { format!("{tip}\nEvery selected layer takes it.") } else { tip.to_string() })
+                .on_disabled_hover_text("A group has no drawings of its own: pick a layer inside it.");
+        });
+        chosen
+    };
+
+    // The captions after them in one column, like the rows above.
+    let caption_w = ["lines from", "keys with"]
+        .map(|t| {
+            let font = egui::TextStyle::Body.resolve(ui.style());
+            ui.fonts(|f| f.layout_no_wrap(t.into(), font, Color32::WHITE).size().x)
+        })
+        .into_iter()
+        .fold(0.0, f32::max)
+        .ceil();
+    let gap = ui.spacing().item_spacing.x;
+    let room = (ui.available_width() - caption_w - gap - 2.0).floor();
+    let caption = |ui: &mut egui::Ui, text: &str| {
+        let size = egui::vec2(caption_w, ui.spacing().interact_size.y);
+        ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| ui.label(text));
+    };
+    ui.add_space(LAYER_ROW_GAP);
+    let lines = ui
+        .horizontal(|ui| {
+            let tip = "Fills on this layer stop at that layer's lines, so colour can go under line art.";
+            let chosen = combo(ui, "lines_from", &lines_of, room.max(LAYER_LINK_MIN_W), tip);
+            caption(ui, "lines from");
+            chosen
+        })
+        .inner;
+    ui.add_space(LAYER_ROW_GAP);
+    let (keys, cleanup) = ui
+        .horizontal(|ui| {
+            let tip = "Stepping from drawing to drawing on this layer also stops at that layer's \
+                       drawings — for redrawing a rough on a layer over it.";
+            let chosen = combo(ui, "keys_with", &keys_of, (room - CLEANUP_W - gap).max(LAYER_LINK_MIN_W), tip);
+            let add = ui
+                .add_enabled_ui(lead.is_some(), |ui| {
+                    theme::icon_button(
+                        ui,
+                        ic::STACK_PLUS,
+                        "New cleanup layer: a layer over this one to redraw it on, \
+                         its key jumps following this layer's drawings",
+                    )
+                    .clicked()
+                })
+                .inner;
+            caption(ui, "keys with");
+            (chosen, add)
+        })
+        .inner;
+
+    if let Some(uid) = lines {
+        let from = uid.and_then(|u| state.project.layers.iter().position(|l| l.uid == u));
+        for &i in sel.iter().filter(|&&i| Some(i) != from) {
+            state.project.layers[i].lines_from = from;
+        }
+    }
+    if let Some(uid) = keys {
+        for &i in &sel {
+            let l = &mut state.project.layers[i];
+            if Some(l.uid) != uid {
+                l.keys_from = uid;
+            }
+        }
+    }
+    if let (true, Some(i)) = (cleanup, lead) {
+        state.add_cleanup_layer(i);
+    }
+}
+
+/// The least the link dropdowns narrow to, and the cleanup button's room.
+const LAYER_LINK_MIN_W: f32 = 64.0;
+const CLEANUP_W: f32 = 28.0;
 
 /// The icon a blend mode goes by in the Layers panel: what it does to the
 /// picture, at a glance.
@@ -4492,6 +4677,18 @@ const ROW_MARK_SIZE: f32 = 14.0;
 /// The least a layer's name keeps on its row before a mark gives way:
 /// room for its first letters and the "…".
 const ROW_NAME_MIN_W: f32 = 28.0;
+
+/// A layer row's button: an icon in `color` with no frame, lit under the
+/// pointer, as small as a pen still hits.
+fn row_icon(ui: &mut egui::Ui, icon: &str, tip: &str, color: Color32) -> egui::Response {
+    let under = ui.painter().add(egui::Shape::Noop);
+    let text = egui::RichText::new(icon).size(15.0).color(color);
+    let resp = ui.add(egui::Button::new(text).frame(false).min_size(egui::vec2(21.0, 22.0)));
+    if resp.hovered() {
+        ui.painter().set(under, egui::Shape::rect_filled(resp.rect, 4.0, theme::bg_hover()));
+    }
+    resp.on_hover_text(tip)
+}
 
 /// Width a row mark takes: its glyph, measured.
 fn row_mark_w(ui: &egui::Ui, icon: &str) -> f32 {
@@ -4653,10 +4850,6 @@ fn layers_content(state: &mut AppState, ui: &mut egui::Ui) {
             let mut start_rename: Option<usize> = None;
             let mut rename_commit = false;
             let mut rename_cancel = false;
-            // A layer's key-jump link set (`Some(uid)`) or cleared (`None`),
-            // and a cleanup layer to add over a rough.
-            let mut set_key_link: Option<(usize, Option<u64>)> = None;
-            let mut cleanup_of: Option<usize> = None;
             let mut drop: Option<(usize, usize, bool)> = None;
             // Group rows' fold, a row's ⋮ menu pick, and Ctrl/Shift-click picks.
             let mut toggle_fold: Option<usize> = None;
@@ -4680,8 +4873,8 @@ fn layers_content(state: &mut AppState, ui: &mut egui::Ui) {
             // nothing under it to clip to.
             let bases: Vec<Option<usize>> =
                 (0..n).map(|i| state.project.clip_base(i)).collect();
-            // Owned copy: the "lines from" combo lists every layer's name while
-            // a single layer is mutably borrowed below.
+            // Owned copy: a row names the layers its own is clipped or linked
+            // to while it is mutably borrowed below.
             let names: Vec<String> = state
                 .project
                 .layers
@@ -4699,9 +4892,9 @@ fn layers_content(state: &mut AppState, ui: &mut egui::Ui) {
             let krita_stays: Vec<bool> =
                 (0..n).map(|i| crate::krita_link::stays_here_at(&state.project, i)).collect();
             let (layers, rename) = (&mut state.project.layers, &mut state.layer_rename);
-            // The rows scroll rather than growing the window: each one is three
-            // lines tall, so a stack of them would otherwise push the Transform
-            // section below the bottom of the screen. Only the list scrolls —
+            // The rows scroll rather than growing the window: a stack of them
+            // would otherwise push the Transform section below the bottom of
+            // the screen. Only the list scrolls —
             // the toolbar above and Transform below stay put, which is what
             // makes reordering a layer while looking at its transform possible.
             //
@@ -4723,6 +4916,9 @@ fn layers_content(state: &mut AppState, ui: &mut egui::Ui) {
                 .min_scrolled_height(list_h)
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
+                    // Rows close together: the space between them is added
+                    // under each, and is all there is.
+                    ui.spacing_mut().item_spacing.y = 0.0;
                     for i in rows.iter().copied() {
                         let layer = &mut layers[i];
                         let selected = i == cur;
@@ -4737,7 +4933,7 @@ fn layers_content(state: &mut AppState, ui: &mut egui::Ui) {
                                 Color32::TRANSPARENT
                             })
                             .rounding(egui::Rounding::same(6.0))
-                            .inner_margin(Margin::symmetric(6.0, 4.0))
+                            .inner_margin(Margin::symmetric(6.0, 2.0))
                             .show(ui, |ui| {
                                 // A frame hugs what's in it; the row's fill
                                 // should span the list.
@@ -4747,6 +4943,9 @@ fn layers_content(state: &mut AppState, ui: &mut egui::Ui) {
                                 // widening the panel for good.
                                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
                                 ui.horizontal(|ui| {
+                                    // Close together: what the buttons take,
+                                    // the name does without.
+                                    ui.spacing_mut().item_spacing.x = 3.0;
                                     // A group's layers sit indented under it.
                                     if layer.in_group {
                                         ui.add_space(14.0);
@@ -4758,7 +4957,7 @@ fn layers_content(state: &mut AppState, ui: &mut egui::Ui) {
                                         } else {
                                             (ic::CARET_DOWN, "Fold the group")
                                         };
-                                        if theme::icon_button(ui, chev, what).clicked() {
+                                        if row_icon(ui, chev, what, theme::text()).clicked() {
                                             toggle_fold = Some(i);
                                         }
                                         let folder = if layer.collapsed { ic::FOLDER_SIMPLE } else { ic::FOLDER_OPEN };
@@ -4786,67 +4985,33 @@ fn layers_content(state: &mut AppState, ui: &mut egui::Ui) {
                                         )
                                         .on_hover_text(tip);
                                     }
-                                    // Eye toggle.
-                                    let eye_icon = if layer.visible {
-                                        ic::EYE
-                                    } else {
-                                        ic::EYE_SLASH
-                                    };
-                                    if theme::icon_button(ui, eye_icon, "Toggle visibility").clicked() {
+                                    // As in the Timeline's rows: a resting
+                                    // state is quiet, and the unusual one, which
+                                    // explains why a layer won't draw, stands out.
+                                    let loud = |on: bool| if on { theme::text() } else { theme::text_muted() };
+                                    let eye = if layer.visible { ic::EYE } else { ic::EYE_SLASH };
+                                    if row_icon(ui, eye, "Toggle visibility", loud(!layer.visible)).clicked() {
                                         layer.visible = !layer.visible;
                                     }
-                                    // Lock toggle.
-                                    let lock_icon = if layer.locked {
-                                        ic::LOCK_SIMPLE
-                                    } else {
-                                        ic::LOCK_SIMPLE_OPEN
-                                    };
-                                    if theme::icon_button(ui, lock_icon, "Toggle lock").clicked() {
+                                    let lock = if layer.locked { ic::LOCK_SIMPLE } else { ic::LOCK_SIMPLE_OPEN };
+                                    if row_icon(ui, lock, "Toggle lock", loud(layer.locked)).clicked() {
                                         layer.locked = !layer.locked;
                                     }
-                                    // Reference / light-table toggle. Not for a
-                                    // group, which has no drawings to show dim.
-                                    let ref_color = if layer.reference {
-                                        theme::accent()
-                                    } else {
-                                        theme::text_muted()
-                                    };
-                                    if !header
-                                        && ui
-                                        .add(
-                                            egui::Button::new(
-                                                egui::RichText::new(ic::LIGHTBULB)
-                                                    .size(16.0)
-                                                    .color(ref_color),
-                                            )
-                                            .min_size(egui::vec2(30.0, 24.0)),
-                                        )
-                                        .on_hover_text("Light-table reference layer")
-                                        .clicked()
-                                    {
-                                        layer.reference = !layer.reference;
-                                    }
-                                    // Onion skin kept on while another layer is
-                                    // active. Not for a group either.
-                                    let onion_color = if layer.onion {
-                                        theme::accent()
-                                    } else {
-                                        theme::text_muted()
-                                    };
-                                    if !header
-                                        && ui
-                                        .add(
-                                            egui::Button::new(
-                                                egui::RichText::new(ic::CIRCLES_THREE)
-                                                    .size(16.0)
-                                                    .color(onion_color),
-                                            )
-                                            .min_size(egui::vec2(30.0, 24.0)),
-                                        )
-                                        .on_hover_text(layer_onion_tip(layer.onion))
-                                        .clicked()
-                                    {
-                                        layer.onion = !layer.onion;
+                                    // The light table, and onion skin kept on
+                                    // while another layer is active. Not for a
+                                    // group, which has no drawings of its own.
+                                    if !header {
+                                        let lit = |on: bool| if on { theme::accent() } else { theme::text_muted() };
+                                        if row_icon(ui, ic::LIGHTBULB, "Light-table reference layer", lit(layer.reference))
+                                            .clicked()
+                                        {
+                                            layer.reference = !layer.reference;
+                                        }
+                                        if row_icon(ui, ic::CIRCLES_THREE, layer_onion_tip(layer.onion), lit(layer.onion))
+                                            .clicked()
+                                        {
+                                            layer.onion = !layer.onion;
+                                        }
                                     }
                                     // Name: click selects, double-click renames inline.
                                     let editing = matches!(rename.as_ref(), Some(r) if r.index == i);
@@ -4910,13 +5075,28 @@ fn layers_content(state: &mut AppState, ui: &mut egui::Ui) {
                                         let (show_lock, lock_w) = fits(layer.alpha_lock, ic::CHECKERBOARD);
                                         let blends = layer.blend != BlendMode::Normal && !layer.is_group();
                                         let (show_blend, blend_w) = fits(blends, blend_icon(layer.blend));
-                                        let name_w = (room - badge_w - lock_w - blend_w - ROW_DOTS_W - gap).max(0.0);
+                                        // What it is linked to, above the list
+                                        // for the active layer, is one mark here.
+                                        let lines = layer.lines_from.and_then(|s| names.get(s));
+                                        let links: Vec<String> = [
+                                            lines.map(|n| format!("Fills stop at {n}'s lines")),
+                                            key_links[i].map(|s| format!("Key jumps also stop at {}'s drawings", names[s])),
+                                        ]
+                                        .into_iter()
+                                        .flatten()
+                                        .collect();
+                                        let (show_links, links_w) = fits(!links.is_empty(), ic::LINK_SIMPLE);
+                                        let name_w =
+                                            (room - badge_w - lock_w - blend_w - links_w - ROW_DOTS_W - gap).max(0.0);
                                         let mut tip = format!("{}\nDouble-click to rename, drag to reorder", layer.name);
                                         if layer.alpha_lock && !show_lock {
                                             tip.push_str("\nAlpha locked");
                                         }
                                         if blends && !show_blend {
                                             tip.push_str(&format!("\nBlend mode: {}", layer.blend.label()));
+                                        }
+                                        if !show_links {
+                                            links.iter().for_each(|l| tip.push_str(&format!("\n{l}")));
                                         }
                                         let resp = ui
                                             .scope(|ui| {
@@ -4946,6 +5126,14 @@ fn layers_content(state: &mut AppState, ui: &mut egui::Ui) {
                                             } else {
                                                 select = Some(i);
                                             }
+                                        }
+                                        if show_links {
+                                            ui.label(
+                                                egui::RichText::new(ic::LINK_SIMPLE)
+                                                    .size(ROW_MARK_SIZE)
+                                                    .color(theme::text_muted()),
+                                            )
+                                            .on_hover_text(links.join("\n"));
                                         }
                                         if show_lock {
                                             ui.label(
@@ -5007,89 +5195,6 @@ fn layers_content(state: &mut AppState, ui: &mut egui::Ui) {
                                         }
                                     }
                                 });
-                                // Flood fill on this layer reads its boundaries from
-                                // the linked layer — line art above, colour below.
-                                // Both dropdowns end where the cleanup
-                                // button starts, so they line up.
-                                let combo_w = |ui: &egui::Ui| (ui.available_width() - ui.spacing().item_spacing.x - 36.0).max(48.0);
-                                if !header {
-                                    ui.horizontal(|ui| {
-                                        row_caption(ui, "lines from");
-                                        let current = match layer.lines_from {
-                                            Some(s) => names.get(s).map(String::as_str).unwrap_or("—"),
-                                            None => "— none —",
-                                        };
-                                        let w = combo_w(ui);
-                                        ui.scope(|ui| {
-                                            ui.set_max_width(w);
-                                            egui::ComboBox::from_id_salt(("lines_from", i))
-                                                .selected_text(egui::RichText::new(current).size(11.0))
-                                                .width(w)
-                                                .truncate()
-                                                .show_ui(ui, |ui| {
-                                                    ui.selectable_value(&mut layer.lines_from, None, "— none —");
-                                                    for (j, name) in names.iter().enumerate() {
-                                                        if j == i || headers[j] {
-                                                            continue;
-                                                        }
-                                                        ui.selectable_value(&mut layer.lines_from, Some(j), name);
-                                                    }
-                                                });
-                                        });
-                                    })
-                                    .response
-                                    .on_hover_text(
-                                        "Flood fill on this layer stops at the linked layer's strokes, \
-                                         so colour can be painted under line art.",
-                                    );
-                                    // Key jumps on this layer also stop at the
-                                    // linked layer's drawings; the button adds a
-                                    // layer over this one, already linked to it.
-                                    ui.horizontal(|ui| {
-                                        row_caption(ui, "keys with");
-                                        let current = key_links[i].map_or("— none —", |s| names[s].as_str());
-                                        let mut link = key_links[i].map(|s| uids[s]);
-                                        let was = link;
-                                        let w = combo_w(ui);
-                                        ui.scope(|ui| {
-                                            ui.set_max_width(w);
-                                            egui::ComboBox::from_id_salt(("keys_with", i))
-                                                .selected_text(egui::RichText::new(current).size(11.0))
-                                                .width(w)
-                                                .truncate()
-                                                .show_ui(ui, |ui| {
-                                                    ui.selectable_value(&mut link, None, "— none —");
-                                                    // Top of the stack first, as the panel lists them.
-                                                    for j in (0..names.len()).rev() {
-                                                        if j == i || headers[j] {
-                                                            continue;
-                                                        }
-                                                        ui.selectable_value(&mut link, Some(uids[j]), &names[j]);
-                                                    }
-                                                })
-                                        })
-                                        .inner
-                                        .response
-                                            .on_hover_text(
-                                                "Shift+A / Shift+S, the jump buttons and the wheel on this \
-                                                 layer also stop at that layer's drawings — for redrawing a \
-                                                 rough on a layer over it",
-                                            );
-                                        if link != was {
-                                            set_key_link = Some((i, link));
-                                        }
-                                        if theme::icon_button(
-                                            ui,
-                                            ic::STACK_PLUS,
-                                            "New cleanup layer: a layer over this one to redraw it on, \
-                                             its key jumps following this layer's drawings",
-                                        )
-                                        .clicked()
-                                        {
-                                            cleanup_of = Some(i);
-                                        }
-                                    });
-                                }
                             })
                             .response;
                         if wheel.is_some() && ui.rect_contains_pointer(row.rect) {
@@ -5217,14 +5322,6 @@ fn layers_content(state: &mut AppState, ui: &mut egui::Ui) {
                 state.project.current_layer = i;
                 state.selected_layers.clear();
             }
-            if let Some((i, uid)) = set_key_link {
-                if let Some(l) = state.project.layers.get_mut(i) {
-                    l.keys_from = uid;
-                }
-            }
-            if let Some(i) = cleanup_of {
-                state.add_cleanup_layer(i);
-            }
             if let Some((i, v)) = row_opacity {
                 state.set_layer_opacity(i, v);
             }
@@ -5294,7 +5391,17 @@ fn layers_content(state: &mut AppState, ui: &mut egui::Ui) {
 /// The Layers panel's Transform section: the active layer's pose, its
 /// transform keys and their ease.
 fn layer_transform_section(state: &mut AppState, ui: &mut egui::Ui) {
-    ui.checkbox(&mut state.layer_xform, "Transform mode");
+    let toggle = combo_text(state, Action::LayerTransformToggle);
+    ui.horizontal(|ui| {
+        ui.checkbox(&mut state.layer_xform, "Transform mode");
+        help_mark(
+            ui,
+            &format!(
+                "In transform mode ({toggle}) your canvas gesture keys act on the active layer: pan \
+                 moves it, zoom scales it, rotate turns it."
+            ),
+        );
+    });
     ui.checkbox(&mut state.auto_key_transform, "Auto-key transform")
         .on_hover_text(
             "Moving, scaling or rotating the active layer sets a \
@@ -5303,14 +5410,6 @@ fn layer_transform_section(state: &mut AppState, ui: &mut egui::Ui) {
              frame.\n\nOff (default): the layer moves as a whole until \
              you add a key yourself.",
         );
-    let toggle = combo_text(state, Action::LayerTransformToggle);
-    ui.label(
-        egui::RichText::new(format!(
-            "Toggle ({toggle}), then drag with your canvas gesture keys: zoom-key = scale, pan-key = move, rotate-key = rotate the active layer.",
-        ))
-        .color(theme::text_muted())
-        .size(10.5),
-    );
     ui.add_space(4.0);
 
     let cf = state.project.current_frame;
@@ -5319,13 +5418,11 @@ fn layer_transform_section(state: &mut AppState, ui: &mut egui::Ui) {
     if state.project.is_group(li) {
         let n = state.project.children(li).len();
         let what = if n == 1 { "layer" } else { "layers" };
-        ui.label(
-            egui::RichText::new(format!(
-                "Moves, turns and scales its {n} {what} together, about their middle. \
-                 Keyed layers move on every frame — or, with auto-key, get a key here."
-            ))
-            .color(theme::text_muted())
-            .size(11.0),
+        help_line(
+            ui,
+            &format!("Moves its {n} {what} together"),
+            "Moves, turns and scales the group's layers together, about their middle. Keyed layers \
+             move on every frame — or, with auto-key, get a key here.",
         );
         return;
     }
@@ -5577,6 +5674,14 @@ fn xsheet_content(state: &mut AppState, ui: &mut egui::Ui) {
             // group's own column carries its name and no cells, its layers'
             // columns follow it marked, and a folded group's are left out.
             let cols: Vec<usize> = state.project.panel_rows().into_iter().rev().collect();
+            // Each drawing by its number on its layer, as the Timeline has it.
+            let numbers: Vec<std::collections::HashMap<crate::doc::layer::CellId, usize>> = cols
+                .iter()
+                .map(|&li| state.numbered_drawings(li).into_iter().enumerate().map(|(i, id)| (id, i + 1)).collect())
+                .collect();
+            // Whether each column is holding a drawing, going down the sheet.
+            let mut held = vec![false; cols.len()];
+            let mut unread = false;
 
             // The sheet takes the panel's height, whatever the frame and
             // layer counts. Sized to its rows, every frame added grew the
@@ -5592,7 +5697,7 @@ fn xsheet_content(state: &mut AppState, ui: &mut egui::Ui) {
                     // its columns add up to, which stops short of the panel
                     // edge when there are few layers.
                     egui::Grid::new("xsheet_grid")
-                        .min_col_width(28.0)
+                        .min_col_width(XSHEET_COL_W)
                         .show(ui, |ui| {
                             ui.label(egui::RichText::new("Fr").color(theme::text_muted()).strong());
                             for &li in &cols {
@@ -5641,7 +5746,7 @@ fn xsheet_content(state: &mut AppState, ui: &mut egui::Ui) {
                                         ui.data_mut(|d| d.insert_temp(mem_id, f));
                                     }
                                 }
-                                for &li in &cols {
+                                for (k, &li) in cols.iter().enumerate() {
                                     if state.project.is_group(li) {
                                         ui.label("");
                                         continue;
@@ -5649,8 +5754,16 @@ fn xsheet_content(state: &mut AppState, ui: &mut egui::Ui) {
                                     let cell = state.project.layers[li].exposures[f];
                                     let active_l = li == state.project.current_layer;
                                     let label = match cell {
-                                        Some(id) => format!("{id}"),
-                                        None => "·".to_string(),
+                                        Some(id) => {
+                                            let blank = state.cell_is_blank(id);
+                                            unread |= blank.is_none();
+                                            held[k] = blank != Some(true);
+                                            match numbers[k].get(&id) {
+                                                Some(n) if held[k] => n.to_string(),
+                                                _ => "×".to_string(),
+                                            }
+                                        }
+                                        None => String::new(),
                                     };
                                     // The sheet is frames × layers, so unlike the
                                     // frame strip it can show every layer's
@@ -5661,7 +5774,18 @@ fn xsheet_content(state: &mut AppState, ui: &mut egui::Ui) {
                                         label
                                     };
                                     let selected = active_f && active_l;
-                                    let resp = ui.selectable_label(selected, label);
+                                    let size = egui::vec2(XSHEET_COL_W, ui.spacing().interact_size.y);
+                                    let resp = ui.add_sized(size, egui::SelectableLabel::new(selected, label));
+                                    if cell.is_none() && held[k] {
+                                        // Through the space between the rows
+                                        // too, so a hold reads as one line.
+                                        let reach = ui.spacing().item_spacing.y * 0.5;
+                                        ui.painter().vline(
+                                            resp.rect.center().x,
+                                            resp.rect.y_range().expand(reach),
+                                            Stroke::new(1.0, theme::text_muted().gamma_multiply(0.6)),
+                                        );
+                                    }
                                     if resp.clicked() {
                                         state.project.current_frame = f;
                                         state.project.current_layer = li;
@@ -5671,8 +5795,14 @@ fn xsheet_content(state: &mut AppState, ui: &mut egui::Ui) {
                             }
                         });
                 });
+            if unread {
+                ui.ctx().request_repaint();
+            }
     }
 }
+
+/// How wide a slot of the X-sheet is: the whole of it takes the click.
+const XSHEET_COL_W: f32 = 28.0;
 
 /// Brush shape, response and smoothing.
 ///
@@ -5946,14 +6076,12 @@ const PIE_PICKER_W: f32 = 112.0;
 /// to add one, and the two that fill themselves come last.
 fn settings_pies(state: &mut AppState, ui: &mut egui::Ui) {
     use crate::input::pie::{PieId, CUSTOM_PIES, WEDGES};
-    ui.label(
-        egui::RichText::new(
-            "Hold a pie's key to open it at the pen, aim and let go. A quick tap leaves it open \
-             for a click. Click a pie's name to rename it. A mouse or pen button can open one \
-             too, under Input.",
-        )
-        .color(theme::text_muted())
-        .size(11.0),
+    help_line(
+        ui,
+        "Hold a pie's key to open it at the pen, aim and let go",
+        "Hold a pie's key to open it at the pen, aim and let go. A quick tap leaves it open for a \
+         click.\n\nClick a pie's name to rename it. A mouse or pen button can open one too, under \
+         Input.",
     );
     let mut pies: Vec<PieId> = PieId::EDITABLE.into_iter().filter(|&p| state.shortcuts.pie_exists(p)).collect();
     pies.extend(state.shortcuts.custom_pies());
@@ -6355,15 +6483,12 @@ fn settings_keys(
             if !held.is_empty() {
                 ui.add_space(8.0);
                 theme::section_header(ui, ic::HAND_GRABBING, KeyGroup::Held.label());
-            ui.label(
-                egui::RichText::new(
-                    "Hold these while a drag on the canvas starts. A key, a \
-                     combo, or bare Shift / Ctrl / Alt; letting go ends the \
-                     gesture.",
-                )
-                .color(theme::text_muted())
-                .size(11.0),
-            );
+                help_line(
+                    ui,
+                    "Hold these while a drag on the canvas starts",
+                    "Hold one while a drag on the canvas starts; letting go ends the gesture. It can \
+                     be a key, a combo, or bare Shift, Ctrl or Alt.",
+                );
                 egui::Grid::new("holds_grid")
                     .num_columns(4)
                     .striped(true)
@@ -6521,13 +6646,11 @@ fn tool_adjust_rows(state: &mut AppState, ui: &mut egui::Ui) {
     use crate::input::button_drag::{AdjustMap, AdjustTool};
     ui.add_space(8.0);
     theme::section_header(ui, ic::SLIDERS, "Tool adjust");
-    ui.label(
-        egui::RichText::new(
-            "What an Adjust tool drag moves, for each tool: a mouse button set to Adjust \
-             tool, or the Canvas: adjust tool hold.",
-        )
-        .color(theme::text_muted())
-        .size(11.0),
+    help_line(
+        ui,
+        "What an Adjust tool drag moves, for each tool",
+        "What an Adjust tool drag moves, for each tool. That is a drag with a mouse button set to \
+         Adjust tool, or while the Canvas: adjust tool key is held.",
     );
     egui::Grid::new("tool_adjust_grid")
         .num_columns(3)
@@ -6577,13 +6700,11 @@ fn wheel_rows(state: &mut AppState, ui: &mut egui::Ui) {
     use crate::input::shortcuts::{WheelAction, WheelSlot};
     ui.add_space(8.0);
     theme::section_header(ui, ic::MOUSE_SCROLL, "Mouse wheel");
-    ui.label(
-        egui::RichText::new(
-            "Over the canvas, the Timeline and the mini timeline. Two modifiers at once do \
-             nothing.",
-        )
-        .color(theme::text_muted())
-        .size(11.0),
+    help_line(
+        ui,
+        "Over the canvas and the timelines",
+        "What the wheel does over the canvas, the Timeline and the mini timeline. With two \
+         modifiers held at once it does nothing.",
     );
     egui::Grid::new("wheel_grid")
         .num_columns(2)
@@ -6712,14 +6833,10 @@ pub(crate) fn floating_frame() -> Frame {
         .shadow(theme::window_shadow())
 }
 
-/// Perspective tool options: the switches every grid shares, and the grid
-/// list. A grid's own settings open in a window from its row — see
-/// [`grid_settings_window`] — so the list stays short enough to work from.
-fn perspective_options(state: &mut AppState, ui: &mut egui::Ui) {
-    use crate::tools::perspective::{GridKind, PerspectiveGrid, Preset};
-
-    // How to handle the active guide on the canvas, in its own terms.
-    let hint = match state.perspective.active_grid().map(|g| g.kind) {
+/// How to handle the active guide on the canvas, in its own terms.
+fn guide_hint(kind: Option<crate::tools::perspective::GridKind>) -> &'static str {
+    use crate::tools::perspective::GridKind;
+    match kind {
         Some(GridKind::Ruler | GridKind::Parallel) => {
             "Drag an end to turn or stretch it, the line to move it. Hold Shift once \
              dragging: it turns in 15° steps."
@@ -6764,12 +6881,17 @@ fn perspective_options(state: &mut AppState, ui: &mut egui::Ui) {
              inside to move. Hold Shift once dragging: turns go in 15° steps, the rest \
              straight across or down."
         }
-    };
-    ui.label(
-        egui::RichText::new(hint)
-        .color(theme::text_muted())
-        .size(11.0),
-    );
+    }
+}
+
+/// Perspective tool options: the switches every grid shares, and the grid
+/// list. A grid's own settings open in a window from its row — see
+/// [`grid_settings_window`] — so the list stays short enough to work from.
+fn perspective_options(state: &mut AppState, ui: &mut egui::Ui) {
+    use crate::tools::perspective::{GridKind, PerspectiveGrid, Preset};
+
+    let hint = guide_hint(state.perspective.active_grid().map(|g| g.kind));
+    help_line(ui, "How to move and shape it", hint);
     let show = combo_text(state, Action::TogglePerspectiveGrid);
     let snap = combo_text(state, Action::TogglePerspectiveSnap);
     ui.checkbox(&mut state.perspective.show, format!("Show grids with every tool ({show})"));
@@ -7686,9 +7808,7 @@ fn liquify_options(state: &mut AppState, ui: &mut egui::Ui) {
          tears at the edge. Needs a selection; without one the whole drawing warps.",
     );
     ui.checkbox(&mut state.brush.liquify_mesh, "Show mesh");
-    ui.checkbox(&mut state.sel_all_frames, "All frames").on_hover_text(
-        "When the warp is applied, apply the same warp to every drawing on this layer.",
-    );
+    reach_row(state, ui, "The warp shows on this frame as you push. The rest take it when it is applied.");
     ui.horizontal(|ui| {
         let live = state.liquify.is_some();
         if ui.add_enabled(live, egui::Button::new("Apply (Enter)")).clicked() {
@@ -7698,15 +7818,13 @@ fn liquify_options(state: &mut AppState, ui: &mut egui::Ui) {
             state.cancel_liquify();
         }
     });
-    ui.label(
-        egui::RichText::new(
-            "Drag on the drawing to push its pixels, inside the selection if there \
-             is one. Every pass reads the drawing as it was, so lines stay sharp. \
-             Ctrl+Z takes back a stroke; the warp lands when you press Enter or \
-             change tool, frame or layer.",
-        )
-        .color(theme::text_muted())
-        .size(11.0),
+    help_line(
+        ui,
+        "Drag on the drawing to push it",
+        "Drag on the drawing to push its pixels, inside the selection if there is one. Every pass \
+         reads the drawing as it was, so lines stay sharp.\n\nWith several layers picked, all of \
+         them follow. With symmetry on, every copy pushes too.\n\nCtrl+Z takes back a stroke. The \
+         warp lands when you press Enter or change tool, frame or layer.",
     );
 }
 
@@ -7756,25 +7874,12 @@ fn selection_options(state: &mut AppState, ui: &mut egui::Ui) {
             }
         }
     });
-    ui.checkbox(&mut state.sel_all_frames, "All frames").on_hover_text(
-        "Moving, scaling or rotating the selection lands on every drawing on this \
-         layer — on each picked layer — through the same selection. Draw it around \
-         the object's whole path — onion skin shows where it goes.",
+    reach_row(
+        state,
+        ui,
+        "Moving, scaling, turning or flipping the selection lands on each of them, through the \
+         same selection: draw it round the object's whole path. Onion skin shows where it goes.",
     );
-    let layers = state.sel_layers();
-    if state.sel_all_frames {
-        let n: usize = layers.iter().map(|&li| state.layer_drawings(li).len()).sum();
-        let what = if n == 1 { "drawing" } else { "drawings" };
-        let on = match layers.len() {
-            0 | 1 => "on this layer".to_owned(),
-            k => format!("on {k} layers"),
-        };
-        ui.label(
-            egui::RichText::new(format!("Applies to {n} {what} {on}"))
-                .color(theme::text_muted())
-                .size(11.0),
-        );
-    }
     ui.horizontal(|ui| {
         let all = tip(state, Action::SelectAll, "Select all");
         if theme::icon_button(ui, ic::SELECTION_ALL, &all).clicked() {
@@ -7843,18 +7948,17 @@ fn selection_options(state: &mut AppState, ui: &mut egui::Ui) {
     let cut = combo_text(state, Action::SelectionCut);
     let copy = combo_text(state, Action::SelectionCopy);
     let paste = combo_text(state, Action::SelectionPaste);
-    ui.label(
-        egui::RichText::new(format!(
-            "Every stroke and fill stays inside the selection. Drag inside it to \
-             move the pixels (Shift once dragging: straight across or down), or \
-             nudge with the arrow keys; Enter puts them down. \
-             On a handle, Shift keeps proportions and Alt scales from the centre. \
-             {del} erases inside it - {cut} / {copy} / {paste} move it between \
-             frames and layers. With several layers picked, all of it works on \
-             each of them.",
-        ))
-        .color(theme::text_muted())
-        .size(11.0),
+    help_line(
+        ui,
+        "Drag inside it to move the pixels",
+        &format!(
+            "Every stroke and fill stays inside the selection.\n\n\
+             Drag inside it to move the pixels (Shift once dragging: straight across or down), or \
+             nudge with the arrow keys; Enter puts them down. On a handle, Shift keeps proportions \
+             and Alt scales from the centre.\n\n\
+             {del} erases inside it. {cut} / {copy} / {paste} move it between frames and layers. With \
+             several layers picked, all of it works on each of them.",
+        ),
     );
 }
 
@@ -7924,11 +8028,73 @@ const ORIENT_ART: [(crate::doc::orient::Orient, Action, &str, &str); 5] = {
 fn orient_scope(state: &AppState) -> &'static str {
     let bounded = state.sel_mask.as_ref().is_some_and(|m| m.outside == 0 && !m.is_all());
     if state.selection.is_some() || bounded {
-        "the selection, about its centre"
-    } else if state.sel_all_frames {
-        "every drawing on this layer, about the canvas centre"
-    } else {
-        "this drawing, about the canvas centre"
+        return "the selection, about its centre";
+    }
+    match state.reach {
+        Reach::This => "this drawing, about the canvas centre",
+        Reach::Picked => "this drawing and the picked ones, about the canvas centre",
+        Reach::All => "every drawing on this layer, about the canvas centre",
+    }
+}
+
+/// The line under the choice of drawings: how many an edit changes now, and
+/// whether that needs a second look.
+fn reach_line(n: &crate::app::reach::ReachCount, reach: Reach) -> (String, bool) {
+    if reach == Reach::Picked && n.picked == 0 {
+        return ("None picked in the Timeline yet".into(), false);
+    }
+    let drawings = match n.drawings {
+        0 => return ("No drawing here".into(), false),
+        1 => "1 drawing".to_owned(),
+        k => format!("{k} drawings"),
+    };
+    if n.reused > 0 {
+        return (format!("Applies to {drawings}, {} used elsewhere", n.reused), true);
+    }
+    match n.layers {
+        0 | 1 => (format!("Applies to {drawings}"), false),
+        k => (format!("Applies to {drawings} on {k} layers"), false),
+    }
+}
+
+/// Which drawings an edit lands on: this frame's, the ones picked in the
+/// Timeline with it, or every one on the layer. And how many that comes to,
+/// on one line whatever it has to say, so nothing under it moves. `note` is
+/// what the edit in question does with them.
+fn reach_row(state: &mut AppState, ui: &mut egui::Ui, note: &str) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        ui.label("Apply to").on_hover_text(note);
+        for (reach, text, tip) in [
+            (Reach::This, "This", "The drawing on this frame, on each layer picked in the Layers panel"),
+            (
+                Reach::Picked,
+                "Picked",
+                "This drawing and the ones picked in the Timeline, on any layer: click one there, \
+                 Shift+click for a run, Ctrl+click to add or drop one, or drag a box over them. They stay \
+                 picked while you work here.",
+            ),
+            (Reach::All, "All", "Every drawing on this layer, or on each layer picked in the Layers panel"),
+        ] {
+            if ui
+                .selectable_label(state.reach == reach, text)
+                .on_hover_text(format!("{tip}.\n\n{note}"))
+                .clicked()
+            {
+                state.reach = reach;
+            }
+        }
+    });
+    let n = state.reach_count();
+    let (text, warn) = reach_line(&n, state.reach);
+    let color = if warn { theme::warn() } else { theme::text_muted() };
+    let line = ui.add(egui::Label::new(egui::RichText::new(text).color(color).size(11.0)).truncate());
+    if warn {
+        line.on_hover_text(
+            "A picked drawing is also used on frames you didn't pick, and it changes there too: \
+             they are one drawing. To change it here alone, right-click it in the Timeline and \
+             choose Make independent first.",
+        );
     }
 }
 
@@ -8380,8 +8546,14 @@ fn paint_canvas(state: &AppState, ui: &mut egui::Ui, rect: Rect) -> egui::layers
         .liquify
         .as_ref()
         .filter(|_| state.tool == ActiveTool::Liquify && state.brush.liquify_mesh)
-        .map(|l| &l.field)
     {
+        // On the drawing the warp is painted on, which another picked layer's
+        // can be.
+        let (f, on) = (&f.field, f.placement);
+        let cell_to_screen = |u: f32, v: f32| -> egui::Pos2 {
+            let (dx, dy) = on.xf.cell_to_doc(u, v, on.cw as f32, on.ch as f32, on.pw, on.ph);
+            xf.doc_to_screen(dx, dy)
+        };
         let step = crate::tools::liquify::STEP as f32;
         let span = (cell_to_screen(step, 0.0) - cell_to_screen(0.0, 0.0)).length().max(1e-3);
         let every = ((12.0 / span).ceil() as usize)
@@ -8651,24 +8823,21 @@ fn paint_canvas(state: &AppState, ui: &mut egui::Ui, rect: Rect) -> egui::layers
     }
 
     // A mirrored view is easy to forget and expensive to forget: you can draw a
-    // whole scene backwards. Say so, always, in the corner of the canvas.
+    // whole scene backwards. Say so, always. And on a hold, whose drawing a
+    // stroke changes: an earlier frame's, which nothing else shows.
+    let mut chips: Vec<(String, Color32, Color32)> = Vec::new();
     if state.view.flip_x || state.view.flip_y {
         let axes = match (state.view.flip_x, state.view.flip_y) {
             (true, true) => "FLIPPED H+V",
             (true, false) => "FLIPPED H",
             _ => "FLIPPED V",
         };
-        let at = rect.left_top() + Vec2::new(10.0, 8.0);
-        let galley = painter.layout_no_wrap(
-            axes.to_owned(),
-            egui::FontId::proportional(11.0),
-            Color32::from_rgb(20, 20, 24),
-        );
-        let pad = Vec2::new(6.0, 3.0);
-        let chip = Rect::from_min_size(at, galley.size() + pad * 2.0);
-        painter.rect_filled(chip, 3.0, Color32::from_rgb(255, 190, 90));
-        painter.galley(at + pad, galley, Color32::PLACEHOLDER);
+        chips.push((axes.to_owned(), Color32::from_rgb(255, 190, 90), Color32::from_rgb(20, 20, 24)));
     }
+    if let Some(note) = state.stroke_note() {
+        chips.push((note, theme::premul(0, 0, 0, 170), Color32::WHITE));
+    }
+    canvas_chips(&painter, rect, chips);
 
     if state.show_camera_guide {
         if state.dim_outside_camera {
@@ -10158,6 +10327,25 @@ fn draw_readout(painter: &egui::Painter, pos: egui::Pos2, text: String) {
     painter.galley(at, galley, Color32::WHITE);
 }
 
+/// Notes about the canvas, side by side at the middle of its top edge: the
+/// menu bar and the panels cover the corners. Text, fill and ink of each.
+fn canvas_chips(painter: &egui::Painter, rect: Rect, chips: Vec<(String, Color32, Color32)>) {
+    const GAP: f32 = 6.0;
+    let pad = Vec2::new(6.0, 3.0);
+    let laid: Vec<_> = chips
+        .into_iter()
+        .map(|(text, fill, ink)| (painter.layout_no_wrap(text, egui::FontId::proportional(11.0), ink), fill, ink))
+        .collect();
+    let width: f32 = laid.iter().map(|(g, ..)| g.size().x + 2.0 * pad.x + GAP).sum::<f32>() - GAP;
+    let mut at = egui::pos2(rect.center().x - width * 0.5, rect.top() + 8.0);
+    for (galley, fill, ink) in laid {
+        let chip = Rect::from_min_size(at, galley.size() + pad * 2.0);
+        painter.rect_filled(chip, 3.0, fill);
+        painter.galley(at + pad, galley, ink);
+        at.x = chip.right() + GAP;
+    }
+}
+
 /// The swatch pie around the press: the pinned swatches in two rings, the one
 /// under the pen pulled out, and the current colour in the cancel spot, so
 /// letting go there reads as "keep this one". On the foreground layer, above
@@ -10174,7 +10362,7 @@ fn draw_swatch_pie(
         egui::Order::Foreground,
         egui::Id::new("swatch_pie"),
     ));
-    let c = d.anchor;
+    let c = d.ring.centre;
     let (inner, outer) = pie_rings(palette.len(), cap);
     let edge = if outer > 0 { PIE_OUTER } else { PIE_RING };
     painter.circle_filled(c, edge + 4.0, theme::premul(20, 20, 22, 210));
@@ -10266,7 +10454,7 @@ fn draw_pie(state: &AppState, ctx: &egui::Context, p: &crate::app::PieOpen) {
     use crate::input::pie::{wedge_dir, PIE_LABEL_R, PIE_RIM, WEDGES};
     use button_drag::PIE_HOLE;
     let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("pie_ring")));
-    let c = p.anchor;
+    let c = p.aim.centre;
     let items = state.pie_items(p.id);
     let step = std::f32::consts::TAU / WEDGES as f32;
     painter.circle_filled(c, PIE_RIM, theme::bg_panel());
@@ -10507,7 +10695,7 @@ fn draw_tool_cursor(state: &AppState, ui: &egui::Ui, canvas_rect: Rect, pos: egu
     // Symmetry: a faint brush where each copy will land.
     let copies_paint = matches!(
         state.tool,
-        ActiveTool::Pen(_) | ActiveTool::Eraser | ActiveTool::Shape | ActiveTool::Fill
+        ActiveTool::Pen(_) | ActiveTool::Eraser | ActiveTool::Shape | ActiveTool::Fill | ActiveTool::Liquify
     );
     if state.symmetry.on() && copies_paint {
         let layer_scale = state
@@ -10519,6 +10707,7 @@ fn draw_tool_cursor(state: &AppState, ui: &egui::Ui, canvas_rect: Rect, pos: egu
                 let pressure = state.pen.current_pressure().unwrap_or(1.0);
                 (state.effective_radius() * state.brush.size.apply(pressure) * scale * layer_scale).max(2.0)
             }
+            ActiveTool::Liquify => (state.effective_radius() * scale * layer_scale).max(2.0),
             _ => 3.0,
         };
         let (dx, dy) = xf.screen_to_doc(pos);
@@ -10998,6 +11187,14 @@ fn menu_window(state: &mut AppState, ctx: &egui::Context) {
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
                 title_menu(state, ctx, ui);
+                // The link with Krita works by itself, so it is easy to
+                // forget it is on: while it is, the bar says so.
+                if state.krita_linked() {
+                    let mark = egui::RichText::new(theme::icon_text(ic::LINK_SIMPLE, "Krita")).color(theme::accent());
+                    ui.menu_button(mark, |ui| krita_menu(state, ui))
+                        .response
+                        .on_hover_text("Linked to Krita: a save there comes back here");
+                }
                 ui.separator();
                 let mt = tip(state, Action::TogglePanels, "Toggle panels");
                 if theme::icon_button(ui, ic::SIDEBAR_SIMPLE, &mt).clicked() {
@@ -11029,88 +11226,29 @@ fn menu_window(state: &mut AppState, ctx: &egui::Context) {
         });
 }
 
+/// A line of a menu: its icon, its name, and `key`'s combo at the right edge.
+fn menu_item(state: &AppState, icon: &str, label: &str, key: Option<Action>) -> egui::Button<'static> {
+    let b = egui::Button::new(theme::icon_text(icon, label));
+    match key.map(|a| combo_text(state, a)).filter(|t| !t.is_empty()) {
+        Some(t) => b.shortcut_text(t),
+        None => b,
+    }
+}
+
+/// A line of a menu that runs `action`, greyed while it can't.
+fn menu_action(state: &mut AppState, ui: &mut egui::Ui, icon: &str, label: &str, action: Action, tip: &str) {
+    let ready = state.action_ready(action);
+    let resp = ui.add_enabled(ready, menu_item(state, icon, label, Some(action)));
+    let resp = if tip.is_empty() { resp } else { resp.on_hover_text(tip) };
+    if resp.clicked() {
+        state.dispatch(action);
+        ui.close_menu();
+    }
+}
+
 fn title_menu(state: &mut AppState, ctx: &egui::Context, ui: &mut egui::Ui) {
     let n_conflicts = state.shortcuts.conflict_count();
-    let edit = ui.menu_button(theme::icon_text(ic::PENCIL_SIMPLE, "Edit"), |ui| {
-        let can_undo = state.history.can_undo();
-        let can_redo = state.history.can_redo();
-        let undo_label = format!(
-            "Undo    {}",
-            state
-                .shortcuts
-                .get(Action::Undo)
-                .map(|c| c.display())
-                .unwrap_or_default()
-        );
-        let redo_label = format!(
-            "Redo    {}",
-            state
-                .shortcuts
-                .get(Action::Redo)
-                .map(|c| c.display())
-                .unwrap_or_default()
-        );
-        if ui
-            .add_enabled(
-                can_undo,
-                egui::Button::new(theme::icon_text(ic::ARROW_COUNTER_CLOCKWISE, &undo_label)),
-            )
-            .clicked()
-        {
-            state.undo();
-            ui.close_menu();
-        }
-        if ui
-            .add_enabled(
-                can_redo,
-                egui::Button::new(theme::icon_text(ic::ARROW_CLOCKWISE, &redo_label)),
-            )
-            .clicked()
-        {
-            state.redo();
-            ui.close_menu();
-        }
-        ui.separator();
-        ui.menu_button(theme::icon_text(ic::FLIP_HORIZONTAL, "Flip / rotate"), |ui| {
-            let scope = orient_scope(state);
-            for (o, action, icon, name) in ORIENT_ART {
-                let key = state.shortcuts.get(action).map(|c| format!("  ({})", c.display()));
-                if ui
-                    .button(theme::icon_text(icon, &format!("{name}{}", key.unwrap_or_default())))
-                    .on_hover_text(format!("Acts on {scope}"))
-                    .clicked()
-                {
-                    state.orient_art(o);
-                    ui.close_menu();
-                }
-            }
-        });
-        ui.menu_button(theme::icon_text(ic::SQUARE_SPLIT_HORIZONTAL, "Symmetry"), |ui| {
-            symmetry_menu(state, ui);
-        });
-        let recolor = format!("Replace color…    {}", combo_text(state, Action::ReplaceColor));
-        if ui
-            .button(theme::icon_text(ic::PALETTE, recolor.trim_end()))
-            .on_hover_text("Swap one colour for another across drawings")
-            .clicked()
-        {
-            state.open_recolor();
-            ui.close_menu();
-        }
-        ui.separator();
-        let shortcuts = if n_conflicts > 0 {
-            ui.button(
-                egui::RichText::new(theme::icon_text(ic::WARNING, "Settings…")).color(theme::warn()),
-            )
-            .on_hover_text("Some shortcuts clash. They are flagged in the list.")
-        } else {
-            ui.button(theme::icon_text(ic::GEAR, "Settings…"))
-        };
-        if shortcuts.clicked() {
-            state.show_settings = true;
-            ui.close_menu();
-        }
-    });
+    let edit = ui.menu_button(theme::icon_text(ic::PENCIL_SIMPLE, "Edit"), |ui| edit_menu(state, ui, n_conflicts));
     // A clash is easy to make and hard to notice, so the menu that leads to
     // the list says so.
     if n_conflicts > 0 {
@@ -11118,213 +11256,7 @@ fn title_menu(state: &mut AppState, ctx: &egui::Context, ui: &mut egui::Ui) {
         ui.painter()
             .circle_filled(r.right_top() + egui::vec2(-3.0, 3.0), 3.0, theme::warn());
     }
-    ui.menu_button(theme::icon_text(ic::FOLDER, "File"), |ui| {
-        if ui
-            .button(theme::icon_text(ic::FILE_PLUS, "New project…"))
-            .clicked()
-        {
-            state.open_new_project();
-            ui.close_menu();
-        }
-        ui.separator();
-        let open_label = format!("Open project…    {}", combo_text(state, Action::OpenProject));
-        if ui
-            .button(theme::icon_text(ic::FOLDER_OPEN, &open_label))
-            .clicked()
-        {
-            state.request(Pending::Open);
-            ui.close_menu();
-        }
-        // Name the file Save is about to overwrite — it no longer prompts, so
-        // this is where you check what you are clobbering.
-        // A long name is cut in the middle rather than wrapped: the menu
-        // keeps its width and the shortcut stays on the line.
-        let save_label = match state.project_path.as_ref().and_then(|p| p.file_name()) {
-            Some(name) => format!(
-                "Save  {}    {}",
-                ellipsize_middle(&name.to_string_lossy(), 28),
-                combo_text(state, Action::SaveProject)
-            ),
-            None => format!("Save project…    {}", combo_text(state, Action::SaveProject)),
-        };
-        let save = ui.button(theme::icon_text(ic::FLOPPY_DISK, &save_label));
-        let save = match &state.project_path {
-            Some(p) => save.on_hover_text(p.display().to_string()),
-            None => save,
-        };
-        if save.clicked() {
-            state.save_project();
-            ui.close_menu();
-        }
-        let save_as_label = format!(
-            "Save project as…    {}",
-            combo_text(state, Action::SaveProjectAs)
-        );
-        if ui
-            .button(theme::icon_text(ic::FLOPPY_DISK_BACK, &save_as_label))
-            .clicked()
-        {
-            state.save_project_as();
-            ui.close_menu();
-        }
-        ui.separator();
-        if ui
-            .button(theme::icon_text(ic::PAINT_BRUSH, krita_menu_label(state, false)))
-            .on_hover_text(
-                "Opens the project in Krita as an animation. Each time you save \
-                 there, the drawings, timing and layers you changed come back \
-                 here as one undo step.\n\nReference layers and layers named …-x \
-                 stay here; Krita layers named …-x stay in Krita.",
-            )
-            .clicked()
-        {
-            state.edit_in_krita(state.project.current_layer, None);
-            ui.close_menu();
-        }
-        if state.krita_linked()
-            && ui
-                .button(theme::icon_text(ic::LINK_BREAK, "Stop Krita link"))
-                .on_hover_text("Stop bringing Krita saves back here")
-                .clicked()
-        {
-            state.stop_krita_link();
-            ui.close_menu();
-        }
-        let helper_label = if !crate::krita_helper::installed() {
-            "Install Krita helper…"
-        } else if crate::krita_helper::outdated() {
-            "Update Krita helper…"
-        } else {
-            "Reinstall Krita helper…"
-        };
-        if ui
-            .button(theme::icon_text(ic::PUZZLE_PIECE, helper_label))
-            .on_hover_text(
-                "Puts a small plugin in Krita's plugin folder so Send to Krita again \
-                 reloads the file in Krita by itself — no closing and reopening. \
-                 Enable \u{201c}Animator Link\u{201d} in Krita afterwards.",
-            )
-            .clicked()
-        {
-            state.install_krita_helper();
-            ui.close_menu();
-        }
-        if ui
-            .button(theme::icon_text(ic::DOWNLOAD_SIMPLE, "Import Krita brushes…"))
-            .on_hover_text("Copy brushes from your Krita into this app's brush picker")
-            .clicked()
-        {
-            state.open_krita_import();
-            ui.close_menu();
-        }
-        ui.separator();
-        blender_menu(state, ui);
-        ui.separator();
-        if ui
-            .button(theme::icon_text(
-                ic::IMAGE,
-                "Save PNG (current frame)…",
-            ))
-            .clicked()
-        {
-            state.save_frame_png();
-            ui.close_menu();
-        }
-        let copy_label = format!("Copy frame to clipboard    {}", combo_text(state, Action::CopyFrame));
-        if ui
-            .button(theme::icon_text(ic::COPY, &copy_label))
-            .on_hover_text("The current frame as the camera shows it, to paste into another app")
-            .clicked()
-        {
-            state.copy_frame();
-            ui.close_menu();
-        }
-        for (icon, label, kind) in [
-            (ic::IMAGES, "Export PNG sequence…", ExportKind::PngSequence),
-            (ic::FILM_REEL, "Export animated GIF…", ExportKind::Gif),
-            (ic::FILE_IMAGE, "Export animated WebP…", ExportKind::Webp),
-            (ic::FILM_STRIP, "Export MP4…", ExportKind::Mp4),
-            (ic::GRID_FOUR, "Export sprite sheet…", ExportKind::SpriteSheet),
-        ] {
-            if ui.button(theme::icon_text(icon, label)).clicked() {
-                open_export(state, kind);
-                ui.close_menu();
-            }
-        }
-        if ui.button(theme::icon_text(ic::FILE_ARROW_UP, "Export .kra…")).clicked() {
-            state.export_kra();
-            ui.close_menu();
-        }
-        ui.separator();
-        if ui
-            .button(theme::icon_text(
-                ic::ARROW_LINE_DOWN,
-                "Import PNG sequence…",
-            ))
-            .clicked()
-        {
-            state.import_png_sequence();
-            ui.close_menu();
-        }
-        if ui
-            .button(theme::icon_text(ic::IMAGE, "Import image…"))
-            .clicked()
-        {
-            state.import_image();
-            ui.close_menu();
-        }
-        if ui
-            .button(theme::icon_text(
-                ic::CLIPBOARD,
-                "Paste image as background",
-            ))
-            .clicked()
-        {
-            state.paste_image_as_background();
-            ui.close_menu();
-        }
-        if ui
-            .button(theme::icon_text(ic::FILM_REEL, "Import video…"))
-            .clicked()
-        {
-            state.open_video_import();
-            ui.close_menu();
-        }
-        if ui
-            .button(theme::icon_text(ic::FILM_STRIP, "Import GIF…"))
-            .clicked()
-        {
-            state.open_gif_import();
-            ui.close_menu();
-        }
-        if ui
-            .button(theme::icon_text(ic::FILE_IMAGE, "Import WebP…"))
-            .clicked()
-        {
-            state.open_webp_import();
-            ui.close_menu();
-        }
-        if ui
-            .button(theme::icon_text(ic::FILE_ARROW_DOWN, "Import .kra…"))
-            .on_hover_text("Adds the Krita document's paint layers under the active layer")
-            .clicked()
-        {
-            state.import_kra();
-            ui.close_menu();
-        }
-        ui.separator();
-        if ui
-            .button(theme::icon_text(ic::ERASER, "Clear current cell"))
-            .clicked()
-        {
-            state.clear_active();
-            ui.close_menu();
-        }
-        ui.separator();
-        if ui.button(theme::icon_text(ic::SIGN_OUT, "Quit")).clicked() {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-        }
-    });
+    ui.menu_button(theme::icon_text(ic::FOLDER, "File"), |ui| file_menu(state, ctx, ui));
     ui.menu_button(theme::icon_text(ic::SQUARES_FOUR, "Panels"), |ui| {
         for id in PanelId::ALL {
             let (icon, title) = panel_meta(id);
@@ -11352,6 +11284,272 @@ fn title_menu(state: &mut AppState, ctx: &egui::Context, ui: &mut egui::Ui) {
             ui.close_menu();
         }
     });
+}
+
+/// The Edit menu. `n_conflicts`: shortcuts that clash, flagged on Settings.
+fn edit_menu(state: &mut AppState, ui: &mut egui::Ui, n_conflicts: usize) {
+    // One line an item: the menu widens rather than wraps.
+    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+    menu_action(state, ui, ic::ARROW_COUNTER_CLOCKWISE, "Undo", Action::Undo, "");
+    menu_action(state, ui, ic::ARROW_CLOCKWISE, "Redo", Action::Redo, "");
+    ui.separator();
+    let pixels = "The pixels inside the selection";
+    menu_action(state, ui, ic::SCISSORS, "Cut", Action::SelectionCut, pixels);
+    menu_action(state, ui, ic::COPY, "Copy", Action::SelectionCopy, pixels);
+    menu_action(state, ui, ic::CLIPBOARD, "Paste", Action::SelectionPaste, "What was last cut or copied, to place");
+    let whole = "The active layer's whole drawing on this frame";
+    menu_action(state, ui, ic::SCISSORS, "Cut drawing", Action::CellCut, whole);
+    menu_action(state, ui, ic::COPY, "Copy drawing", Action::CellCopy, whole);
+    menu_action(state, ui, ic::CLIPBOARD, "Paste drawing", Action::CellPaste, "As a new drawing on this frame");
+    ui.separator();
+    menu_action(state, ui, ic::SELECTION_ALL, "Select all", Action::SelectAll, "");
+    menu_action(state, ui, ic::SELECTION_INVERSE, "Invert selection", Action::SelectInvert, "");
+    menu_action(state, ui, ic::SELECTION_SLASH, "Deselect", Action::SelectionDeselect, "");
+    ui.separator();
+    menu_action(state, ui, ic::ERASER, "Clear drawing", Action::ClearCell, "Empty the active layer's drawing on this frame");
+    ui.menu_button(theme::icon_text(ic::FLIP_HORIZONTAL, "Flip / rotate"), |ui| {
+        let scope = orient_scope(state);
+        for (o, action, icon, name) in ORIENT_ART {
+            if ui
+                .add(menu_item(state, icon, name, Some(action)))
+                .on_hover_text(format!("Acts on {scope}"))
+                .clicked()
+            {
+                state.orient_art(o);
+                ui.close_menu();
+            }
+        }
+    });
+    ui.menu_button(theme::icon_text(ic::SQUARE_SPLIT_HORIZONTAL, "Symmetry"), |ui| {
+        symmetry_menu(state, ui);
+    });
+    menu_action(
+        state,
+        ui,
+        ic::PALETTE,
+        "Replace color…",
+        Action::ReplaceColor,
+        "Swap one colour for another across drawings",
+    );
+    ui.separator();
+    let settings = if n_conflicts > 0 {
+        ui.button(egui::RichText::new(theme::icon_text(ic::WARNING, "Settings…")).color(theme::warn()))
+            .on_hover_text("Some shortcuts clash. They are flagged in the list.")
+    } else {
+        ui.button(theme::icon_text(ic::GEAR, "Settings…"))
+    };
+    if settings.clicked() {
+        state.show_settings = true;
+        ui.close_menu();
+    }
+}
+
+/// The File menu: the project first, then what comes in and goes out, each
+/// in a submenu of its own.
+fn file_menu(state: &mut AppState, ctx: &egui::Context, ui: &mut egui::Ui) {
+    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+    if ui.button(theme::icon_text(ic::FILE_PLUS, "New project…")).clicked() {
+        state.open_new_project();
+        ui.close_menu();
+    }
+    menu_action(state, ui, ic::FOLDER_OPEN, "Open project…", Action::OpenProject, "");
+    recent_menu(state, ui);
+    ui.separator();
+    // Name the file Save is about to overwrite — it no longer prompts, so
+    // this is where you check what you are clobbering.
+    // A long name is cut in the middle rather than wrapped: the menu
+    // keeps its width and the shortcut stays on the line.
+    let save_label = match state.project_path.as_ref().and_then(|p| p.file_name()) {
+        Some(name) => format!("Save  {}", ellipsize_middle(&name.to_string_lossy(), 28)),
+        None => "Save project…".to_string(),
+    };
+    let save_tip = state.project_path.as_ref().map(|p| p.display().to_string()).unwrap_or_default();
+    menu_action(state, ui, ic::FLOPPY_DISK, &save_label, Action::SaveProject, &save_tip);
+    menu_action(state, ui, ic::FLOPPY_DISK_BACK, "Save project as…", Action::SaveProjectAs, "");
+    ui.separator();
+    ui.menu_button(theme::icon_text(ic::DOWNLOAD_SIMPLE, "Import"), |ui| import_menu(state, ui));
+    ui.menu_button(theme::icon_text(ic::UPLOAD_SIMPLE, "Export"), |ui| export_menu(state, ui));
+    menu_action(
+        state,
+        ui,
+        ic::COPY,
+        "Copy frame to clipboard",
+        Action::CopyFrame,
+        "The current frame as the camera shows it, to paste into another app",
+    );
+    ui.separator();
+    ui.menu_button(theme::icon_text(ic::PAINT_BRUSH, "Krita"), |ui| krita_menu(state, ui));
+    blender_menu(state, ui);
+    ui.separator();
+    if ui.button(theme::icon_text(ic::SIGN_OUT, "Quit")).clicked() {
+        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+    }
+}
+
+/// File ▸ Open recent: the projects opened and saved lately, newest first,
+/// each with the folder it is in. The open one is left out.
+fn recent_menu(state: &mut AppState, ui: &mut egui::Ui) {
+    let open = state.project_path.clone();
+    let recent: Vec<std::path::PathBuf> =
+        state.recent_projects.iter().filter(|p| Some(*p) != open.as_ref()).cloned().collect();
+    ui.add_enabled_ui(!recent.is_empty(), |ui| {
+        ui.menu_button(theme::icon_text(ic::CLOCK_COUNTER_CLOCKWISE, "Open recent"), |ui| {
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+            let part = |p: Option<&std::ffi::OsStr>, max| ellipsize_middle(&p.unwrap_or_default().to_string_lossy(), max);
+            for path in recent {
+                let folder = part(path.parent().and_then(|d| d.file_name()), 24);
+                if ui
+                    .add(egui::Button::new(part(path.file_name(), 36)).shortcut_text(folder))
+                    .on_hover_text(path.display().to_string())
+                    .clicked()
+                {
+                    state.request(Pending::OpenRecent(path));
+                    ui.close_menu();
+                }
+            }
+            ui.separator();
+            if ui.button("Clear list").clicked() {
+                state.recent_projects.clear();
+                ui.close_menu();
+            }
+        });
+    });
+}
+
+/// File ▸ Import: what comes in as a new layer.
+fn import_menu(state: &mut AppState, ui: &mut egui::Ui) {
+    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+    type Run = fn(&mut AppState);
+    let items: [(&str, &str, Run); 5] = [
+        (ic::IMAGE, "Image…", AppState::import_image),
+        (ic::IMAGES, "PNG sequence…", AppState::import_png_sequence),
+        (ic::FILM_REEL, "Video…", AppState::open_video_import),
+        (ic::FILM_STRIP, "Animated GIF…", AppState::open_gif_import),
+        (ic::FILE_IMAGE, "WebP…", AppState::open_webp_import),
+    ];
+    for (icon, label, run) in items {
+        if ui.button(theme::icon_text(icon, label)).clicked() {
+            run(state);
+            ui.close_menu();
+        }
+    }
+    if ui
+        .button(theme::icon_text(ic::FILE_ARROW_DOWN, "Krita document (.kra)…"))
+        .on_hover_text("Its paint layers, under the active layer")
+        .clicked()
+    {
+        state.import_kra();
+        ui.close_menu();
+    }
+    ui.separator();
+    menu_action(
+        state,
+        ui,
+        ic::CLIPBOARD,
+        "Image from the clipboard",
+        Action::PasteImage,
+        "As a background layer under the active one",
+    );
+}
+
+/// File ▸ Export: the frame on screen, and every format an animation goes
+/// out in.
+fn export_menu(state: &mut AppState, ui: &mut egui::Ui) {
+    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+    if ui.button(theme::icon_text(ic::IMAGE, "This frame as a PNG…")).clicked() {
+        state.save_frame_png();
+        ui.close_menu();
+    }
+    ui.separator();
+    for (icon, label, kind) in [
+        (ic::IMAGES, "PNG sequence…", ExportKind::PngSequence),
+        (ic::FILM_REEL, "Animated GIF…", ExportKind::Gif),
+        (ic::FILE_IMAGE, "Animated WebP…", ExportKind::Webp),
+        (ic::FILM_STRIP, "MP4…", ExportKind::Mp4),
+        (ic::GRID_FOUR, "Sprite sheet…", ExportKind::SpriteSheet),
+    ] {
+        if ui.button(theme::icon_text(icon, label)).clicked() {
+            open_export(state, kind);
+            ui.close_menu();
+        }
+    }
+    if ui.button(theme::icon_text(ic::FILE_ARROW_UP, "Krita document (.kra)…")).clicked() {
+        state.export_kra();
+        ui.close_menu();
+    }
+}
+
+/// File ▸ Krita, and the mark on the menu bar while linked: how the link
+/// stands, and what can be done about it.
+fn krita_menu(state: &mut AppState, ui: &mut egui::Ui) {
+    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+    let line = match state.krita_linked_layers() {
+        None => "Not linked".to_string(),
+        Some(names) => {
+            const SHOWN: usize = 4;
+            let more = names.len().saturating_sub(SHOWN);
+            let mut list: Vec<String> = names.iter().take(SHOWN).map(|n| ellipsize_middle(n, 20)).collect();
+            if more > 0 {
+                list.push(format!("{more} more"));
+            }
+            format!("Linked: {}", list.join(", "))
+        }
+    };
+    ui.label(egui::RichText::new(line).small().color(theme::text_muted()));
+    ui.separator();
+    if ui
+        .add_enabled(
+            state.krita_sending().is_none(),
+            egui::Button::new(theme::icon_text(ic::PAINT_BRUSH, krita_menu_label(state, false))),
+        )
+        .on_hover_text(
+            "Opens the project in Krita as an animation. Each time you save \
+             there, the drawings, timing and layers you changed come back \
+             here as one undo step.\n\nReference layers and layers named …-x \
+             stay here; Krita layers named …-x stay in Krita.",
+        )
+        .clicked()
+    {
+        state.edit_in_krita(state.project.current_layer, None);
+        ui.close_menu();
+    }
+    if state.krita_linked()
+        && ui
+            .button(theme::icon_text(ic::LINK_BREAK, "Stop Krita link"))
+            .on_hover_text("Stop bringing Krita saves back here")
+            .clicked()
+    {
+        state.stop_krita_link();
+        ui.close_menu();
+    }
+    ui.separator();
+    let helper_label = if !crate::krita_helper::installed() {
+        "Install Krita helper…"
+    } else if crate::krita_helper::outdated() {
+        "Update Krita helper…"
+    } else {
+        "Reinstall Krita helper…"
+    };
+    if ui
+        .button(theme::icon_text(ic::PUZZLE_PIECE, helper_label))
+        .on_hover_text(
+            "Puts a small plugin in Krita's plugin folder so Send to Krita again \
+             reloads the file in Krita by itself — no closing and reopening. \
+             Enable \u{201c}Animator Link\u{201d} in Krita afterwards.",
+        )
+        .clicked()
+    {
+        state.install_krita_helper();
+        ui.close_menu();
+    }
+    if ui
+        .button(theme::icon_text(ic::DOWNLOAD_SIMPLE, "Import Krita brushes…"))
+        .on_hover_text("Copy brushes from your Krita into this app's brush picker")
+        .clicked()
+    {
+        state.open_krita_import();
+        ui.close_menu();
+    }
 }
 
 /// How tall the saved-preset list may grow before it scrolls, in points —
@@ -11727,7 +11925,7 @@ fn export_dialog(state: &mut AppState, ctx: &egui::Context) {
             );
             if ui
                 .button("Use loop range")
-                .on_hover_text("Match the loop bars shown on the frame strip")
+                .on_hover_text("The frames playback goes round, as marked on the Timeline's frame numbers")
                 .clicked()
             {
                 state.export_cfg.start = loop_start;
@@ -12242,6 +12440,7 @@ fn blender_status_line(state: &AppState) -> (String, bool) {
 /// File ▸ Blender: how the link stands, then its actions — each one job.
 fn blender_menu(state: &mut AppState, ui: &mut egui::Ui) {
     ui.menu_button(theme::icon_text(ic::CUBE, "Blender"), |ui| {
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
         let (line, warn) = blender_status_line(state);
         let color = if warn { theme::warn() } else { theme::text_muted() };
         ui.label(egui::RichText::new(line).small().color(color));
@@ -12287,6 +12486,44 @@ fn blender_menu(state: &mut AppState, ui: &mut egui::Ui) {
             state.open_blender_grab_dialog();
             ui.close_menu();
         }
+        let again = format!("Grab again ({})", state.blender.grab_again_text());
+        let key = Some(Action::BlenderGrabAgain);
+        if ui
+            .add_enabled(ready, menu_item(state, ic::ARROWS_CLOCKWISE, &again, key))
+            .on_hover_text("The last grab once more, for what has changed in Blender since")
+            .on_disabled_hover_text(why)
+            .clicked()
+        {
+            state.blender_grab_again();
+            ui.close_menu();
+        }
+        ui.separator();
+        let key = Some(Action::BlenderSendPerspective);
+        if ui
+            .add_enabled(ready, menu_item(state, ic::PAPER_PLANE_TILT, "Send perspective to Blender", key))
+            .on_hover_text(
+                "Makes a camera in Blender that sees the active grid as it shows here, and looks \
+                 through it: the grid's floor at Blender's 3D cursor. It is a camera of its own, \
+                 \u{201c}Animator camera\u{201d}, updated each time; yours are left alone. The render size \
+                 changes only if its shape isn't this project's.",
+            )
+            .on_disabled_hover_text(why)
+            .clicked()
+        {
+            state.blender_send_perspective();
+            ui.close_menu();
+        }
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("One cell is").color(theme::text_muted()));
+            ui.add(
+                egui::DragValue::new(&mut state.blender.cell_size)
+                    .range(0.001..=1000.0)
+                    .speed(0.01)
+                    .max_decimals(3)
+                    .suffix(" units"),
+            )
+            .on_hover_text("How big a cell of the grid is in Blender. A unit there is a metre unless you changed it.");
+        });
         ui.separator();
         if ui
             .button(theme::icon_text(ic::PUZZLE_PIECE, "Save Blender add-on…"))
@@ -12460,33 +12697,53 @@ fn blender_grab_dialog(state: &mut AppState, ctx: &egui::Context) {
     }
 }
 
+/// A strip at the bottom of the window for work under way: `label`, how far
+/// along it is when that can be told, and Stop. `up` is how far off the
+/// bottom, so two can show at once. Whether Stop was clicked.
+fn progress_strip(ctx: &egui::Context, id: &str, up: f32, label: &str, done: Option<f32>, tip: &str) -> bool {
+    let mut stop = false;
+    egui::Area::new(egui::Id::new(id))
+        .order(egui::Order::Foreground)
+        .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -up))
+        .show(ctx, |ui| {
+            egui::Frame::popup(ui.style()).fill(theme::bg_panel()).show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    match done {
+                        // The bar moves, so nothing else has to.
+                        Some(f) => {
+                            ui.label(egui::RichText::new(label).color(theme::text()));
+                            ui.add(egui::ProgressBar::new(f).desired_width(120.0));
+                        }
+                        None => {
+                            ui.add(egui::Spinner::new());
+                            ui.label(egui::RichText::new(label).color(theme::text()));
+                        }
+                    }
+                    stop = ui.button(theme::icon_text(ic::STOP, "Stop")).on_hover_text(tip).clicked();
+                });
+            });
+        });
+    stop
+}
+
+/// The export under way. Esc is left out of it: it is for what is under the
+/// pen, and drawing goes on.
+fn export_progress(state: &mut AppState, ctx: &egui::Context) {
+    if let Some((label, done)) = state.export_progress() {
+        let tip = "Stop the export. Nothing of it is kept, and a file already there stays as it was";
+        if progress_strip(ctx, "export_progress", 160.0, &label, done, tip) {
+            state.stop_export();
+        }
+    }
+}
+
 /// A Blender request in flight: what it is doing, how far, and Stop (Esc).
 fn blender_progress(state: &mut AppState, ctx: &egui::Context) {
     let Some((label, done)) = state.blender.progress() else {
         return;
     };
     let mut stop = ctx.input(|i| i.key_pressed(egui::Key::Escape));
-    egui::Area::new(egui::Id::new("blender_progress"))
-        .order(egui::Order::Foreground)
-        .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -112.0))
-        .show(ctx, |ui| {
-            egui::Frame::popup(ui.style()).fill(theme::bg_panel()).show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.add(egui::Spinner::new());
-                    ui.label(egui::RichText::new(label).color(theme::text()));
-                    if let Some(f) = done {
-                        ui.add(egui::ProgressBar::new(f).desired_width(120.0));
-                    }
-                    if ui
-                        .button(theme::icon_text(ic::STOP, "Stop"))
-                        .on_hover_text("Stop it (Esc): nothing changes")
-                        .clicked()
-                    {
-                        stop = true;
-                    }
-                });
-            });
-        });
+    stop |= progress_strip(ctx, "blender_progress", 112.0, &label, done, "Stop it (Esc): nothing changes");
     if stop {
         state.cancel_blender_job();
     }
@@ -12503,9 +12760,27 @@ fn krita_menu_label(state: &AppState, layer: bool) -> &'static str {
     }
 }
 
-/// Krita-link messages: a pull landing, a send, or what a Krita save held
-/// that couldn't come across. Sits above the save toast so both can show.
+/// Krita-link messages: a send under way, a pull landing, or what a Krita
+/// save held that couldn't come across. Sits above the save toast so both can
+/// show.
 fn krita_toast(state: &mut AppState, ctx: &egui::Context) {
+    // Writing the file and waiting on Krita take seconds on a long scene,
+    // with nothing else to show for the click.
+    if let Some(msg) = state.krita_sending() {
+        egui::Area::new(egui::Id::new("krita_toast"))
+            .order(egui::Order::Foreground)
+            .interactable(false)
+            .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -64.0))
+            .show(ctx, |ui| {
+                egui::Frame::popup(ui.style()).fill(theme::bg_panel()).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.add(egui::Spinner::new().size(14.0));
+                        ui.label(egui::RichText::new(msg).color(theme::text()));
+                    });
+                });
+            });
+        return;
+    }
     let Some((msg, warn, deadline)) = state.krita_toast.clone() else {
         return;
     };
@@ -12645,8 +12920,10 @@ fn symmetrize_window(state: &mut AppState, ctx: &egui::Context) {
                 }
             });
             ui.add_space(4.0);
-            let scope = if bounded { "The current drawing, inside the selection." } else { "The current drawing." };
-            ui.label(egui::RichText::new(scope).small().weak());
+            reach_row(state, ui, "Each is mirrored across the same axis.");
+            if bounded {
+                ui.label(egui::RichText::new("Inside the selection only.").small().weak());
+            }
             ui.label(egui::RichText::new("Drag the axis's dot to place it, its ring to turn it.").small().weak());
         });
     if let Some(d) = go {
@@ -13358,9 +13635,11 @@ mod perspective_tests {
             for plane_only in ["Columns", "Major line every", "Fill canvas", "Walls", "Horizon and vanishing points"] {
                 assert!(!shown(plane_only), "{kind:?} has no {plane_only}");
             }
-            // The Grid tool's hint says how to handle it.
-            assert!(shown("centre point to move it"), "{kind:?}");
-            assert_eq!(shown("diamond"), pan, "{kind:?}");
+            // The Grid tool's help says how to handle it.
+            assert!(shown("How to move and shape it"), "{kind:?}");
+            let hint = guide_hint(Some(kind));
+            assert!(hint.contains("centre point to move it") || hint.contains("centre point to"), "{kind:?}");
+            assert_eq!(hint.contains("diamond"), pan, "{kind:?}");
         }
     }
 
@@ -15013,6 +15292,23 @@ mod size_strip_tests {
         assert!(pin > handle, "the line is drawn under the slider");
     }
 
+    /// The slider is logarithmic: sizes up to 8 take half of it, where they
+    /// used to share a sliver.
+    #[test]
+    fn half_the_size_slider_is_for_sizes_up_to_8() {
+        let mut state = AppState::for_test();
+        state.dispatch(Action::ToolInk);
+        *state.size_memory_mut() =
+            crate::app::brush_sizes::SizeMemory { recent: vec![], pinned: vec![0.5, 8.0, 128.0] };
+        let ctx = egui::Context::default();
+        crate::ui::theme::install(&ctx);
+        ctx.style_mut(|s| s.animation_time = 0.0);
+        frame(&ctx, &mut state, vec![]);
+        let x: Vec<f32> = marks(&frame(&ctx, &mut state, vec![]), theme::accent()).iter().map(|p| p.x).collect();
+        assert_eq!(x.len(), 3, "{x:?}");
+        assert!(((x[0] + x[2]) * 0.5 - x[1]).abs() < 0.5 && x[2] - x[0] > 60.0, "{x:?}");
+    }
+
     /// Values a drag leaves long (0.9225) don't widen the Tools panel: a
     /// filling slider would otherwise feed its own overflow back, a few
     /// points a frame, until the panel crossed the screen.
@@ -16108,23 +16404,52 @@ mod layers_panel_tests {
         assert!((wheeled_opacity(0.5, 0.25, false) - 0.5125).abs() < 1e-5, "a trackpad glides");
     }
 
-    /// The cleanup button on a row adds the cleanup over that layer, already
-    /// following its keys; the row says so in its "keys with" dropdown.
+    /// The cleanup button adds the cleanup over the active layer, already
+    /// following its keys. The new layer's row carries the link mark.
     #[test]
-    fn the_row_s_cleanup_button_adds_a_linked_layer() {
+    fn the_cleanup_button_adds_a_linked_layer() {
         let (mut state, ctx, shapes) = setup();
-        assert_eq!(text_rects(&shapes, "keys with").len(), 3, "a dropdown on every row");
+        assert_eq!(text_rects(&shapes, "keys with").len(), 1, "one dropdown, the active layer's");
+        assert_eq!(panel_count(&ctx, &shapes, ic::LINK_SIMPLE), 0);
+        state.project.current_layer = 0;
         let alpha = state.project.layers[0].uid;
-        let y = name_rect(&ctx, &shapes, "Alpha").bottom();
-        let plus = text_rects(&shapes, ic::STACK_PLUS)
-            .into_iter()
-            .find(|r| r.top() > y)
-            .expect("Alpha's cleanup button, under its name")
-            .center();
-        let shapes = click(&ctx, &mut state, plus);
+        let plus = text_rects(&shapes, ic::STACK_PLUS)[0].center();
+        click(&ctx, &mut state, plus);
         let clean = state.project.layers.iter().position(|l| l.name == "Alpha clean").expect("added");
         assert_eq!(state.project.layers[clean].keys_from, Some(alpha));
-        assert!(!text_rects(&shapes, "Alpha").is_empty());
+        let shapes = frame(&ctx, &mut state, vec![]);
+        assert_eq!(panel_count(&ctx, &shapes, ic::LINK_SIMPLE), 1);
+    }
+
+    /// Every row is one line, so a stack of them fits.
+    #[test]
+    fn layer_rows_are_one_line_each() {
+        let (_, ctx, shapes) = setup();
+        let y = |name: &str| name_rect(&ctx, &shapes, name).center().y;
+        for (above, under) in [("Charlie", "Bravo"), ("Bravo", "Alpha")] {
+            let step = y(under) - y(above);
+            assert!((20.0..40.0).contains(&step), "{above} to {under}: {step}");
+        }
+    }
+
+    /// The line layer picked for the fills is set on every picked layer but
+    /// itself, and a group has no links to set.
+    #[test]
+    fn a_line_layer_is_set_on_every_picked_layer() {
+        let (mut state, ctx, _) = setup();
+        // Alpha and Charlie picked, Charlie active; Bravo is the line art.
+        state.selected_layers = [0, 2].map(|i| state.project.layers[i].uid).into_iter().collect();
+        let shapes = frame(&ctx, &mut state, vec![]);
+        let caption = text_rects(&shapes, "lines from")[0];
+        let shapes = click(&ctx, &mut state, caption.center() - egui::vec2(90.0, 0.0));
+        let item = text_rects(&shapes, "Bravo")
+            .into_iter()
+            .filter(|r| r.top() > caption.bottom())
+            .min_by(|a, b| a.top().total_cmp(&b.top()))
+            .expect("Bravo in the list");
+        click(&ctx, &mut state, item.center());
+        let lines: Vec<Option<usize>> = state.project.layers.iter().map(|l| l.lines_from).collect();
+        assert_eq!(lines, [Some(1), None, Some(1)]);
     }
 
     /// The Layer canvas section says what a resize costs once there is one
@@ -16168,6 +16493,166 @@ mod layers_panel_tests {
     }
 }
 
+/// The strip for work under way.
+#[cfg(test)]
+mod progress_tests {
+    use super::*;
+    use egui::{pos2, Pos2};
+
+    /// The label, the bar only while there is a count, and Stop, which says
+    /// it was clicked.
+    #[test]
+    fn the_strip_shows_how_far_and_stops() {
+        let ctx = egui::Context::default();
+        theme::install(&ctx);
+        let frame = |done: Option<f32>, events: Vec<egui::Event>| {
+            let raw = egui::RawInput {
+                screen_rect: Some(Rect::from_min_max(Pos2::ZERO, pos2(800.0, 600.0))),
+                events,
+                ..Default::default()
+            };
+            let mut stopped = false;
+            let out = ctx.run(raw, |ctx| {
+                stopped |= progress_strip(ctx, "strip", 160.0, "Exporting GIF  12 / 48", done, "Stop it");
+            });
+            let texts: Vec<(String, Pos2)> = out
+                .shapes
+                .iter()
+                .filter_map(|c| match &c.shape {
+                    egui::Shape::Text(t) => Some((t.galley.text().to_owned(), t.pos + t.galley.size() / 2.0)),
+                    _ => None,
+                })
+                .collect();
+            (texts, stopped)
+        };
+        for _ in 0..3 {
+            frame(Some(0.25), vec![]);
+        }
+        let (texts, _) = frame(Some(0.25), vec![]);
+        assert!(texts.iter().any(|t| t.0 == "Exporting GIF  12 / 48"), "{texts:?}");
+        let at = texts.iter().find(|t| t.0.ends_with("Stop")).expect("Stop").1;
+        for d in [1.0, 0.0] {
+            frame(Some(0.25), vec![egui::Event::PointerMoved(at + egui::vec2(d, 0.0))]);
+        }
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        assert!(!frame(Some(0.25), vec![press(true)]).1);
+        assert!(frame(Some(0.25), vec![press(false)]).1);
+    }
+}
+
+/// The menu bar's menus, opened and clicked.
+#[cfg(test)]
+mod menu_tests {
+    use super::*;
+    use egui::{pos2, Pos2};
+
+    /// One frame of the bar; every text drawn and where.
+    fn frame(ctx: &egui::Context, state: &mut AppState, events: Vec<egui::Event>) -> Vec<(String, Pos2)> {
+        let raw = egui::RawInput {
+            screen_rect: Some(Rect::from_min_max(Pos2::ZERO, pos2(1280.0, 900.0))),
+            events,
+            ..Default::default()
+        };
+        let shapes = ctx.run(raw, |ctx| menu_window(state, ctx)).shapes;
+        shapes
+            .iter()
+            .filter_map(|c| match &c.shape {
+                egui::Shape::Text(t) => Some((t.galley.text().to_owned(), t.pos + t.galley.size() / 2.0)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn themed() -> egui::Context {
+        let ctx = egui::Context::default();
+        theme::install(&ctx);
+        ctx.style_mut(|s| s.animation_time = 0.0);
+        ctx
+    }
+
+    /// Click the line that ends in `name`; what is drawn once it has.
+    fn click(ctx: &egui::Context, state: &mut AppState, name: &str) -> Vec<String> {
+        frame(ctx, state, vec![]);
+        let texts = frame(ctx, state, vec![]);
+        let at = texts.iter().find(|t| t.0.ends_with(name)).unwrap_or_else(|| panic!("no {name:?} in {texts:?}")).1;
+        // Two moves: a pointer that has never moved counts as long at rest,
+        // and a tooltip comes up at once and takes the press.
+        for d in [1.0, 0.0] {
+            frame(ctx, state, vec![egui::Event::PointerMoved(at + egui::vec2(d, 0.0))]);
+        }
+        for pressed in [true, false] {
+            let modifiers = egui::Modifiers::NONE;
+            let e = egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers };
+            frame(ctx, state, vec![e]);
+        }
+        frame(ctx, state, vec![]);
+        frame(ctx, state, vec![]).into_iter().map(|t| t.0).collect()
+    }
+
+    fn has(texts: &[String], name: &str) -> bool {
+        texts.iter().any(|t| t.ends_with(name))
+    }
+
+    /// Imports, exports and Krita's commands each sit in a submenu, so the
+    /// File menu itself is short.
+    #[test]
+    fn the_file_menu_keeps_imports_and_exports_in_submenus() {
+        let ctx = themed();
+        let mut state = AppState::for_test();
+        let file = click(&ctx, &mut state, "File");
+        for name in ["New project…", "Open recent", "Save project…", "Import", "Export", "Krita", "Blender", "Quit"] {
+            assert!(has(&file, name), "{name}: {file:?}");
+        }
+        assert!(!has(&file, "Animated GIF…"));
+        let export = click(&ctx, &mut state, "Export");
+        for name in ["This frame as a PNG…", "PNG sequence…", "Animated GIF…", "MP4…", "Krita document (.kra)…"] {
+            assert!(has(&export, name), "{name}: {export:?}");
+        }
+        click(&ctx, &mut state, "MP4…");
+        assert!(state.show_export, "it opens the export window");
+    }
+
+    /// Open recent lists the other projects with the folder each is in, and
+    /// picking one asks to open it.
+    #[test]
+    fn open_recent_lists_projects_and_opens_the_one_picked() {
+        let ctx = themed();
+        let mut state = AppState::for_test();
+        let here = std::path::PathBuf::from("X:/shots/ep1/shot_010.anim");
+        let other = std::path::PathBuf::from("X:/shots/ep2/shot_020.anim");
+        state.project_path = Some(here.clone());
+        state.recent_projects = vec![here, other.clone()];
+        click(&ctx, &mut state, "File");
+        let list = click(&ctx, &mut state, "Open recent");
+        assert!(has(&list, "shot_020.anim") && has(&list, "ep2"), "{list:?}");
+        assert!(!has(&list, "ep1"), "the open one isn't offered: {list:?}");
+        // Something unsaved, so picking one asks first.
+        state.project.add_frame();
+        click(&ctx, &mut state, "shot_020.anim");
+        assert_eq!(state.unsaved_prompt, Some(Pending::OpenRecent(other)));
+    }
+
+    /// Edit has the clipboard, greyed while there is nothing to act on.
+    #[test]
+    fn the_edit_menu_has_the_clipboard() {
+        let ctx = themed();
+        let mut state = AppState::for_test();
+        let edit = click(&ctx, &mut state, "Edit");
+        for name in ["Cut", "Copy", "Paste", "Cut drawing", "Select all", "Clear drawing", "Settings…"] {
+            assert!(has(&edit, name), "{name}: {edit:?}");
+        }
+        click(&ctx, &mut state, "Cut");
+        assert!(!state.action_ready(Action::SelectionCut), "nothing selected, so nothing to cut");
+        click(&ctx, &mut state, "Select all");
+        assert!(state.action_ready(Action::SelectionCut));
+    }
+}
+
 /// The Lasso's options through the real window.
 #[cfg(test)]
 mod lasso_options_tests {
@@ -16195,7 +16680,7 @@ mod lasso_options_tests {
     }
 
     #[test]
-    fn all_frames_is_offered_and_counts_the_drawings() {
+    fn the_reach_is_offered_and_counts_the_drawings() {
         let mut state = AppState::for_test();
         state.show_panels = true;
         state.set_tool(ActiveTool::Lasso);
@@ -16207,19 +16692,28 @@ mod lasso_options_tests {
             });
             state.project.ensure_active_cell();
         }
+        // Something on each, or the Timeline takes them for gaps.
+        for c in &mut state.project.cells {
+            std::sync::Arc::make_mut(c).pixels_mut()[..4].fill(255);
+        }
         let ctx = egui::Context::default();
         crate::ui::theme::install(&ctx);
         texts(&ctx, &mut state);
         let t = texts(&ctx, &mut state);
-        assert!(t.iter().any(|s| s == "All frames"), "the checkbox");
-        assert!(!t.iter().any(|s| s.starts_with("Applies to")), "no count while off");
+        assert!(["Apply to", "This", "Picked", "All"].iter().all(|w| t.iter().any(|s| s == w)), "{t:?}");
+        assert!(t.iter().any(|s| s == "Applies to 1 drawing"), "{t:?}");
 
-        state.sel_all_frames = true;
+        state.reach = Reach::All;
         let t = texts(&ctx, &mut state);
-        assert!(
-            t.iter().any(|s| s == "Applies to 3 drawings on this layer"),
-            "{t:?}"
-        );
+        assert!(t.iter().any(|s| s == "Applies to 3 drawings"), "{t:?}");
+
+        state.reach = Reach::Picked;
+        let t = texts(&ctx, &mut state);
+        assert!(t.iter().any(|s| s == "None picked in the Timeline yet"), "{t:?}");
+        // The playhead is on the last one, which counts too.
+        state.track_sel = [(0, 0), (0, 1)].into_iter().collect();
+        let t = texts(&ctx, &mut state);
+        assert!(t.iter().any(|s| s == "Applies to 3 drawings"), "{t:?}");
     }
 }
 
@@ -17448,8 +17942,9 @@ mod krita_brush_tests {
         state.show_panels = true;
         run(&ctx, &mut state, vec![]);
         click_text(&ctx, &mut state, &theme::icon_text(ic::FOLDER, "File"));
+        click_text(&ctx, &mut state, &theme::icon_text(ic::PAINT_BRUSH, "Krita"));
         let item = theme::icon_text(ic::DOWNLOAD_SIMPLE, "Import Krita brushes…");
-        assert!(text_at(&ctx, &mut state, &item).is_some(), "in the File menu");
+        assert!(text_at(&ctx, &mut state, &item).is_some(), "in File ▸ Krita");
         run(&ctx, &mut state, vec![egui::Event::Key {
             key: egui::Key::Escape,
             physical_key: None,
@@ -17690,6 +18185,192 @@ mod krita_brush_tests {
         }
         let t = run(&ctx, &mut state, vec![]);
         assert!(t.iter().any(|s| s == "Left/right") && t.iter().any(|s| s == "Up/down"), "{t:?}");
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// Switching brushes keeps what was changed on the one left, for when it
+    /// is picked again, and picking the one in hand takes nothing away.
+    #[test]
+    fn a_changed_brush_comes_back_as_it_was_left() {
+        use crate::ui::brush_picker::pick;
+        let (_, mut state) = picker_state();
+        // The pen's brush from before brushes noted which one they were.
+        assert_eq!(state.brush.preset, None);
+        state.brush.hardness = 0.33;
+        state.brush.radius = 9.0;
+        pick(&mut state, "app/G-Pen");
+        assert_eq!(state.brush.hardness, BrushSettings::default_ink().hardness);
+        state.set_brush_color([9, 8, 7]);
+        pick(&mut state, "app/Pencil");
+        assert_eq!((state.brush.hardness, state.brush.radius), (0.33, 9.0));
+        assert_eq!(state.brush.color, [9, 8, 7, 255], "the colour is the pen's");
+        assert!(state.kept_brushes.iter().all(|b| b.preset.as_deref() != Some("app/G-Pen")), "left as it came");
+        pick(&mut state, "app/Pencil");
+        assert_eq!(state.brush.hardness, 0.33);
+
+        // A Krita brush's own changes too.
+        let krita = state
+            .brush_library
+            .entries
+            .iter()
+            .find(|e| e.group == crate::brush_library::Group::Krita)
+            .map(|e| e.id.clone())
+            .unwrap();
+        pick(&mut state, &krita);
+        let change = vec![("FlowValue".to_owned(), "0.5".to_owned())];
+        state.brush.krita_overrides = change.clone();
+        pick(&mut state, "app/Airbrush");
+        assert!(state.brush.krita_overrides.is_empty());
+        pick(&mut state, &krita);
+        assert_eq!(state.brush.krita_overrides, change);
+
+        // Picked with Fill in hand, a brush leaves Fill's settings be.
+        state.dispatch(Action::ToolFill);
+        state.brush.fill_gap = 7;
+        pick(&mut state, "app/4B");
+        assert_eq!(state.brush.fill_gap, 7);
+    }
+
+    /// Over the settings, an app brush says it was changed and Reset takes
+    /// the changes back, its size left alone. An eraser given another brush
+    /// has a way back to the plain one, as it was left.
+    #[test]
+    fn reset_puts_an_app_brush_back_and_the_plain_eraser_is_one_click_away() {
+        let (ctx, mut state) = picker_state();
+        state.brush_search = "nothing matches this".into();
+        let t = run(&ctx, &mut state, vec![]);
+        assert!(t.iter().any(|s| s == "Pencil") && !t.iter().any(|s| s == "edited"), "{t:?}");
+        let came = state.brush.hardness;
+        state.brush.hardness = 0.33;
+        state.brush.radius = 9.0;
+        assert!(run(&ctx, &mut state, vec![]).iter().any(|s| s == "edited"));
+        click_text(&ctx, &mut state, "Reset");
+        assert_eq!((state.brush.hardness, state.brush.radius), (came, 9.0));
+        assert!(!run(&ctx, &mut state, vec![]).iter().any(|s| s == "edited"), "a size is not an edit");
+
+        state.dispatch(Action::ToolEraser);
+        state.brush.hardness = 0.21;
+        let back = "Back to the plain eraser";
+        assert!(text_at(&ctx, &mut state, back).is_none());
+        crate::ui::brush_picker::pick(&mut state, "app/Airbrush");
+        assert_ne!(state.brush.hardness, 0.21);
+        run(&ctx, &mut state, vec![]);
+        click_text(&ctx, &mut state, back);
+        assert_eq!(state.brush.hardness, 0.21);
+    }
+
+    /// One of the user's own brushes takes its changes with Save, and a new
+    /// name with a right-click, staying the brush every pen paints with.
+    #[test]
+    fn a_brush_of_the_user_s_own_saves_over_and_renames() {
+        let (ctx, mut state) = picker_state();
+        let root = crate::brush_library::import::tests::tmp("picker-save");
+        state.brush_library = crate::brush_library::BrushLibrary::new(Some(root.clone()));
+        let full = image::GrayImage::from_pixel(20, 20, image::Luma([255]));
+        let tip = state.brush_library.add_tip("dot", &full).unwrap();
+        let dot = state.brush_library.new_brush("Dot", &tip).unwrap();
+        settle_library(&mut state);
+        crate::ui::brush_picker::pick(&mut state, &dot);
+
+        state.brush_search = "nothing matches this".into();
+        state.brush.krita_overrides = vec![("PaintOpAction".into(), "2".into())];
+        run(&ctx, &mut state, vec![]);
+        click_text(&ctx, &mut state, "Save");
+        settle_library(&mut state);
+        assert!(state.brush.krita_overrides.is_empty(), "they are the brush's own now");
+        assert_eq!(state.brush.krita_id.as_deref(), Some(dot.as_str()));
+        assert!(state.brush_library.brush(&dot).unwrap().wash);
+
+        state.brush_search = "dot".into();
+        let at = text_at(&ctx, &mut state, "Dot").expect("its tile");
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        run(&ctx, &mut state, vec![egui::Event::PointerMoved(at), press(true)]);
+        run(&ctx, &mut state, vec![press(false)]);
+        run(&ctx, &mut state, vec![]);
+        click_text(&ctx, &mut state, &theme::icon_text(ic::PENCIL_SIMPLE, "Rename brush…"));
+        run(&ctx, &mut state, vec![egui::Event::Text(" pen".into())]);
+        click_text(&ctx, &mut state, "Rename");
+        settle_library(&mut state);
+        assert_eq!(state.brush_library.entry(&dot).unwrap().name, "Dot pen");
+        assert!(state.brush_library.brush(&dot).is_some_and(|b| b.wash), "the same brush");
+        assert!(text_at(&ctx, &mut state, "Rename").is_none(), "the row has gone");
+
+        // An app brush has no Save, only Save as new.
+        crate::ui::brush_picker::pick(&mut state, "krita/c)_Pencil-5_Tilted");
+        state.brush_search = "nothing matches this".into();
+        assert!(text_at(&ctx, &mut state, "Save").is_none());
+        assert!(text_at(&ctx, &mut state, "Save as new…").is_some());
+        assert!(state.brush_library.save_over("krita/c)_Pencil-5_Tilted", &[]).is_err());
+        assert!(state.brush_library.rename("app/Pencil", "Mine now").is_err());
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// A Ribbon brush with settings changed saves as one of the user's own,
+    /// which then takes later changes, its size with them, and can be picked
+    /// again as it was saved.
+    #[test]
+    fn a_ribbon_brush_saves_as_the_user_s_own() {
+        let (ctx, mut state) = picker_state();
+        let root = crate::brush_library::import::tests::tmp("picker-ribbon");
+        state.brush_library = crate::brush_library::BrushLibrary::new(Some(root.clone()));
+        settle_library(&mut state);
+        crate::ui::brush_picker::pick(&mut state, "app/G-Pen");
+        assert_eq!(state.brush.mode, BrushMode::Ribbon, "the test wants a ribbon");
+        state.brush_search = "nothing matches this".into();
+        assert!(text_at(&ctx, &mut state, "Save").is_none(), "an app brush has no Save");
+
+        state.brush.noise = 0.33;
+        state.brush.radius = 31.0;
+        run(&ctx, &mut state, vec![]);
+        click_text(&ctx, &mut state, "Save as new…");
+        click_text(&ctx, &mut state, "Save");
+        settle_library(&mut state);
+        let id = "user/G-Pen edited";
+        let entry = state.brush_library.entry(id).expect("it joins the picker").clone();
+        assert_eq!(entry.group, crate::brush_library::Group::Mine);
+        assert_eq!(entry.status, crate::brush_library::Status::Ready);
+        assert!(state.brush_library.thumbnail(id).is_some(), "with a picture");
+        assert_eq!(state.brush.preset.as_deref(), Some(id), "and is the brush in hand");
+        assert!(!run(&ctx, &mut state, vec![]).iter().any(|s| s == "edited"));
+
+        // Its own Save, for a change of size alone.
+        state.brush.radius = 12.0;
+        run(&ctx, &mut state, vec![]);
+        click_text(&ctx, &mut state, "Save");
+        settle_library(&mut state);
+        crate::ui::brush_picker::pick(&mut state, "app/G-Pen");
+        assert_ne!(state.brush.noise, 0.33, "the app's is as it comes");
+        crate::ui::brush_picker::pick(&mut state, id);
+        assert_eq!((state.brush.noise, state.brush.radius), (0.33, 12.0));
+
+        // It renames and deletes like any other of the user's.
+        state.brush_library.rename(id, "Wet ink").unwrap();
+        settle_library(&mut state);
+        assert_eq!(state.brush_library.entry(id).unwrap().name, "Wet ink");
+        crate::ui::brush_picker::pick(&mut state, "app/G-Pen");
+        crate::ui::brush_picker::pick(&mut state, id);
+        assert_eq!(state.brush.noise, 0.33);
+        state.brush_library.delete(id).unwrap();
+        crate::ui::brush_picker::forget_brush(&mut state, id);
+        assert!(state.brush_library.entry(id).is_none());
+        assert_eq!(state.brush.noise, 0.33, "the pen paints on as it did");
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// A settings file that doesn't read is shown refused, not dropped.
+    #[test]
+    fn a_broken_saved_brush_says_so() {
+        let root = crate::brush_library::import::tests::tmp("picker-broken");
+        std::fs::create_dir_all(root.join("Bad")).unwrap();
+        std::fs::write(root.join("Bad").join("Bad.brush.ron"), "(radius: oops").unwrap();
+        let lib = crate::brush_library::BrushLibrary::new(Some(root.clone()));
+        let e = lib.entry("user/Bad").expect("listed");
+        assert!(matches!(e.status, crate::brush_library::Status::Refused(_)), "{:?}", e.status);
         std::fs::remove_dir_all(&root).ok();
     }
 
@@ -17944,7 +18625,7 @@ mod color_panel_layout_tests {
         let near = |a: f32, b: f32| (a - b).abs() <= 1.0;
         let opened = rect(&ctx);
         let open_side = wheel_side(&shapes);
-        assert!(near(open_side, 159.0), "opens as it did: {open_side}");
+        assert!(near(open_side, 159.0), "opens as it did: {open_side}, the panel {}", opened.height());
 
         // 40 shorter: the wheel gives up what the panel did.
         drag(&ctx, &mut state, pos2(opened.center().x, opened.bottom() - 1.0), egui::vec2(0.0, -40.0));
@@ -17979,6 +18660,98 @@ mod color_panel_layout_tests {
             frame(&ctx, &mut state, vec![]);
         }
         assert_eq!(rect(&ctx), wide, "at rest it stays put");
+    }
+
+    /// Where the square filled with `rgb` and `side` across is drawn.
+    fn square(shapes: &[egui::epaint::ClippedShape], rgb: [u8; 3], side: f32) -> Option<Pos2> {
+        let fill = Color32::from_rgb(rgb[0], rgb[1], rgb[2]);
+        shapes.iter().find_map(|c| match &c.shape {
+            egui::Shape::Rect(r) if r.fill == fill && (r.rect.width() - side).abs() < 0.1 => Some(r.rect.center()),
+            _ => None,
+        })
+    }
+
+    /// Where the Brush panel draws `text`.
+    fn text_in_brush(ctx: &egui::Context, shapes: &[egui::epaint::ClippedShape], text: &str) -> Option<Pos2> {
+        let panel = egui::AreaState::load(ctx, egui::Id::new(panel_key(PanelId::Brush)))?.rect();
+        shapes.iter().find_map(|c| match &c.shape {
+            egui::Shape::Text(t) if t.galley.text() == text && panel.contains(t.pos) => {
+                Some(t.pos + t.galley.size() / 2.0)
+            }
+            _ => None,
+        })
+    }
+
+    fn press(ctx: &egui::Context, state: &mut AppState, at: Pos2, button: egui::PointerButton) {
+        // Two moves: a pointer that has never moved counts as long at rest,
+        // and the tooltip comes up at once and takes the press.
+        for d in [1.0, 0.0] {
+            frame(ctx, state, vec![egui::Event::PointerMoved(at + egui::vec2(d, 0.0))]);
+        }
+        for pressed in [true, false] {
+            let e = egui::Event::PointerButton { pos: at, button, pressed, modifiers: egui::Modifiers::NONE };
+            frame(ctx, state, vec![e]);
+        }
+    }
+
+    /// A right-click takes a pinned swatch off the strip at once, and pins a
+    /// recent colour: no menu either way.
+    #[test]
+    fn a_right_click_unpins_a_swatch_and_pins_a_recent_colour() {
+        let ctx = egui::Context::default();
+        theme::install(&ctx);
+        ctx.style_mut(|s| s.animation_time = 0.0);
+        let mut state = AppState::for_test();
+        let (a, b, recent) = ([11, 22, 33], [44, 55, 66], [77, 88, 99]);
+        state.palette = vec![a, b];
+        state.recent_colors = vec![recent];
+        for _ in 0..4 {
+            frame(&ctx, &mut state, vec![]);
+        }
+        let shapes = frame(&ctx, &mut state, vec![]);
+        press(&ctx, &mut state, square(&shapes, a, 16.0).expect("a swatch"), egui::PointerButton::Secondary);
+        assert_eq!(state.palette, [b], "gone on the click itself");
+        let shapes = frame(&ctx, &mut state, vec![]);
+        press(&ctx, &mut state, square(&shapes, recent, 14.0).expect("a recent colour"), egui::PointerButton::Secondary);
+        assert_eq!(state.palette, [b, recent]);
+        assert_eq!(state.recent_colors, [recent], "still recent");
+    }
+
+    /// The recent colours share the Brush settings button's row, to its
+    /// left; the button is an icon that opens the settings, in the same
+    /// place with no recent colours and with more than fit.
+    #[test]
+    fn recent_colours_sit_left_of_the_brush_settings_icon() {
+        let ctx = egui::Context::default();
+        theme::install(&ctx);
+        ctx.style_mut(|s| s.animation_time = 0.0);
+        let mut state = AppState::for_test();
+        state.recent_colors.clear();
+        for _ in 0..4 {
+            frame(&ctx, &mut state, vec![]);
+        }
+        let id = egui::Id::new(panel_key(PanelId::Brush));
+        let panel = |ctx: &egui::Context| egui::AreaState::load(ctx, id).expect("laid out").rect();
+        let shapes = frame(&ctx, &mut state, vec![]);
+        let empty = text_in_brush(&ctx, &shapes, ic::SLIDERS).expect("the settings icon");
+        let before = panel(&ctx);
+
+        state.recent_colors = (0..AppState::MAX_RECENT_COLORS as u8).map(|i| [i * 9, 3, 200]).collect();
+        for _ in 0..4 {
+            frame(&ctx, &mut state, vec![]);
+        }
+        let shapes = frame(&ctx, &mut state, vec![]);
+        let icon = text_in_brush(&ctx, &shapes, ic::SLIDERS).expect("the settings icon");
+        assert!((icon - empty).length() < 0.5, "{empty:?} → {icon:?}");
+        assert_eq!(panel(&ctx), before, "the colours never push the panel wider or taller");
+        let drawn: Vec<Pos2> = state.recent_colors.iter().filter_map(|&c| square(&shapes, c, 14.0)).collect();
+        assert!(drawn.len() >= 6, "{} fit", drawn.len());
+        for p in &drawn {
+            assert!((p.y - icon.y).abs() < 1.0 && p.x < icon.x - 16.0, "{p:?} left of {icon:?}");
+        }
+
+        press(&ctx, &mut state, icon, egui::PointerButton::Primary);
+        assert!(state.show_brush_settings);
     }
 
     /// The Brush panel, wheel and all, opens under Tools and clear of the
@@ -19056,7 +19829,7 @@ mod window_layout_tests {
         settle_layers(&ctx, &mut state);
         let before = window(&ctx, id);
         let mut shapes = Shapes::new();
-        for _ in 0..6 {
+        for _ in 0..14 {
             state.add_cleanup_layer(state.project.current_layer);
             shapes = settle_layers(&ctx, &mut state);
             let now = window(&ctx, id);
@@ -19066,10 +19839,10 @@ mod window_layout_tests {
                 state.project.layers.len()
             );
         }
-        // Seven rows don't fit: the bottom one, the rough, is scrolled away.
+        // Fifteen rows don't fit: the bottom one, the rough, is scrolled away.
         let panel = window(&ctx, id);
         let shown = |name: &str| texts(&shapes).iter().any(|(t, r)| t == name && panel.contains_rect(*r));
-        assert!(shown(&state.project.layers[6].name), "the new top row is in view");
+        assert!(shown(&state.project.layers[14].name), "the new top row is in view");
         assert!(!shown("Body"), "the rough is scrolled out of view");
     }
 }
@@ -20038,6 +20811,97 @@ mod symmetry_ui_tests {
     }
 }
 
+/// What the X-sheet shows in its slots, and what a press on one does.
+#[cfg(test)]
+mod xsheet_tests {
+    use super::*;
+    use crate::doc::project::Project;
+
+    const SCREEN: Rect = Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(400.0, 400.0));
+
+    fn frame(ctx: &egui::Context, st: &mut AppState, events: Vec<egui::Event>) -> Vec<egui::Shape> {
+        let raw = egui::RawInput { screen_rect: Some(SCREEN), events, ..Default::default() };
+        let out = ctx.run(raw, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| xsheet_content(st, ui));
+        });
+        out.shapes.into_iter().map(|s| s.shape).collect()
+    }
+
+    /// The sheet numbers drawings as the Timeline does, a reused one by the
+    /// same number; a blank is a ×, a hold a line down to the next key, and
+    /// an empty slot takes a click anywhere in it.
+    #[test]
+    fn the_sheet_shows_drawings_blanks_and_holds() {
+        let mut p = Project::new(16, 16, 24.0);
+        p.ensure_frame_count(8);
+        p.layers[0].name = "Ink".into();
+        p.layers[0].exposures.iter_mut().for_each(|e| *e = None);
+        let mut key = |f: usize, drawn: bool| {
+            let id = p.alloc_cell_for(0);
+            if drawn {
+                p.cell_mut(id).unwrap().pixels_mut()[3] = 255;
+            }
+            p.layers[0].set_key(f, id);
+            id
+        };
+        // 1 held over three, a blank over two, 2, then 1 again, held.
+        let first = key(0, true);
+        key(3, false);
+        key(5, true);
+        p.layers[0].set_key(6, first);
+        let mut st = AppState::for_test();
+        st.load_project(p, None);
+        let ctx = egui::Context::default();
+        crate::ui::theme::install(&ctx);
+        frame(&ctx, &mut st, vec![]);
+        let shapes = frame(&ctx, &mut st, vec![]);
+
+        let texts: Vec<(String, egui::Pos2)> = shapes
+            .iter()
+            .filter_map(|s| match s {
+                egui::Shape::Text(t) => Some((t.galley.text().to_owned(), t.visual_bounding_rect().center())),
+                _ => None,
+            })
+            .collect();
+        let ink = shapes
+            .iter()
+            .find_map(|s| match s {
+                egui::Shape::Text(t) if t.galley.text() == "Ink" => Some(t.pos.x),
+                _ => None,
+            })
+            .expect("the column's name");
+        let mid = ink + XSHEET_COL_W * 0.5;
+        let mut column: Vec<_> = texts.iter().filter(|(t, at)| t != "Ink" && (at.x - mid).abs() < 4.0).collect();
+        column.sort_by(|a, b| a.1.y.total_cmp(&b.1.y));
+        let says: Vec<&str> = column.iter().map(|(t, _)| t.as_str()).filter(|t| !t.is_empty()).collect();
+        assert_eq!(says, ["1", "×", "2", "1"], "{texts:?}");
+
+        // Frames 1 and 2 hold drawing 1, and 7 does again; 4 holds a blank.
+        let holds: Vec<f32> = shapes
+            .iter()
+            .filter_map(|s| match s {
+                egui::Shape::LineSegment { points: [a, b], .. } if a.x == b.x && (a.x - mid).abs() < 4.0 => {
+                    Some((a.y + b.y) * 0.5)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(holds.len(), 3, "{holds:?}");
+
+        // A press off to the side of an empty slot.
+        let at = egui::pos2(mid + 9.0, holds[1]);
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(&ctx, &mut st, vec![egui::Event::PointerMoved(at), button(true)]);
+        frame(&ctx, &mut st, vec![button(false)]);
+        assert_eq!(st.project.current_frame, 2);
+    }
+}
+
 /// The spring-loaded tool keys and the layer pick, driven the way `update`
 /// runs a frame: the keys first, then the window, with real key and pointer
 /// events.
@@ -20198,6 +21062,29 @@ mod hold_tool_tests {
         assert_eq!(st.project.current_layer, 0);
     }
 
+    /// A hidden layer takes no stroke: the pen's tag says so, over it and
+    /// through the press.
+    #[test]
+    fn a_press_on_a_hidden_layer_draws_nothing_and_says_why() {
+        let mut st = two_layers();
+        let ctx = egui::Context::default();
+        st.project.layers[1].visible = false;
+        frame(&ctx, &mut st, vec![]);
+        let cells = st.project.cells.len();
+        let texts = frame(&ctx, &mut st, vec![egui::Event::PointerMoved(SCREEN.center())]);
+        let tag = "\u{201c}Empty\u{201d} is hidden";
+        assert!(texts.iter().any(|t| t == tag), "{texts:?}");
+        stroke(&ctx, &mut st);
+        assert!(st.project.layers[1].resolve(0).is_none() && st.project.cells.len() == cells);
+        assert!(!st.history.can_undo());
+        // Shown again, the next press draws.
+        st.project.layers[1].visible = true;
+        let texts = frame(&ctx, &mut st, vec![]);
+        assert!(!texts.iter().any(|t| t == tag), "{texts:?}");
+        stroke(&ctx, &mut st);
+        assert!(st.project.layers[1].resolve(0).is_some());
+    }
+
     #[test]
     fn a_held_pick_key_picks_too() {
         let mut st = two_layers();
@@ -20288,7 +21175,7 @@ mod pie_menu_tests {
         frame(&ctx, &mut st, 0.0, vec![egui::Event::PointerMoved(AT)]);
         frame(&ctx, &mut st, 0.1, vec![key(true)]);
         let p = st.pie.expect("open on the key-down's own frame");
-        assert_eq!((p.id, p.anchor), (PieId::Tools, AT));
+        assert_eq!((p.id, p.aim.centre), (PieId::Tools, AT));
         frame(&ctx, &mut st, 0.3, vec![egui::Event::PointerMoved(wedge(4))]);
         assert_eq!(st.pie.and_then(|p| p.hover), Some(4));
         frame(&ctx, &mut st, 0.6, vec![key(false)]);

@@ -1,6 +1,6 @@
 # `src/app/recolor.rs` — the Replace color command
 
-> **Source:** [src/app/recolor.rs](../../../src/app/recolor.rs) · **Module:** `crate::app::recolor` · **Size:** 375 lines · Line links as of commit `119096d`
+> **Source:** [src/app/recolor.rs](../../../src/app/recolor.rs) · **Module:** `crate::app::recolor` · **Size:** 377 lines · Line links as of commit `119096d`
 
 ## What this file is for
 
@@ -147,20 +147,20 @@ Run with `cargo test app::recolor::tests` · 9 tests
 
 | Test | What it checks |
 |---|---|
-| [`here_is_the_drawing_on_this_frame_of_the_selected_layer`](../../../src/app/recolor.rs#L255) | Here is the drawing on this frame of the selected layer. |
-| [`all_frames_on_every_selected_layer_in_one_undo_step`](../../../src/app/recolor.rs#L265) | All frames on every selected layer in one undo step. |
-| [`a_range_takes_the_drawings_it_shows`](../../../src/app/recolor.rs#L280) | A range takes the drawings it shows. |
-| [`picked_drawings_go_whatever_layer_they_are_on_and_stay_picked`](../../../src/app/recolor.rs#L290) | Picked drawings go whatever layer they are on and stay picked. |
-| [`locked_and_hidden_layers_are_left_alone`](../../../src/app/recolor.rs#L304) | Locked and hidden layers are left alone. |
-| [`a_copy_recoloured_goes_on_sharing_its_pixels`](../../../src/app/recolor.rs#L318) | A copy recoloured goes on sharing its pixels. |
-| [`the_selection_holds_it_on_every_frame`](../../../src/app/recolor.rs#L330) | The selection holds it on every frame. |
-| [`a_colour_that_isnt_there_says_so_and_records_nothing`](../../../src/app/recolor.rs#L350) | A colour that isnt there says so and records nothing. |
-| [`a_screen_pick_for_a_well_fills_it_and_leaves_the_brush`](../../../src/app/recolor.rs#L360) | A screen pick for a well fills it and leaves the brush. |
+| [`here_is_the_drawing_on_this_frame_of_the_selected_layer`](../../../src/app/recolor.rs#L257) | Here is the drawing on this frame of the selected layer. |
+| [`all_frames_on_every_selected_layer_in_one_undo_step`](../../../src/app/recolor.rs#L267) | All frames on every selected layer in one undo step. |
+| [`a_range_takes_the_drawings_it_shows`](../../../src/app/recolor.rs#L282) | A range takes the drawings it shows. |
+| [`picked_drawings_go_whatever_layer_they_are_on_and_stay_picked`](../../../src/app/recolor.rs#L292) | Picked drawings go whatever layer they are on and stay picked. |
+| [`locked_and_hidden_layers_are_left_alone`](../../../src/app/recolor.rs#L306) | Locked and hidden layers are left alone. |
+| [`a_copy_recoloured_goes_on_sharing_its_pixels`](../../../src/app/recolor.rs#L320) | A copy recoloured goes on sharing its pixels. |
+| [`the_selection_holds_it_on_every_frame`](../../../src/app/recolor.rs#L332) | The selection holds it on every frame. |
+| [`a_colour_that_isnt_there_says_so_and_records_nothing`](../../../src/app/recolor.rs#L352) | A colour that isnt there says so and records nothing. |
+| [`a_screen_pick_for_a_well_fills_it_and_leaves_the_brush`](../../../src/app/recolor.rs#L362) | A screen pick for a well fills it and leaves the brush. |
 
 **Test helpers** (used only by the tests above):
 
-- [`scene`](../../../src/app/recolor.rs#L218) — Two layers over 6 frames, drawings on 0 and 3 of each, every one a red square, the window set to turn red blue.
-- [`color`](../../../src/app/recolor.rs#L245) — Color.
-- [`is_blue`](../../../src/app/recolor.rs#L250) — Is blue.
+- [`scene`](../../../src/app/recolor.rs#L220) — Two layers over 6 frames, drawings on 0 and 3 of each, every one a red square, the window set to turn red blue.
+- [`color`](../../../src/app/recolor.rs#L247) — Color.
+- [`is_blue`](../../../src/app/recolor.rs#L252) — Is blue.
 
-**Test-only types and constants:** [`RED`](../../../src/app/recolor.rs#L213), [`BLUE`](../../../src/app/recolor.rs#L214)
+**Test-only types and constants:** [`RED`](../../../src/app/recolor.rs#L215), [`BLUE`](../../../src/app/recolor.rs#L216)

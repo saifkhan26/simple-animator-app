@@ -1,6 +1,6 @@
 # `src/doc/layer.rs` — one layer of the animation
 
-> **Source:** [src/doc/layer.rs](../../../src/doc/layer.rs) · **Module:** `crate::doc::layer` · **Size:** 423 lines · Line links as of commit `119096d`
+> **Source:** [src/doc/layer.rs](../../../src/doc/layer.rs) · **Module:** `crate::doc::layer` · **Size:** 463 lines · Line links as of commit `119096d`
 
 ## What this file is for
 
@@ -128,6 +128,12 @@ What a row of the layer stack is.
 | `Paint` | Drawings on the timeline. |
 | `Group` | A group's header: no drawings of its own. Its layers are the run of `in_group` layers directly below it. |
 
+### `macro_rules! keep`
+[src/doc/layer.rs:179](../../../src/doc/layer.rs#L179)
+
+A small macro inside `Layer::keep_since`: for each field named, "if the step left it alone, take it from
+the layer as it is now". Written once instead of thirteen near-identical `if`s.
+
 ## Free functions
 
 ### `next_uid`
@@ -172,8 +178,17 @@ pub fn is_group(&self) -> bool
 
 Whether this row is a group header.
 
+### `Layer::keep_since`
+[src/doc/layer.rs:178](../../../src/doc/layer.rs#L178)
+
+```rust
+pub fn keep_since(&mut self, left: &Layer, now: &Layer, frames: usize)
+```
+
+This layer is one end of an undo step and `left` is the other. Take from `now`, the layer as it is, every setting the step left alone: it may have been changed since, and that is not the step's to undo. The drawings, the pose and where the layer sits are the step's. `frames` is how long the timeline is at this end.
+
 ### `Layer::cell_size`
-[src/doc/layer.rs:175](../../../src/doc/layer.rs#L175)
+[src/doc/layer.rs:197](../../../src/doc/layer.rs#L197)
 
 ```rust
 pub fn cell_size(&self, pw: u32, ph: u32) -> (u32, u32)
@@ -183,7 +198,7 @@ The pixel size of this layer's drawings: its own `cell_w`/`cell_h`, or the proje
 those are 0.
 
 ### `Layer::track_insert_frame`
-[src/doc/layer.rs:184](../../../src/doc/layer.rs#L184)
+[src/doc/layer.rs:206](../../../src/doc/layer.rs#L206)
 
 ```rust
 pub fn track_insert_frame(&mut self, at: usize)
@@ -193,7 +208,7 @@ Keeps the tracker points list aligned with `exposures` after a frame is inserted
 empty sample); does nothing when the tracker isn't used.
 
 ### `Layer::track_remove_frame`
-[src/doc/layer.rs:197](../../../src/doc/layer.rs#L197)
+[src/doc/layer.rs:219](../../../src/doc/layer.rs#L219)
 
 ```rust
 pub fn track_remove_frame(&mut self, at: usize)
@@ -202,7 +217,7 @@ pub fn track_remove_frame(&mut self, at: usize)
 Keeps tracker points aligned after frame `at` is removed.
 
 ### `Layer::pin_onion`
-[src/doc/layer.rs:205](../../../src/doc/layer.rs#L205)
+[src/doc/layer.rs:227](../../../src/doc/layer.rs#L227)
 
 ```rust
 pub fn pin_onion(&mut self, frame: usize, opacity: f32)
@@ -211,7 +226,7 @@ pub fn pin_onion(&mut self, frame: usize, opacity: f32)
 Pin frame `frame` as an onion ghost at `opacity`, in the next pin colour, shown. Nothing when that frame is pinned already.
 
 ### `Layer::pins_insert_frames`
-[src/doc/layer.rs:215](../../../src/doc/layer.rs#L215)
+[src/doc/layer.rs:237](../../../src/doc/layer.rs#L237)
 
 ```rust
 pub fn pins_insert_frames(&mut self, at: usize, n: usize)
@@ -221,7 +236,7 @@ After `n` frames are inserted at `at`, moves onion pins at or after `at` along b
 stays on its drawing.
 
 ### `Layer::pins_remove_frames`
-[src/doc/layer.rs:225](../../../src/doc/layer.rs#L225)
+[src/doc/layer.rs:247](../../../src/doc/layer.rs#L247)
 
 ```rust
 pub fn pins_remove_frames(&mut self, at: usize, n: usize)
@@ -231,7 +246,7 @@ After frames `at..at+n` are removed, drops pins on those frames and moves later 
 `retain` keeps only items passing the test (an in-place `filter`).
 
 ### `Layer::transform_keys_insert_frames`
-[src/doc/layer.rs:236](../../../src/doc/layer.rs#L236)
+[src/doc/layer.rs:258](../../../src/doc/layer.rs#L258)
 
 ```rust
 pub fn transform_keys_insert_frames(&mut self, at: usize, n: usize)
@@ -240,7 +255,7 @@ pub fn transform_keys_insert_frames(&mut self, at: usize, n: usize)
 Moves transform keys at or after `at` along by `n` frames after an insert.
 
 ### `Layer::transform_keys_remove_frames`
-[src/doc/layer.rs:246](../../../src/doc/layer.rs#L246)
+[src/doc/layer.rs:268](../../../src/doc/layer.rs#L268)
 
 ```rust
 pub fn transform_keys_remove_frames(&mut self, at: usize, n: usize)
@@ -249,7 +264,7 @@ pub fn transform_keys_remove_frames(&mut self, at: usize, n: usize)
 Drops transform keys on removed frames and moves later ones back by `n`.
 
 ### `Layer::resolve_transform`
-[src/doc/layer.rs:258](../../../src/doc/layer.rs#L258)
+[src/doc/layer.rs:280](../../../src/doc/layer.rs#L280)
 
 ```rust
 pub fn resolve_transform(&self, frame: usize) -> Transform
@@ -262,7 +277,7 @@ and after the last. Works the same way as `Camera::resolve`.
 **Example.** Keys at frame 0 (x = 0) and frame 10 (x = 100), linear: frame 5 → x = 50; frame 12 → x = 100.
 
 ### `Layer::has_transform_key`
-[src/doc/layer.rs:282](../../../src/doc/layer.rs#L282)
+[src/doc/layer.rs:304](../../../src/doc/layer.rs#L304)
 
 ```rust
 pub fn has_transform_key(&self, frame: usize) -> bool
@@ -271,7 +286,7 @@ pub fn has_transform_key(&self, frame: usize) -> bool
 Whether there's a transform key exactly on `frame`.
 
 ### `Layer::set_transform_key`
-[src/doc/layer.rs:288](../../../src/doc/layer.rs#L288)
+[src/doc/layer.rs:310](../../../src/doc/layer.rs#L310)
 
 ```rust
 pub fn set_transform_key(&mut self, frame: usize, transform: Transform)
@@ -281,7 +296,7 @@ Adds a transform key on `frame` (or replaces the existing one, keeping its easin
 sorted by frame.
 
 ### `Layer::set_transform_key_ease`
-[src/doc/layer.rs:304](../../../src/doc/layer.rs#L304)
+[src/doc/layer.rs:326](../../../src/doc/layer.rs#L326)
 
 ```rust
 pub fn set_transform_key_ease(&mut self, frame: usize, ease: Ease)
@@ -290,7 +305,7 @@ pub fn set_transform_key_ease(&mut self, frame: usize, ease: Ease)
 Sets the easing of the key on `frame`, if any.
 
 ### `Layer::delete_transform_key`
-[src/doc/layer.rs:310](../../../src/doc/layer.rs#L310)
+[src/doc/layer.rs:332](../../../src/doc/layer.rs#L332)
 
 ```rust
 pub fn delete_transform_key(&mut self, frame: usize)
@@ -298,8 +313,17 @@ pub fn delete_transform_key(&mut self, frame: usize)
 
 Removes the transform key on `frame`.
 
+### `Layer::move_transform_key`
+[src/doc/layer.rs:341](../../../src/doc/layer.rs#L341)
+
+```rust
+pub fn move_transform_key(&mut self, from: usize, to: usize, copy: bool) -> bool
+```
+
+Move the transform key on `from` to `to`, or copy it there, as `crate::doc::project::Project::move_camera_key` does the camera's: its ease comes along, and it takes the place of any key already there. `false`, with nothing changed, when there is no key on `from` or it isn't going anywhere.
+
 ### `Layer::resolve`
-[src/doc/layer.rs:316](../../../src/doc/layer.rs#L316)
+[src/doc/layer.rs:356](../../../src/doc/layer.rs#L356)
 
 ```rust
 pub fn resolve(&self, frame: usize) -> Option<CellId>
@@ -309,7 +333,7 @@ Which drawing shows on `frame`: walks back from `frame` to the nearest key. `Non
 at or before it (an empty start of the layer).
 
 ### `Layer::is_key`
-[src/doc/layer.rs:332](../../../src/doc/layer.rs#L332)
+[src/doc/layer.rs:372](../../../src/doc/layer.rs#L372)
 
 ```rust
 pub fn is_key(&self, frame: usize) -> bool
@@ -319,7 +343,7 @@ True if `frame` has its own key (rather than holding an earlier one). `is_some_a
 reads "the slot exists and it holds `Some`".
 
 ### `Layer::set_key`
-[src/doc/layer.rs:336](../../../src/doc/layer.rs#L336)
+[src/doc/layer.rs:376](../../../src/doc/layer.rs#L376)
 
 ```rust
 pub fn set_key(&mut self, frame: usize, cell: CellId)
@@ -328,7 +352,7 @@ pub fn set_key(&mut self, frame: usize, cell: CellId)
 Puts drawing `cell` as a key on `frame` (ignored if `frame` is past the end).
 
 ### `Layer::hold`
-[src/doc/layer.rs:342](../../../src/doc/layer.rs#L342)
+[src/doc/layer.rs:382](../../../src/doc/layer.rs#L382)
 
 ```rust
 pub fn hold(&mut self, frame: usize)
@@ -344,11 +368,11 @@ Run with `cargo test doc::layer::tests` · 4 tests
 
 | Test | What it checks |
 |---|---|
-| [`resolve_transform_interpolates_linearly_by_default`](../../../src/doc/layer.rs#L363) | The scroll case: two keys, linear ease, even movement in between. |
-| [`resolve_transform_applies_ease_of_the_left_key`](../../../src/doc/layer.rs#L377) | Ease shapes the segment running *out of* the key it sits on. |
-| [`set_transform_key_preserves_ease`](../../../src/doc/layer.rs#L394) | Replacing a key keeps the ease already set on it — re-posing a keyframe shouldn't silently reset its timing. |
-| [`is_key_distinguishes_keys_from_holds`](../../../src/doc/layer.rs#L410) | Is key distinguishes keys from holds. |
+| [`resolve_transform_interpolates_linearly_by_default`](../../../src/doc/layer.rs#L403) | The scroll case: two keys, linear ease, even movement in between. |
+| [`resolve_transform_applies_ease_of_the_left_key`](../../../src/doc/layer.rs#L417) | Ease shapes the segment running *out of* the key it sits on. |
+| [`set_transform_key_preserves_ease`](../../../src/doc/layer.rs#L434) | Replacing a key keeps the ease already set on it — re-posing a keyframe shouldn't silently reset its timing. |
+| [`is_key_distinguishes_keys_from_holds`](../../../src/doc/layer.rs#L450) | Is key distinguishes keys from holds. |
 
 **Test helpers** (used only by the tests above):
 
-- [`keyed`](../../../src/doc/layer.rs#L353) — Keyed.
+- [`keyed`](../../../src/doc/layer.rs#L393) — Keyed.

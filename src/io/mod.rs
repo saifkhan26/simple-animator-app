@@ -4,6 +4,7 @@
 
 pub mod autosave;
 pub mod composite;
+pub mod export_run;
 pub mod frame_order;
 pub mod gif_export;
 pub mod gif_import;

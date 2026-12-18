@@ -1,6 +1,6 @@
 # `src/io/mp4_export.rs` — MP4 export through ffmpeg
 
-> **Source:** [src/io/mp4_export.rs](../../../src/io/mp4_export.rs) · **Module:** `crate::io::mp4_export` · **Size:** 197 lines · Line links as of commit `119096d`
+> **Source:** [src/io/mp4_export.rs](../../../src/io/mp4_export.rs) · **Module:** `crate::io::mp4_export` · **Size:** 237 lines · Line links as of commit `119096d`
 
 ## What this file is for
 
@@ -36,7 +36,7 @@ bytes at a time alongside the RGB output three bytes at a time. More: [Iterators
 ## Types
 
 ### `struct Mp4Settings`
-[src/io/mp4_export.rs:23](../../../src/io/mp4_export.rs#L23)
+[src/io/mp4_export.rs:25](../../../src/io/mp4_export.rs#L25)
 
 Encoder settings chosen in the export dialog.
 
@@ -46,7 +46,7 @@ Encoder settings chosen in the export dialog.
 | `preset` | `&'static str` | libx264 preset (`ultrafast`..`veryslow`): speed/compression trade-off. |
 
 ### `const REUSE_BUDGET`
-[src/io/mp4_export.rs:45](../../../src/io/mp4_export.rs#L45)
+[src/io/mp4_export.rs:47](../../../src/io/mp4_export.rs#L47)
 
 ```rust
 const REUSE_BUDGET: usize = 1 << 30;
@@ -57,7 +57,7 @@ Flattened frames kept for reuse by a looping or ping-pong order. Past this, a re
 ## Free functions
 
 ### `cmd`
-[src/io/mp4_export.rs:32](../../../src/io/mp4_export.rs#L32)
+[src/io/mp4_export.rs:34](../../../src/io/mp4_export.rs#L34)
 
 ```rust
 fn cmd(program: &str) -> Command
@@ -66,7 +66,7 @@ fn cmd(program: &str) -> Command
 Builds a `Command` for `program` that, on Windows, won't pop up a console window.
 
 ### `export_to`
-[src/io/mp4_export.rs:51](../../../src/io/mp4_export.rs#L51)
+[src/io/mp4_export.rs:53](../../../src/io/mp4_export.rs#L53)
 
 ```rust
 pub fn export_to(
@@ -75,6 +75,7 @@ pub fn export_to(
     settings: &Mp4Settings,
     order: &[usize],
     cams: Option<&[Camera]>,
+    progress: &Progress,
 ) -> Result<()>
 ```
 
@@ -84,7 +85,7 @@ up to `REUSE_BUDGET`), converts it with `rgba_over_black`, and writes it to ffmp
 ffmpeg and reports its error output if it failed. Blocking — call it from a worker thread.
 
 ### `rgba_over_black`
-[src/io/mp4_export.rs:153](../../../src/io/mp4_export.rs#L153)
+[src/io/mp4_export.rs:166](../../../src/io/mp4_export.rs#L166)
 
 ```rust
 fn rgba_over_black(src: &[u8], dst: &mut [u8])
@@ -97,8 +98,9 @@ Composites straight-alpha RGBA over black into RGB24: each channel becomes `c ×
 
 ### `mod tests`
 
-Run with `cargo test io::mp4_export::tests` · 1 tests
+Run with `cargo test io::mp4_export::tests` · 2 tests
 
 | Test | What it checks |
 |---|---|
-| [`mp4_loop_fixture`](../../../src/io/mp4_export.rs#L172) | Not a unit test: needs ffmpeg on PATH. Writes `loop.mp4` (21 frames looped to 10 s) and `pingpong.mp4` (ping-ponged to 10 s) into `$MP4_OUT`, for ffprobe to count. |
+| [`mp4_loop_fixture`](../../../src/io/mp4_export.rs#L185) | Not a unit test: needs ffmpeg on PATH. Writes `loop.mp4` (21 frames looped to 10 s) and `pingpong.mp4` (ping-ponged to 10 s) into `$MP4_OUT`, for ffprobe to count. |
+| [`a_stopped_mp4_lets_go_of_its_file`](../../../src/io/mp4_export.rs#L213) | Stopped, ffmpeg is gone too, and the file it was writing can be deleted. Skipped without ffmpeg. |

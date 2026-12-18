@@ -1,6 +1,6 @@
 # `src/app/button_drag.rs` — what middle/right-button drags do on the canvas
 
-> **Source:** [src/app/button_drag.rs](../../../src/app/button_drag.rs) · **Module:** `crate::app::button_drag` · **Size:** 1250 lines · Line links as of commit `119096d`
+> **Source:** [src/app/button_drag.rs](../../../src/app/button_drag.rs) · **Module:** `crate::app::button_drag` · **Size:** 1269 lines · Line links as of commit `119096d`
 
 ## What this file is for
 
@@ -293,12 +293,13 @@ One middle- or right-button drag that is under way on the canvas. Stored in
 | `wand_gap` | `u8` | Magic select gap-closing size at the press (its own setting, apart from the Fill tool's `gap`). |
 | `wand_expand` | `u8` | Magic select expand at the press (its own setting, apart from the Fill tool's `expand`). |
 | `smooth` | `Option<(f32, f32)>` | The freehand tool's smoothing distances at the press, slow-stroke then fast-stroke (`distance_max`, `distance_min`); `None` for a tool without smoothing. |
+| `ring` | `super::RingAim` | The swatch pie's ring, and the swatch under the pen. |
 | `pie_hover` | `Option<usize>` | Which swatch of the pie is under the pen, if any. Public. |
 
 ## `impl AppState`
 
 ### `AppState::begin_button_drag`
-[src/app/button_drag.rs:116](../../../src/app/button_drag.rs#L116)
+[src/app/button_drag.rs:117](../../../src/app/button_drag.rs#L117)
 
 ```rust
 pub fn begin_button_drag(&mut self, kind: ButtonDrag, at: egui::Pos2)
@@ -313,7 +314,7 @@ it (so the button cannot accidentally paint).
 [app/liquify.rs](liquify.md).
 
 ### `AppState::begin_held_drag`
-[src/app/button_drag.rs:122](../../../src/app/button_drag.rs#L122)
+[src/app/button_drag.rs:123](../../../src/app/button_drag.rs#L123)
 
 ```rust
 pub fn begin_held_drag(&mut self, kind: ButtonDrag, at: egui::Pos2, shift_locked: bool)
@@ -336,7 +337,7 @@ rewrites the frame every tick, which would hide the scrub). Then it records a ne
 **Used by:** `begin_button_drag`; [ui/shell.rs](../ui/shell.md) for held combos.
 
 ### `AppState::adjustable_grid`
-[src/app/button_drag.rs:180](../../../src/app/button_drag.rs#L180)
+[src/app/button_drag.rs:182](../../../src/app/button_drag.rs#L182)
 
 ```rust
 fn adjustable_grid(&self) -> Option<usize>
@@ -345,7 +346,7 @@ fn adjustable_grid(&self) -> Option<usize>
 The guide a tool adjust on the Perspective tool works on: the active one, unless it is hidden or locked.
 
 ### `AppState::button_drag_to`
-[src/app/button_drag.rs:190](../../../src/app/button_drag.rs#L190)
+[src/app/button_drag.rs:192](../../../src/app/button_drag.rs#L192)
 
 ```rust
 pub fn button_drag_to(&mut self, at: egui::Pos2)
@@ -371,7 +372,7 @@ position. Does nothing if there is no drag. What happens depends on the gesture.
 **Used by:** [ui/shell.rs](../ui/shell.md) while `state.button_drag` is set; tests.
 
 ### `AppState::end_button_drag`
-[src/app/button_drag.rs:230](../../../src/app/button_drag.rs#L230)
+[src/app/button_drag.rs:232](../../../src/app/button_drag.rs#L232)
 
 ```rust
 pub fn end_button_drag(&mut self)
@@ -385,7 +386,7 @@ changes). Scrub and tool adjust just keep their result.
 **Used by:** `finish_canvas_drag` in [ui/shell.rs](../ui/shell.md); tests.
 
 ### `AppState::cancel_button_drag`
-[src/app/button_drag.rs:250](../../../src/app/button_drag.rs#L250)
+[src/app/button_drag.rs:252](../../../src/app/button_drag.rs#L252)
 
 ```rust
 pub fn cancel_button_drag(&mut self) -> bool
@@ -403,7 +404,7 @@ knows whether to try the next thing.
 and in [app/liquify.rs](liquify.md).
 
 ### `AppState::button_drag_readout`
-[src/app/button_drag.rs:296](../../../src/app/button_drag.rs#L296)
+[src/app/button_drag.rs:298](../../../src/app/button_drag.rs#L298)
 
 ```rust
 pub fn button_drag_readout(&self) -> Option<String>
@@ -424,7 +425,7 @@ pub fn button_drag_readout(&self) -> Option<String>
 in [app/liquify.rs](liquify.md).
 
 ### `AppState::adjust_row`
-[src/app/button_drag.rs:310](../../../src/app/button_drag.rs#L310)
+[src/app/button_drag.rs:312](../../../src/app/button_drag.rs#L312)
 
 ```rust
 fn adjust_row(&self) -> Option<AdjustTool>
@@ -433,7 +434,7 @@ fn adjust_row(&self) -> Option<AdjustTool>
 Which row of the tool adjust map the active tool reads, if it has one.
 
 ### `AppState::adjust_readout`
-[src/app/button_drag.rs:326](../../../src/app/button_drag.rs#L326)
+[src/app/button_drag.rs:328](../../../src/app/button_drag.rs#L328)
 
 ```rust
 fn adjust_readout(&self) -> Option<String>
@@ -442,7 +443,7 @@ fn adjust_readout(&self) -> Option<String>
 Tool adjust's readout: each value it moves, sideways first, or why there is nothing to move.
 
 ### `AppState::has_adjustable_selection`
-[src/app/button_drag.rs:351](../../../src/app/button_drag.rs#L351)
+[src/app/button_drag.rs:353](../../../src/app/button_drag.rs#L353)
 
 ```rust
 fn has_adjustable_selection(&self) -> bool
@@ -451,7 +452,7 @@ fn has_adjustable_selection(&self) -> bool
 Whether a selection tool adjust has a selection to work on.
 
 ### `AppState::adjust_value_text`
-[src/app/button_drag.rs:360](../../../src/app/button_drag.rs#L360)
+[src/app/button_drag.rs:362](../../../src/app/button_drag.rs#L362)
 
 ```rust
 fn adjust_value_text(&self, row: AdjustTool, v: AdjustValue) -> Option<String>
@@ -460,7 +461,7 @@ fn adjust_value_text(&self, row: AdjustTool, v: AdjustValue) -> Option<String>
 `v` as `row` has it now, for the readout. `None` for a value that is nothing, or that the tool's current state has nothing of.
 
 ### `AppState::finish_adjust`
-[src/app/button_drag.rs:431](../../../src/app/button_drag.rs#L431)
+[src/app/button_drag.rs:433](../../../src/app/button_drag.rs#L433)
 
 ```rust
 fn finish_adjust(&mut self, base: Option<AdjustBase>)
@@ -469,7 +470,7 @@ fn finish_adjust(&mut self, base: Option<AdjustBase>)
 The pen lifted off a tool adjust: a selection reshape or a guide's change becomes one undo step, as a Grow button's or a handle drag's does.
 
 ### `AppState::adjust_selection`
-[src/app/button_drag.rs:462](../../../src/app/button_drag.rs#L462)
+[src/app/button_drag.rs:464](../../../src/app/button_drag.rs#L464)
 
 ```rust
 fn adjust_selection(&mut self, grow: i32, feather: u32)
@@ -478,7 +479,7 @@ fn adjust_selection(&mut self, grow: i32, feather: u32)
 A selection tool adjust has reached `grow` px out (in when negative) and `feather` px of softening.
 
 ### `AppState::adjust_grid`
-[src/app/button_drag.rs:495](../../../src/app/button_drag.rs#L495)
+[src/app/button_drag.rs:497](../../../src/app/button_drag.rs#L497)
 
 ```rust
 fn adjust_grid(&mut self, steps: i32, fade: f32)
@@ -487,7 +488,7 @@ fn adjust_grid(&mut self, steps: i32, fade: f32)
 A guide tool adjust: `steps` more lines, rays or divisions than at the press, and `fade` more opacity.
 
 ### `AppState::adjust_tool`
-[src/app/button_drag.rs:527](../../../src/app/button_drag.rs#L527)
+[src/app/button_drag.rs:529](../../../src/app/button_drag.rs#L529)
 
 ```rust
 fn adjust_tool(&mut self, d: &ButtonDragState, dx: f32, up: f32)
@@ -520,7 +521,7 @@ the dead zone.
 **Used by:** `button_drag_to`.
 
 ### `AppState::adjust_smoothing`
-[src/app/button_drag.rs:620](../../../src/app/button_drag.rs#L620)
+[src/app/button_drag.rs:622](../../../src/app/button_drag.rs#L622)
 
 ```rust
 fn adjust_smoothing(&mut self, max: f32, min: f32, a: f32)
@@ -531,7 +532,7 @@ The active freehand tool's smoothing distance, `a` points of drag from `max` (an
 ## Free functions
 
 ### `sel_rung`
-[src/app/button_drag.rs:645](../../../src/app/button_drag.rs#L645)
+[src/app/button_drag.rs:647](../../../src/app/button_drag.rs#L647)
 
 ```rust
 fn sel_rung(steps: i32) -> i32
@@ -540,7 +541,7 @@ fn sel_rung(steps: i32) -> i32
 The pixels `steps` rungs of `SEL_LADDER` along, signed like `steps`.
 
 ### `edged`
-[src/app/button_drag.rs:656](../../../src/app/button_drag.rs#L656)
+[src/app/button_drag.rs:658](../../../src/app/button_drag.rs#L658)
 
 ```rust
 fn edged(m: &SelectionMask, grow: i32) -> Option<SelectionMask>
@@ -549,7 +550,7 @@ fn edged(m: &SelectionMask, grow: i32) -> Option<SelectionMask>
 `m` grown by `grow` px, or shrunk when negative. `None` once a shrink leaves nothing.
 
 ### `key_steps`
-[src/app/button_drag.rs:668](../../../src/app/button_drag.rs#L668)
+[src/app/button_drag.rs:670](../../../src/app/button_drag.rs#L670)
 
 ```rust
 fn key_steps(p: &Project, from: usize, steps: i32) -> usize
@@ -609,41 +610,42 @@ Run with `cargo test app::button_drag`.
 
 ### `mod tests`
 
-Run with `cargo test app::button_drag::tests` · 24 tests
+Run with `cargo test app::button_drag::tests` · 25 tests
 
 | Test | What it checks |
 |---|---|
-| [`scrubbing_moves_a_frame_every_ten_points_and_stays`](../../../src/app/button_drag.rs#L728) | Scrubbing moves a frame every ten points and stays. |
-| [`shift_scrubs_key_to_key_from_where_it_went_down`](../../../src/app/button_drag.rs#L746) | Shift scrubs key to key from where it went down. |
-| [`a_scrub_started_by_a_shift_hold_ignores_shift`](../../../src/app/button_drag.rs#L765) | A scrub held on Shift: Shift is the gesture's own key there, so it keeps scrubbing frames rather than jumping key to key. |
-| [`flipping_goes_drawing_to_drawing_and_lets_go_back_home`](../../../src/app/button_drag.rs#L780) | Flipping goes drawing to drawing and lets go back home. |
-| [`flipping_a_linked_layer_follows_the_linked_drawings`](../../../src/app/button_drag.rs#L797) | Flipping on an empty cleanup layer linked to the rough flips through the rough's drawings, as Shift+A / Shift+S do. |
-| [`tool_adjust_sizes_and_fades_a_brush`](../../../src/app/button_drag.rs#L813) | Tool adjust sizes and fades a brush. |
-| [`a_remapped_pen_moves_what_settings_puts_on_each_way`](../../../src/app/button_drag.rs#L829) | A remapped pen moves what settings puts on each way. |
-| [`a_krita_brush_keeps_its_flow_and_basic_smoothing_its_nothing`](../../../src/app/button_drag.rs#L863) | A krita brush keeps its flow and basic smoothing its nothing. |
-| [`nothing_on_either_way_moves_nothing_and_says_where_to_set_it`](../../../src/app/button_drag.rs#L884) | Nothing on either way moves nothing and says where to set it. |
-| [`the_bucket_and_the_wand_take_their_extra_values`](../../../src/app/button_drag.rs#L902) | The bucket and the wand take their extra values. |
-| [`tool_adjust_holds_on_a_pinned_size_then_goes_on_past`](../../../src/app/button_drag.rs#L929) | The size drag holds a moment on a pinned size, says so, then goes on past it: a hair over the pin is in reach. |
-| [`tool_adjust_steps_the_buckets_gap_and_expand_without_filling`](../../../src/app/button_drag.rs#L944) | Tool adjust steps the buckets gap and expand without filling. |
-| [`the_pie_picks_the_swatch_it_is_let_go_over`](../../../src/app/button_drag.rs#L963) | The pie picks the swatch it is let go over. |
-| [`a_pinned_wheel_s_set_leads_the_pie`](../../../src/app/button_drag.rs#L984) | With the wheel pinned its set has the inner ring to itself, and the pinned swatches move out round it. |
-| [`esc_puts_everything_back_and_swallows_the_rest`](../../../src/app/button_drag.rs#L1015) | Esc puts everything back and swallows the rest. |
-| [`tool_adjust_grows_and_shrinks_a_selection_as_one_undo_step`](../../../src/app/button_drag.rs#L1056) | Tool adjust grows and shrinks a selection as one undo step. |
-| [`tool_adjust_feathers_a_selection_going_up_and_not_down`](../../../src/app/button_drag.rs#L1077) | Tool adjust feathers a selection going up and not down. |
-| [`esc_puts_back_a_selection_shrunk_away_and_a_still_press_records_nothing`](../../../src/app/button_drag.rs#L1090) | Esc puts back a selection shrunk away and a still press records nothing. |
-| [`tool_adjust_with_nothing_selected_says_so`](../../../src/app/button_drag.rs#L1112) | Tool adjust with nothing selected says so. |
-| [`tool_adjust_tunes_the_magic_select_before_its_click`](../../../src/app/button_drag.rs#L1123) | Tool adjust tunes the magic select before its click. |
-| [`perf_selection_adjust`](../../../src/app/button_drag.rs#L1146) | How long each step of a selection tool adjust takes on a big ellipse: grow, shrink and feather, outline included. `cargo test --release perf_selection_adjust -- --ignored --nocapture` |
-| [`tool_adjust_sets_a_guides_lines_and_opacity`](../../../src/app/button_drag.rs#L1192) | Tool adjust sets a guides lines and opacity. |
-| [`tool_adjust_steps_each_guides_own_count`](../../../src/app/button_drag.rs#L1213) | Tool adjust steps each guides own count. |
-| [`tool_adjust_leaves_a_locked_guide_alone_and_esc_puts_one_back`](../../../src/app/button_drag.rs#L1231) | Tool adjust leaves a locked guide alone and esc puts one back. |
+| [`scrubbing_moves_a_frame_every_ten_points_and_stays`](../../../src/app/button_drag.rs#L730) | Scrubbing moves a frame every ten points and stays. |
+| [`shift_scrubs_key_to_key_from_where_it_went_down`](../../../src/app/button_drag.rs#L748) | Shift scrubs key to key from where it went down. |
+| [`a_scrub_started_by_a_shift_hold_ignores_shift`](../../../src/app/button_drag.rs#L767) | A scrub held on Shift: Shift is the gesture's own key there, so it keeps scrubbing frames rather than jumping key to key. |
+| [`flipping_goes_drawing_to_drawing_and_lets_go_back_home`](../../../src/app/button_drag.rs#L782) | Flipping goes drawing to drawing and lets go back home. |
+| [`flipping_a_linked_layer_follows_the_linked_drawings`](../../../src/app/button_drag.rs#L799) | Flipping on an empty cleanup layer linked to the rough flips through the rough's drawings, as Shift+A / Shift+S do. |
+| [`tool_adjust_sizes_and_fades_a_brush`](../../../src/app/button_drag.rs#L815) | Tool adjust sizes and fades a brush. |
+| [`a_remapped_pen_moves_what_settings_puts_on_each_way`](../../../src/app/button_drag.rs#L831) | A remapped pen moves what settings puts on each way. |
+| [`a_krita_brush_keeps_its_flow_and_basic_smoothing_its_nothing`](../../../src/app/button_drag.rs#L865) | A krita brush keeps its flow and basic smoothing its nothing. |
+| [`nothing_on_either_way_moves_nothing_and_says_where_to_set_it`](../../../src/app/button_drag.rs#L886) | Nothing on either way moves nothing and says where to set it. |
+| [`the_bucket_and_the_wand_take_their_extra_values`](../../../src/app/button_drag.rs#L904) | The bucket and the wand take their extra values. |
+| [`tool_adjust_holds_on_a_pinned_size_then_goes_on_past`](../../../src/app/button_drag.rs#L931) | The size drag holds a moment on a pinned size, says so, then goes on past it: a hair over the pin is in reach. |
+| [`tool_adjust_steps_the_buckets_gap_and_expand_without_filling`](../../../src/app/button_drag.rs#L946) | Tool adjust steps the buckets gap and expand without filling. |
+| [`the_pie_picks_the_swatch_it_is_let_go_over`](../../../src/app/button_drag.rs#L965) | The pie picks the swatch it is let go over. |
+| [`the_swatch_pie_stays_on_screen`](../../../src/app/button_drag.rs#L985) | Pressed in a corner, the swatch pie moves in to show whole too. |
+| [`a_pinned_wheel_s_set_leads_the_pie`](../../../src/app/button_drag.rs#L1003) | With the wheel pinned its set has the inner ring to itself, and the pinned swatches move out round it. |
+| [`esc_puts_everything_back_and_swallows_the_rest`](../../../src/app/button_drag.rs#L1034) | Esc puts everything back and swallows the rest. |
+| [`tool_adjust_grows_and_shrinks_a_selection_as_one_undo_step`](../../../src/app/button_drag.rs#L1075) | Tool adjust grows and shrinks a selection as one undo step. |
+| [`tool_adjust_feathers_a_selection_going_up_and_not_down`](../../../src/app/button_drag.rs#L1096) | Tool adjust feathers a selection going up and not down. |
+| [`esc_puts_back_a_selection_shrunk_away_and_a_still_press_records_nothing`](../../../src/app/button_drag.rs#L1109) | Esc puts back a selection shrunk away and a still press records nothing. |
+| [`tool_adjust_with_nothing_selected_says_so`](../../../src/app/button_drag.rs#L1131) | Tool adjust with nothing selected says so. |
+| [`tool_adjust_tunes_the_magic_select_before_its_click`](../../../src/app/button_drag.rs#L1142) | Tool adjust tunes the magic select before its click. |
+| [`perf_selection_adjust`](../../../src/app/button_drag.rs#L1165) | How long each step of a selection tool adjust takes on a big ellipse: grow, shrink and feather, outline included. `cargo test --release perf_selection_adjust -- --ignored --nocapture` |
+| [`tool_adjust_sets_a_guides_lines_and_opacity`](../../../src/app/button_drag.rs#L1211) | Tool adjust sets a guides lines and opacity. |
+| [`tool_adjust_steps_each_guides_own_count`](../../../src/app/button_drag.rs#L1232) | Tool adjust steps each guides own count. |
+| [`tool_adjust_leaves_a_locked_guide_alone_and_esc_puts_one_back`](../../../src/app/button_drag.rs#L1250) | Tool adjust leaves a locked guide alone and esc puts one back. |
 
 **Test helpers** (used only by the tests above):
 
-- [`timeline`](../../../src/app/button_drag.rs#L707) — Twelve frames, with drawings on frames 0, 3, 6 and 9 of the active layer and holds between.
-- [`steps`](../../../src/app/button_drag.rs#L1035) — Screen points out from the press to `n` steps of a stepped value.
-- [`selected`](../../../src/app/button_drag.rs#L1040) — The Lasso drawing rectangles, with pixels 10..30 both ways selected.
-- [`sel_at`](../../../src/app/button_drag.rs#L1051) — Sel at.
-- [`guide`](../../../src/app/button_drag.rs#L1183) — The Perspective tool with one fresh guide of `kind`, active.
+- [`timeline`](../../../src/app/button_drag.rs#L709) — Twelve frames, with drawings on frames 0, 3, 6 and 9 of the active layer and holds between.
+- [`steps`](../../../src/app/button_drag.rs#L1054) — Screen points out from the press to `n` steps of a stepped value.
+- [`selected`](../../../src/app/button_drag.rs#L1059) — The Lasso drawing rectangles, with pixels 10..30 both ways selected.
+- [`sel_at`](../../../src/app/button_drag.rs#L1070) — Sel at.
+- [`guide`](../../../src/app/button_drag.rs#L1202) — The Perspective tool with one fresh guide of `kind`, active.
 
-**Test-only types and constants:** [`AT`](../../../src/app/button_drag.rs#L725)
+**Test-only types and constants:** [`AT`](../../../src/app/button_drag.rs#L727)

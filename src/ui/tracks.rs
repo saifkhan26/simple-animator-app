@@ -2,7 +2,9 @@
 //! drawing shown as a bar from its key to the next. The bars are where timing
 //! gets edited — click to select (Shift for a rectangle, Ctrl to toggle), drag
 //! to move (Ctrl to copy), drag a bar's right edge to retime, Delete or
-//! Ctrl+Delete, and a right-click menu for the rest.
+//! Ctrl+Delete, and a right-click menu for the rest. A drag over empty space
+//! picks what its box touches; so does a Shift-drag from anywhere, adding to
+//! what is picked.
 //!
 //! One custom-painted widget rather than nested `ScrollArea`s, for two
 //! reasons. egui has no frozen panes, and the header column has to stay put
@@ -12,6 +14,8 @@
 //! the same notch. The tracks take only what the wheel map gives them —
 //! zooming and panning, Ctrl and Alt by default — and the wheel over the
 //! layer names, and leave the rest to the scrubber.
+
+use std::collections::BTreeSet;
 
 use egui::{pos2, vec2, Color32, CursorIcon, Id, Pos2, Rect, Sense, Stroke};
 use egui_phosphor::regular as ic;
@@ -69,6 +73,13 @@ pub enum TrackDrag {
     Body { grab: (usize, usize) },
     /// Stretching one drawing's hold by its right edge.
     Edge { block: Block },
+    /// Moving `layer`'s transform key off frame `from` — or copying it, if
+    /// Alt is down at release, as the ruler's camera keys do.
+    Pose { layer: usize, from: usize },
+    /// Drawing a box round drawings to pick them, from this spot on the
+    /// sheet — in frames and rows, so it stays put as the tracks scroll or
+    /// zoom under the drag. With `add`, on top of what is picked already.
+    Box { frame: f32, row: f32, add: bool },
 }
 
 /// This frame's header column, if the tracks drew one. The wheel scrolls the
@@ -111,6 +122,17 @@ impl Geo<'_> {
     /// Frame boundary nearest screen `x`.
     fn boundary_at(&self, x: f32) -> isize {
         ((x - self.tracks.min.x + self.scroll.x) / self.fw).round() as isize
+    }
+
+    /// Where screen point `p` is on the sheet, in frames and rows.
+    fn spot(&self, p: Pos2) -> (f32, f32) {
+        let q = p - self.tracks.min + self.scroll;
+        (q.x / self.fw, q.y / ROW_H)
+    }
+
+    /// Screen point of a spot on the sheet.
+    fn at_spot(&self, frame: f32, row: f32) -> Pos2 {
+        pos2(self.x(frame), self.tracks.min.y + row * ROW_H - self.scroll.y)
     }
 
     /// Top of layer `layer`'s row. The top layer is drawn first, matching the
@@ -204,6 +226,24 @@ fn drawing_key(state: &AppState, layer: usize, frame: usize) -> bool {
     state.project.layers[layer].is_key(frame) && !is_gap(state, layer, frame)
 }
 
+/// Height of the strip along a row's bottom edge where a transform key's
+/// diamond is picked up, in points. The diamonds sit 2.5 up from the edge,
+/// in the gap under the bars.
+const POSE_GRAB_H: f32 = 7.0;
+
+/// The transform key whose diamond is under `p`, as (layer, frame). None on
+/// a locked layer: its keys aren't there to move.
+fn pose_at(state: &AppState, g: &Geo, p: Pos2) -> Option<(usize, usize)> {
+    if !g.tracks.contains(p) {
+        return None;
+    }
+    let layer = g.layer_at(p.y)?;
+    let f = usize::try_from(g.frame_at(p.x)).ok().filter(|&f| f < g.frame_count)?;
+    let low = p.y >= g.row_y(layer) + ROW_H - POSE_GRAB_H;
+    let keyed = state.project.layers[layer].has_transform_key(f) && !state.project.locked_eff(layer);
+    (low && keyed).then_some((layer, f))
+}
+
 /// What letting go right now would do.
 #[derive(Clone, Copy)]
 enum Target {
@@ -220,6 +260,33 @@ enum Target {
         old_len: usize,
         new_len: usize,
     },
+    Pose {
+        layer: usize,
+        from: usize,
+        to: usize,
+    },
+    Box {
+        rect: Rect,
+        add: bool,
+    },
+}
+
+/// What a box over `rect` picks: every drawing whose bar it touches, on the
+/// rows there are. With `add`, what is picked already as well.
+fn boxed(state: &AppState, g: &Geo, rect: Rect, add: bool) -> BTreeSet<(usize, usize)> {
+    let mut out = if add { state.track_sel.clone() } else { BTreeSet::new() };
+    for &layer in g.rows {
+        if !g.row(layer).intersects(rect) {
+            continue;
+        }
+        for b in state.project.blocks(layer) {
+            let s = b.span(g.frame_count);
+            if g.bar(layer, s.start, s.end).intersects(rect) && !is_gap(state, layer, b.start) {
+                out.insert((layer, b.start));
+            }
+        }
+    }
+    out
 }
 
 fn drag_target(state: &AppState, g: &Geo, drag: TrackDrag, p: Pos2, copy: bool) -> Option<Target> {
@@ -270,6 +337,13 @@ fn drag_target(state: &AppState, g: &Geo, drag: TrackDrag, p: Pos2, copy: bool) 
                 new_len,
             })
         }
+        TrackDrag::Pose { layer, from } => Some(Target::Pose { layer, from, to: g.frame_on_sheet(p.x) }),
+        // Kept to the tracks, so nothing out of sight is picked: past an edge
+        // they scroll, and bring it in.
+        TrackDrag::Box { frame, row, add } => Some(Target::Box {
+            rect: Rect::from_two_pos(g.at_spot(frame, row), g.tracks.clamp(p)),
+            add,
+        }),
     }
 }
 
@@ -340,8 +414,15 @@ pub fn show(state: &mut AppState, ui: &mut egui::Ui) {
 
     let resp = ui.interact(tracks, id.with("area"), Sense::click_and_drag());
     let (pointer, mods) = ui.input(|i| (i.pointer.interact_pos(), i.modifiers));
-    let copy = mods.command;
+    // Keys copy on Alt, the ruler's way; drawings on Ctrl.
+    let copy = match state.track_drag {
+        Some(TrackDrag::Pose { .. }) => mods.alt,
+        _ => mods.command,
+    };
 
+    if resp.clicked() || resp.secondary_clicked() || resp.drag_started() {
+        state.canvas_has_keys = false;
+    }
     if resp.clicked() {
         if let Some(h) = resp.interact_pointer_pos().and_then(|p| hit_test(state, &g, p)) {
             click(state, h, mods);
@@ -368,7 +449,21 @@ pub fn show(state: &mut AppState, ui: &mut egui::Ui) {
     }
     if resp.drag_started() {
         let origin = ui.input(|i| i.pointer.press_origin());
-        if let Some(h) = origin.and_then(|p| hit_test(state, &g, p)) {
+        // Shift draws a box wherever it starts: a busy layer has no empty
+        // space to start one in.
+        let free = |p: Pos2| {
+            let on_bar = hit_test(state, &g, p).is_some_and(|h| h.block.is_some());
+            mods.shift || (!on_bar && pose_at(state, &g, p).is_none())
+        };
+        let spot = origin.filter(|&p| resp.drag_started_by(egui::PointerButton::Primary) && free(p));
+        if let Some((frame, row)) = spot.map(|p| g.spot(p)) {
+            let add = mods.shift || mods.command;
+            state.track_drag = Some(TrackDrag::Box { frame, row, add });
+        } else if let Some((layer, from)) = origin.and_then(|p| pose_at(state, &g, p)) {
+            state.track_drag = Some(TrackDrag::Pose { layer, from });
+            state.playback.stop();
+            state.drag_began();
+        } else if let Some(h) = origin.and_then(|p| hit_test(state, &g, p)) {
             if let Some(b) = h.block {
                 state.track_drag = Some(if h.edge {
                     TrackDrag::Edge { block: b }
@@ -410,12 +505,15 @@ pub fn show(state: &mut AppState, ui: &mut egui::Ui) {
                     ..
                 }) => state.move_track_selection(dl, df, copy, cursor),
                 Some(Target::Edge { block, new_len, .. }) => state.retime_track_block(block, new_len),
+                Some(Target::Pose { layer, from, to }) => state.move_transform_key(layer, from, to, copy),
+                Some(Target::Box { rect, add }) => state.track_sel = boxed(state, &g, rect, add),
                 _ => {}
             }
         }
     } else if resp.dragged() && state.track_drag.is_some() {
         if let Some(p) = pointer {
-            autoscroll(state, &ctx, tracks, p, matches!(target, Some(Target::Body { .. })));
+            let rows = matches!(target, Some(Target::Body { .. } | Target::Box { .. }));
+            autoscroll(state, &ctx, tracks, p, rows);
         }
     }
 
@@ -425,6 +523,11 @@ pub fn show(state: &mut AppState, ui: &mut egui::Ui) {
     } else {
         None
     };
+    // A diamond that can be picked up says so by growing under the pointer.
+    let hot_pose = match state.track_drag {
+        None if resp.hovered() => pointer.and_then(|p| pose_at(state, &g, p)),
+        _ => None,
+    };
     match target {
         Some(Target::Body { moved, ok, .. }) => ctx.set_cursor_icon(match (moved, ok) {
             (true, false) => CursorIcon::NoDrop,
@@ -432,17 +535,30 @@ pub fn show(state: &mut AppState, ui: &mut egui::Ui) {
             _ => CursorIcon::Grabbing,
         }),
         Some(Target::Edge { .. }) => ctx.set_cursor_icon(CursorIcon::ResizeHorizontal),
+        Some(Target::Box { .. }) => ctx.set_cursor_icon(CursorIcon::Crosshair),
+        Some(Target::Pose { .. }) if copy => ctx.set_cursor_icon(CursorIcon::Copy),
+        Some(Target::Pose { .. }) => ctx.set_cursor_icon(CursorIcon::Grabbing),
+        None if hot_pose.is_some() => ctx.set_cursor_icon(CursorIcon::Grab),
         None if hover.is_some_and(|h| h.edge) => ctx.set_cursor_icon(CursorIcon::ResizeHorizontal),
         None => {}
     }
 
     let dragging = state.track_drag.is_some();
-    paint(state, ui, &g, target, copy, hover.filter(|_| !dragging));
+    // What a box would pick is lit as it is drawn, and picked on release.
+    let lit = match target {
+        Some(Target::Box { rect, add }) => Some(boxed(state, &g, rect, add)),
+        _ => None,
+    };
+    paint(state, ui, &g, target, copy, hover.filter(|_| !dragging), hot_pose, lit.as_ref());
     well_lines(ui, outer, header, ruler);
     scrollbars(state, ui, &g, id);
 
     if let (Some(t), Some(p)) = (target.filter(|_| state.track_drag.is_some()), pointer) {
-        if let Some(text) = drag_label(state, t, copy) {
+        let text = match &lit {
+            Some(picked) => Some(picked.len()).filter(|&n| n > 0).map(drawings),
+            None => drag_label(state, t, copy),
+        };
+        if let Some(text) = text {
             pointer_label(&ctx, id, p, text);
         }
     }
@@ -454,10 +570,18 @@ pub fn show(state: &mut AppState, ui: &mut egui::Ui) {
     let idle = state.track_drag.is_none()
         && !resp.context_menu_opened()
         && !ui.input(|i| i.pointer.any_down());
-    if let (true, Some(b), Some(p)) = (idle, hover.and_then(|h| h.block), pointer) {
+    let over = hot_pose.is_some() || hover.is_some_and(|h| h.block.is_some());
+    if let (true, true, Some(p)) = (idle, over, pointer) {
         let still = ui.input(|i| i.pointer.time_since_last_movement());
         if still >= HOVER_DELAY {
-            pointer_label(&ctx, id.with("hover"), p, hover_text(state, b));
+            let text = match (hot_pose, hover.and_then(|h| h.block)) {
+                (Some((_, f)), _) => {
+                    format!("Transform key · frame {f}\nDrag to move it, Alt-drag to copy it.")
+                }
+                (None, Some(b)) => hover_text(state, b),
+                (None, None) => String::new(),
+            };
+            pointer_label(&ctx, id.with("hover"), p, text);
         } else {
             ctx.request_repaint_after(std::time::Duration::from_secs_f32(HOVER_DELAY - still));
         }
@@ -669,7 +793,8 @@ const KEY_GRAB_H: f32 = 8.0;
 /// Frame numbers, camera keys, a loop range that isn't the whole timeline,
 /// and the playhead as an accent pill carrying its frame number. Click or drag
 /// to scrub — except a drag that starts on a camera key's dot, which takes
-/// the key along the timeline instead (Alt leaves a copy behind).
+/// the key along the timeline instead (Alt leaves a copy behind). A
+/// right-click sets the loop range ([`loop_menu`]).
 fn ruler_ui(state: &mut AppState, ui: &mut egui::Ui, g: &Geo, ruler: Rect, id: Id) {
     let resp = ui.interact(ruler, id.with("ruler"), Sense::click_and_drag());
     // The camera key whose dot is under `p`, if one is.
@@ -708,6 +833,18 @@ fn ruler_ui(state: &mut AppState, ui: &mut egui::Ui, g: &Geo, ruler: Rect, id: I
             }
         }
     }
+    // The menu is about the frame it was opened over, wherever the playhead
+    // is, and the playhead stays.
+    let menu_frame = id.with("ruler_menu_frame");
+    if resp.secondary_clicked() {
+        if let Some(p) = resp.interact_pointer_pos() {
+            ui.data_mut(|d| d.insert_temp(menu_frame, g.frame_on_sheet(p.x)));
+        }
+    }
+    resp.context_menu(|ui| {
+        let frame = ui.data(|d| d.get_temp::<usize>(menu_frame)).unwrap_or(0);
+        loop_menu(state, ui, frame);
+    });
     let key_drag = state.cam_key_drag;
     // A dot that can be picked up says so by growing under the pointer.
     let hot_key = match key_drag {
@@ -766,13 +903,21 @@ fn ruler_ui(state: &mut AppState, ui: &mut egui::Ui, g: &Geo, ruler: Rect, id: I
         }
     }
 
+    // The loop range, when it isn't everything: a bar along the bottom, a
+    // post at each end, and the frames it leaves out shaded.
     let (lo, hi) = (state.project.loop_start, state.project.loop_end.min(fc));
     if lo < hi && (lo, hi) != (0, fc) {
-        let r = Rect::from_min_max(
-            pos2(g.x(lo as f32), ruler.max.y - 3.0),
-            pos2(g.x(hi as f32), ruler.max.y - 1.0),
-        );
-        painter.rect_filled(r, 1.0, theme::accent().gamma_multiply(0.45));
+        let (x0, x1) = (g.x(lo as f32), g.x(hi as f32));
+        let color = theme::accent().gamma_multiply(0.6);
+        for (a, b) in [(g.x(0.0), x0), (x1, g.x(fc as f32))] {
+            let out = Rect::from_min_max(pos2(a, ruler.min.y), pos2(b, ruler.max.y));
+            painter.rect_filled(out, 0.0, Color32::from_black_alpha(40));
+        }
+        let bar = Rect::from_min_max(pos2(x0, ruler.max.y - 3.0), pos2(x1, ruler.max.y - 1.0));
+        painter.rect_filled(bar, 1.0, color);
+        for x in [x0 + 0.75, x1 - 0.75] {
+            painter.vline(x, (ruler.min.y + 3.0)..=(ruler.max.y - 1.0), Stroke::new(1.5, color));
+        }
     }
     for k in &state.project.camera_keys {
         if k.frame < fc {
@@ -821,6 +966,40 @@ fn ruler_ui(state: &mut AppState, ui: &mut egui::Ui, g: &Geo, ruler: Rect, id: I
 
     painter.rect_filled(pill, pill_h / 2.0, theme::accent());
     painter.galley(pill.center() - pill_text.size() / 2.0, pill_text, theme::accent_text());
+}
+
+/// The ruler's right-click menu: the loop range, its ends put on `frame`,
+/// the one under the click. Each item shows the key that does the same at
+/// the playhead.
+fn loop_menu(state: &mut AppState, ui: &mut egui::Ui, frame: usize) {
+    let item = |state: &AppState, text: String, a: Action| egui::Button::new(text).shortcut_text(combo_text(state, a));
+    if ui.add(item(state, format!("Loop from frame {frame}"), Action::LoopStartHere)).clicked() {
+        state.loop_from(frame);
+        ui.close_menu();
+    }
+    if ui.add(item(state, format!("Loop to frame {frame}"), Action::LoopEndHere)).clicked() {
+        state.loop_to(frame);
+        ui.close_menu();
+    }
+    ui.separator();
+    let picked = !state.track_selection().is_empty();
+    if ui
+        .add_enabled(picked, item(state, "Loop picked drawings".into(), Action::LoopPicked))
+        .on_disabled_hover_text("Pick drawings in the tracks first")
+        .clicked()
+    {
+        state.loop_picked();
+        ui.close_menu();
+    }
+    let part = !state.project.whole_loop();
+    if ui
+        .add_enabled(part, item(state, "Loop the whole timeline".into(), Action::LoopWhole))
+        .on_disabled_hover_text("It already does")
+        .clicked()
+    {
+        state.loop_whole();
+        ui.close_menu();
+    }
 }
 
 /// One row per layer: visibility, lock and name, the active layer marked by
@@ -1056,6 +1235,8 @@ struct BarPaint {
     preview: bool,
 }
 
+/// `lit` is drawn as picked instead of what is, while a box would change it.
+#[allow(clippy::too_many_arguments)]
 fn paint(
     state: &mut AppState,
     ui: &egui::Ui,
@@ -1063,6 +1244,8 @@ fn paint(
     target: Option<Target>,
     copy: bool,
     hover: Option<Hit>,
+    hot_pose: Option<(usize, usize)>,
+    lit: Option<&BTreeSet<(usize, usize)>>,
 ) {
     let painter = ui.painter_at(g.tracks);
     let fc = g.frame_count;
@@ -1191,7 +1374,7 @@ fn paint(
         if blank && !on_purpose {
             continue;
         }
-        let selected = !b.preview && state.track_sel.contains(&(b.layer, b.start));
+        let selected = !b.preview && lit.unwrap_or(&state.track_sel).contains(&(b.layer, b.start));
         let hovered = hover
             .and_then(|h| h.block)
             .is_some_and(|h| h.layer == b.layer && h.start == b.start);
@@ -1322,29 +1505,39 @@ fn paint(
         }
     }
 
-    // Transform keys, per layer, in the gap under each row's bars.
+    // Transform keys, per layer, in the gap under each row's bars. One
+    // being dragged off is faded where it was, unless a copy is being made,
+    // and shows where it would land.
+    let diamond = |layer: usize, frame: usize, r: f32, color: Color32| {
+        let c = pos2(g.x(frame as f32 + 0.5), g.row(layer).max.y - 2.5);
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                pos2(c.x, c.y - r),
+                pos2(c.x + r, c.y),
+                pos2(c.x, c.y + r),
+                pos2(c.x - r, c.y),
+            ],
+            color,
+            Stroke::NONE,
+        ));
+    };
+    let pose_drag = match target {
+        Some(Target::Pose { layer, from, to }) => Some((layer, from, to)),
+        _ => None,
+    };
     for &layer in g.rows {
-        let row = g.row(layer);
-        if !row.intersects(g.tracks) {
+        if !g.row(layer).intersects(g.tracks) {
             continue;
         }
-        for k in &state.project.layers[layer].transform_keys {
-            if k.frame >= fc {
-                continue;
-            }
-            let c = pos2(g.x(k.frame as f32 + 0.5), row.max.y - 2.5);
-            let r = 2.0;
-            painter.add(egui::Shape::convex_polygon(
-                vec![
-                    pos2(c.x, c.y - r),
-                    pos2(c.x + r, c.y),
-                    pos2(c.x, c.y + r),
-                    pos2(c.x - r, c.y),
-                ],
-                theme::key_layer(),
-                Stroke::NONE,
-            ));
+        for k in state.project.layers[layer].transform_keys.iter().filter(|k| k.frame < fc) {
+            let lifted = !copy && pose_drag.is_some_and(|(l, from, to)| (l, from) == (layer, k.frame) && to != from);
+            let color = if lifted { theme::key_layer().gamma_multiply(0.35) } else { theme::key_layer() };
+            let r = if hot_pose == Some((layer, k.frame)) { 3.5 } else { 2.0 };
+            diamond(layer, k.frame, r, color);
         }
+    }
+    if let Some((layer, _, to)) = pose_drag {
+        diamond(layer, to, 3.5, theme::key_layer());
     }
 
     // Where a move lands: the moved drawings outlined in the previewed rows,
@@ -1382,6 +1575,15 @@ fn paint(
     // The playhead itself, over everything.
     let x = g.x(cur as f32 + 0.5);
     painter.vline(x, g.tracks.y_range(), Stroke::new(1.0, theme::accent()));
+
+    if let Some(Target::Box { rect, .. }) = target {
+        painter.rect(rect, 2.0, theme::accent().gamma_multiply(0.12), Stroke::new(1.0, theme::accent()));
+    }
+}
+
+/// "1 drawing", "4 drawings".
+fn drawings(n: usize) -> String {
+    if n == 1 { "1 drawing".into() } else { format!("{n} drawings") }
 }
 
 fn drag_label(state: &AppState, t: Target, copy: bool) -> Option<String> {
@@ -1411,6 +1613,10 @@ fn drag_label(state: &AppState, t: Target, copy: bool) -> Option<String> {
         Target::Edge {
             old_len, new_len, ..
         } => Some(format!("{old_len} {} {new_len} fr", ic::ARROW_RIGHT)),
+        Target::Pose { from, to, .. } if from != to => {
+            let verb = if copy { "Copy" } else { "Move" };
+            Some(format!("{verb} transform key  {from} {} {to}", ic::ARROW_RIGHT))
+        }
         _ => None,
     }
 }
@@ -1472,8 +1678,10 @@ fn context_menu(state: &mut AppState, ui: &mut egui::Ui) {
     let close = combo_text(state, Action::TrackCloseGap);
     ui.add_enabled_ui(has_sel, |ui| {
         ui.menu_button("Timing", |ui| {
-            for n in 1..=4 {
-                if ui.button(format!("On {n}s")).clicked() {
+            let keys = [Some(Action::TrackOnes), Some(Action::TrackTwos), Some(Action::TrackThrees), None];
+            for (n, key) in (1..).zip(keys) {
+                let key = key.map(|a| combo_text(state, a)).unwrap_or_default();
+                if ui.add(egui::Button::new(format!("On {n}s")).shortcut_text(key)).clicked() {
                     state.set_track_timing(n);
                     ui.close_menu();
                 }
@@ -1548,6 +1756,17 @@ fn context_menu(state: &mut AppState, ui: &mut egui::Ui) {
         })
         .response
         .on_hover_text("Reverse, swing, repeat or stretch each run of selected drawings");
+        if ui
+            .add(egui::Button::new("Loop").shortcut_text(combo_text(state, Action::LoopPicked)))
+            .on_hover_text(
+                "Playback goes round these drawings only. The same again goes back to the whole \
+                 timeline; right-click the frame numbers for the rest.",
+            )
+            .clicked()
+        {
+            state.loop_picked();
+            ui.close_menu();
+        }
         if ui
             .add(egui::Button::new("Delete drawing").shortcut_text(del))
             .on_hover_text(
@@ -1978,6 +2197,139 @@ mod tests {
         assert_eq!(row(&state.project, 0), before, "no row to drag from");
     }
 
+    /// Two layers over 12 frames: drawings on 0, 2 and 4 of the bottom one
+    /// (row 1), the last held to the end; on 6 and 8 of the top one (row 0),
+    /// with nothing before them and a gap from 10 on.
+    fn two_rows() -> AppState {
+        let mut state = AppState::for_test();
+        let mut p = sheet(12, &[0, 2, 4]);
+        p.add_layer();
+        p.layers[1].exposures = vec![None; 12];
+        for f in [6, 8] {
+            let id = p.alloc_cell_for(1);
+            p.cell_mut(id).unwrap().pixels_mut()[3] = 255;
+            p.layers[1].set_key(f, id);
+        }
+        let gap = p.alloc_cell_for(1);
+        p.layers[1].set_key(10, gap);
+        state.project = p;
+        state
+    }
+
+    fn picks(state: &AppState) -> Vec<(usize, usize)> {
+        state.track_sel.iter().copied().collect()
+    }
+
+    /// A drag over empty space picks every drawing its box touches, on every
+    /// row it crosses, and changes nothing else.
+    #[test]
+    fn a_drag_over_empty_space_picks_what_its_box_touches() {
+        let mut state = two_rows();
+        let before = (row(&state.project, 0), state.project.current_frame, state.history.undo_len());
+        drag(&mut state, at(5, 0), at(7, 1), egui::Modifiers::NONE);
+        assert_eq!(picks(&state), [(0, 4), (1, 6)]);
+        assert_eq!((row(&state.project, 0), state.project.current_frame, state.history.undo_len()), before);
+        assert!(state.track_drag.is_none());
+        // From the other corner, over the gap: which is nothing to pick.
+        drag(&mut state, at(11, 0), at(9, 0), egui::Modifiers::NONE);
+        assert_eq!(picks(&state), [(1, 8)], "a new box starts over");
+        // Below the rows, over nothing: lets go of everything.
+        drag(&mut state, at(1, 4), at(6, 3), egui::Modifiers::NONE);
+        assert!(picks(&state).is_empty());
+    }
+
+    /// Shift draws a box even from a drawing, which doesn't move, and adds to
+    /// what is picked. Without it the drawing is dragged, as ever.
+    #[test]
+    fn a_shift_drag_boxes_from_anywhere_and_adds() {
+        let mut state = two_rows();
+        let before = row(&state.project, 0);
+        state.track_sel = [(1, 8)].into_iter().collect();
+        drag(&mut state, at(0, 1), at(3, 1), egui::Modifiers::SHIFT);
+        assert_eq!(picks(&state), [(0, 0), (0, 2), (1, 8)]);
+        assert_eq!(row(&state.project, 0), before, "nothing moved");
+        drag(&mut state, at(0, 1), at(2, 1), egui::Modifiers::NONE);
+        assert_ne!(row(&state.project, 0), before);
+    }
+
+    /// Esc partway leaves the picks as they were: they change on release.
+    #[test]
+    fn a_box_let_go_of_with_esc_picks_nothing() {
+        let mut state = two_rows();
+        state.track_sel = [(0, 0)].into_iter().collect();
+        let ctx = egui::Context::default();
+        let none = egui::Modifiers::NONE;
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: none,
+        };
+        frame(&ctx, &mut state, vec![], none);
+        frame(&ctx, &mut state, vec![egui::Event::PointerMoved(at(4, 0)), button(at(4, 0), true)], none);
+        for f in 5..=8 {
+            frame(&ctx, &mut state, vec![egui::Event::PointerMoved(at(f, 0))], none);
+        }
+        assert!(matches!(state.track_drag, Some(TrackDrag::Box { .. })));
+        assert_eq!(picks(&state), [(0, 0)], "not yet");
+        // What the app's Esc does.
+        state.track_drag = None;
+        frame(&ctx, &mut state, vec![egui::Event::PointerMoved(at(9, 0))], none);
+        frame(&ctx, &mut state, vec![button(at(9, 0), false)], none);
+        assert_eq!(picks(&state), [(0, 0)]);
+    }
+
+    /// The box's first corner stays on its frame while the tracks scroll
+    /// under the drag, so it takes in what has gone out of sight.
+    #[test]
+    fn a_box_keeps_its_corner_as_the_tracks_scroll() {
+        let mut state = AppState::for_test();
+        let keys: Vec<usize> = (4..120).step_by(2).collect();
+        state.project = sheet(120, &keys);
+        let ctx = egui::Context::default();
+        let none = egui::Modifiers::NONE;
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: none,
+        };
+        frame(&ctx, &mut state, vec![], none);
+        frame(&ctx, &mut state, vec![egui::Event::PointerMoved(at(1, 0)), button(at(1, 0), true)], none);
+        // Held at the right edge, where the tracks scroll on their own.
+        let edge = pos2(895.0, at(1, 0).y);
+        for _ in 0..40 {
+            frame(&ctx, &mut state, vec![egui::Event::PointerMoved(edge)], none);
+        }
+        assert!(state.track_scroll.x > 10.0 * DEFAULT_FRAME_W, "scrolled {}", state.track_scroll.x);
+        frame(&ctx, &mut state, vec![button(edge, false)], none);
+        let got = picks(&state);
+        assert_eq!(got.first(), Some(&(0, 4)), "from where it began");
+        let last = (edge.x - HEADER_W + state.track_scroll.x) / DEFAULT_FRAME_W;
+        assert!((got[got.len() - 1].1 as f32 - last).abs() <= 3.0, "to the pointer: {got:?}");
+    }
+
+    /// Boxed drawings are picked as clicked ones are: a folded group's are
+    /// left alone, Delete is the Timeline's again, and edits reach them.
+    #[test]
+    fn boxed_drawings_are_picked_like_any_others() {
+        let mut state = two_rows();
+        state.canvas_has_keys = true;
+        state.reach = crate::app::Reach::Picked;
+        drag(&mut state, at(11, 2), at(0, 0), egui::Modifiers::NONE);
+        assert_eq!(picks(&state).len(), 5, "both layers' drawings, and not the gap");
+        assert!(!state.canvas_has_keys);
+        assert_eq!(state.reach_count().drawings, 5);
+
+        state.project.group_layers(&[0]);
+        let g = state.project.group_of(0).unwrap();
+        state.project.layers[g].collapsed = true;
+        state.track_sel.clear();
+        drag(&mut state, at(11, 4), at(0, 0), egui::Modifiers::NONE);
+        assert!(picks(&state).iter().all(|&(l, _)| state.project.group_of(l).is_none()), "{:?}", picks(&state));
+        assert_eq!(picks(&state).len(), 2, "the folded group's stay out of it");
+    }
+
     /// Shift pressed partway through a drag that has gone further along than
     /// across keeps the drawing on its own layer.
     #[test]
@@ -2126,6 +2478,177 @@ mod tests {
         }
         step(&mut state, vec![button(to, false)]);
         assert_eq!(row(&state.project, 0), vec![2, 3, 1], "it moved");
+    }
+}
+
+#[cfg(test)]
+mod pose_and_loop_tests {
+    use super::*;
+    use crate::doc::transform::{Ease, Transform};
+
+    /// Twelve frames of one layer, a drawing on 0 and on 6, transform keys
+    /// on 2 (ease in) and 8.
+    fn scene() -> AppState {
+        let mut st = AppState::for_test();
+        st.project.ensure_frame_count(12);
+        for f in [0, 6] {
+            let id = st.project.alloc_cell_for(0);
+            st.project.cell_mut(id).unwrap().pixels_mut()[3] = 255;
+            st.project.layers[0].set_key(f, id);
+        }
+        let l = &mut st.project.layers[0];
+        l.set_transform_key(2, Transform { tx: 20.0, ..Default::default() });
+        l.set_transform_key_ease(2, Ease::In);
+        l.set_transform_key(8, Transform { tx: 80.0, ..Default::default() });
+        st
+    }
+
+    fn poses(st: &AppState) -> Vec<(usize, f32)> {
+        st.project.layers[0].transform_keys.iter().map(|k| (k.frame, k.transform.tx)).collect()
+    }
+
+    fn drawings(st: &AppState) -> Vec<usize> {
+        st.project.blocks(0).iter().map(|b| b.start).collect()
+    }
+
+    fn frame(ctx: &egui::Context, st: &mut AppState, events: Vec<egui::Event>, modifiers: egui::Modifiers) -> Vec<String> {
+        let raw = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(900.0, 300.0))),
+            events,
+            modifiers,
+            ..Default::default()
+        };
+        let out = ctx.run(raw, |ctx| {
+            egui::CentralPanel::default().frame(egui::Frame::none()).show(ctx, |ui| show(st, ui));
+        });
+        out.shapes
+            .iter()
+            .filter_map(|c| match &c.shape {
+                egui::Shape::Text(t) => Some(t.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The diamond of the top layer's key on `frame`.
+    fn diamond(frame: usize) -> Pos2 {
+        pos2(HEADER_W + (frame as f32 + 0.5) * DEFAULT_FRAME_W, RULER_H + ROW_H - 2.5)
+    }
+
+    fn button(pos: Pos2, button: egui::PointerButton, pressed: bool, modifiers: egui::Modifiers) -> egui::Event {
+        egui::Event::PointerButton { pos, button, pressed, modifiers }
+    }
+
+    fn drag(st: &mut AppState, from: Pos2, to: Pos2, m: egui::Modifiers) {
+        use egui::PointerButton::Primary;
+        let ctx = egui::Context::default();
+        frame(&ctx, st, vec![], m);
+        frame(&ctx, st, vec![egui::Event::PointerMoved(from), button(from, Primary, true, m)], m);
+        for i in 1..=4 {
+            frame(&ctx, st, vec![egui::Event::PointerMoved(from + (to - from) * (i as f32 / 4.0))], m);
+        }
+        frame(&ctx, st, vec![button(to, Primary, false, m)], m);
+        frame(&ctx, st, vec![], m);
+    }
+
+    #[test]
+    fn dragging_a_diamond_retimes_the_key_and_leaves_the_drawings() {
+        let mut st = scene();
+        drag(&mut st, diamond(2), diamond(5), egui::Modifiers::NONE);
+        assert_eq!(poses(&st), [(5, 20.0), (8, 80.0)]);
+        assert_eq!(st.project.layers[0].transform_keys[0].ease, Ease::In, "its ease came along");
+        assert_eq!(drawings(&st), [0, 6]);
+        assert!(st.track_drag.is_none());
+        assert_eq!(st.history.undo_len(), 1);
+        st.undo();
+        assert_eq!(poses(&st), [(2, 20.0), (8, 80.0)]);
+    }
+
+    #[test]
+    fn alt_copies_a_key_and_one_dropped_on_another_takes_its_place() {
+        let mut st = scene();
+        drag(&mut st, diamond(2), diamond(4), egui::Modifiers::ALT);
+        assert_eq!(poses(&st), [(2, 20.0), (4, 20.0), (8, 80.0)]);
+        drag(&mut st, diamond(4), diamond(8), egui::Modifiers::NONE);
+        assert_eq!(poses(&st), [(2, 20.0), (8, 20.0)]);
+        drag(&mut st, diamond(2), diamond(2) + vec2(3.0, 0.0), egui::Modifiers::NONE);
+        assert_eq!(st.history.undo_len(), 2, "back where it was is no step");
+    }
+
+    /// A locked layer's keys stay put, and a drag on the bar above a
+    /// diamond is still the drawing's.
+    #[test]
+    fn a_locked_layer_s_keys_stay_and_the_bar_above_still_drags() {
+        let mut st = scene();
+        st.project.layers[0].locked = true;
+        drag(&mut st, diamond(2), diamond(5), egui::Modifiers::NONE);
+        assert_eq!(poses(&st), [(2, 20.0), (8, 80.0)]);
+
+        let mut st = scene();
+        let bar = diamond(8) - vec2(0.0, 10.0);
+        drag(&mut st, bar, bar - vec2(2.0 * DEFAULT_FRAME_W, 0.0), egui::Modifiers::NONE);
+        assert_ne!(drawings(&st), [0, 6], "the drawing moved");
+    }
+
+    /// The ruler's menu sets the loop to the frame it was opened over, the
+    /// playhead where it was.
+    #[test]
+    fn the_ruler_s_menu_sets_the_loop_where_it_was_opened() {
+        let ctx = egui::Context::default();
+        let none = egui::Modifiers::NONE;
+        let mut st = scene();
+        st.project.goto(1);
+        let pick = |st: &mut AppState, on: usize, item: &str| {
+            use egui::PointerButton::{Primary, Secondary};
+            let at = pos2(diamond(on).x, 6.0);
+            frame(&ctx, st, vec![egui::Event::PointerMoved(at)], none);
+            frame(&ctx, st, vec![button(at, Secondary, true, none)], none);
+            frame(&ctx, st, vec![button(at, Secondary, false, none)], none);
+            frame(&ctx, st, vec![], none);
+            let raw = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(900.0, 300.0))),
+                ..Default::default()
+            };
+            let out = ctx.run(raw, |ctx| {
+                egui::CentralPanel::default().frame(egui::Frame::none()).show(ctx, |ui| show(st, ui));
+            });
+            let at = out
+                .shapes
+                .iter()
+                .find_map(|c| match &c.shape {
+                    egui::Shape::Text(t) if t.galley.text() == item => Some(t.pos + t.galley.size() / 2.0),
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("no {item:?} in the menu"));
+            frame(&ctx, st, vec![egui::Event::PointerMoved(at)], none);
+            frame(&ctx, st, vec![button(at, Primary, true, none)], none);
+            frame(&ctx, st, vec![button(at, Primary, false, none)], none);
+            frame(&ctx, st, vec![], none);
+        };
+        let range = |st: &AppState| (st.project.loop_start, st.project.loop_end);
+        pick(&mut st, 3, "Loop from frame 3");
+        assert_eq!(range(&st), (3, 12));
+        pick(&mut st, 7, "Loop to frame 7");
+        assert_eq!(range(&st), (3, 8));
+        assert_eq!(st.project.current_frame, 1, "the playhead stays");
+        st.track_sel = [(0, 0)].into_iter().collect();
+        pick(&mut st, 7, "Loop picked drawings");
+        assert_eq!(range(&st), (0, 6));
+        pick(&mut st, 7, "Loop the whole timeline");
+        assert_eq!(range(&st), (0, 12));
+    }
+
+    /// On 1s, 2s and 3s as actions: every picked drawing held that long.
+    #[test]
+    fn the_timing_actions_hold_the_picked_drawings() {
+        for (action, want) in [(Action::TrackOnes, 1), (Action::TrackTwos, 2), (Action::TrackThrees, 3)] {
+            let mut st = scene();
+            assert!(!st.action_ready(action), "nothing picked");
+            st.track_sel = [(0, 0)].into_iter().collect();
+            assert!(st.action_ready(action));
+            st.dispatch(action);
+            assert_eq!(drawings(&st), [0, want]);
+        }
     }
 }
 

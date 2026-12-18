@@ -134,7 +134,7 @@ Floating pixels lifted from one drawing, with their pose.
 | `outline` | `Vec<Vec<(f32, f32)>>` | The mask's outline as closed loops in cell space, as lifted. Run each point through `Selection::path_point` to draw it under the current pose. |
 | `lifted` | `bool` | Whether the source pixels have been erased yet. Deferred until the first move so that selecting and then deselecting changes nothing. |
 | `placement` | `Placement` | The cell's place in the document at the lift. |
-| `orient` | `Orient` | Every mirror and quarter turn done to it since the lift, so the same can be done to the other drawings an "All frames" landing cuts. |
+| `orient` | `Orient` | Every mirror and quarter turn done to it since the lift, so the same can be done to the other drawings a wider *Apply to* cuts. |
 
 ## `impl Grab`
 

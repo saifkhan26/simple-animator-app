@@ -8,8 +8,13 @@
 //! picks. The middle of the ring, Esc and a right-click all close it
 //! without doing anything.
 
+use std::time::Instant;
+
+use egui::{Pos2, Rect, Vec2};
+
 use super::AppState;
-use crate::input::pie::{self, PieId, TAP_SECS, WEDGES};
+use crate::input::button_drag::PIE_HOLE;
+use crate::input::pie::{self, PieId, PIE_RIM, TAP_SECS, WEDGES};
 use crate::input::shortcuts::Action;
 use crate::tools::liquify::LiquifyMode;
 use crate::tools::perspective::{GridKind, PerspectiveGrid, Preset};
@@ -28,12 +33,55 @@ pub enum PieVia {
     Button,
 }
 
+/// Room a ring keeps round its rim, and over it for its name, in points.
+const RING_MARGIN: f32 = 10.0;
+const RING_NAME_H: f32 = 22.0;
+
+/// Where a ring of wedges is, and how the pen aims at it. It opens centred on
+/// the pen — or near the window's edge, moved in until all of it shows, which
+/// leaves the pen off its middle.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RingAim {
+    /// The ring's middle, in screen points.
+    pub centre: Pos2,
+    /// Where the pen was when it opened, and when that was.
+    start: Pos2,
+    opened: Instant,
+    /// The pen has left the spot it opened on.
+    left: bool,
+}
+
+impl RingAim {
+    pub fn new(at: Pos2, screen: Rect) -> Self {
+        let r = PIE_RIM + RING_MARGIN;
+        let room = Rect::from_min_max(screen.min + Vec2::new(r, r + RING_NAME_H), screen.max - Vec2::splat(r));
+        // A window too small for the ring leaves it on the pen.
+        let centre = if room.is_positive() { room.clamp(at) } else { at };
+        Self { centre, start: at, opened: Instant::now(), left: false }
+    }
+
+    /// The pen's offset to read a wedge from. On a ring moved in from the
+    /// edge, a quick flick reads by the way the pen went, as it does
+    /// anywhere else; after that, by what is under the pen — but nothing
+    /// until it leaves the spot it opened on, or a tap would pick the wedge
+    /// the ring happened to put there.
+    pub fn offset(&mut self, pen: Pos2) -> Vec2 {
+        let moved = pen - self.start;
+        self.left |= moved.length() >= PIE_HOLE;
+        let flick = !self.left || self.opened.elapsed().as_secs_f64() < TAP_SECS;
+        if self.centre != self.start && flick {
+            moved
+        } else {
+            pen - self.centre
+        }
+    }
+}
+
 /// The pie that is open.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PieOpen {
     pub id: PieId,
-    /// Its centre, in screen points.
-    pub anchor: egui::Pos2,
+    pub aim: RingAim,
     /// The wedge under the pen, if it is out of the middle.
     pub hover: Option<usize>,
     pub via: PieVia,
@@ -83,13 +131,14 @@ impl AppState {
     }
 
     pub fn open_pie(&mut self, id: PieId, at: egui::Pos2, via: PieVia) {
-        self.pie = Some(PieOpen { id, anchor: at, hover: None, via });
+        self.pie = Some(PieOpen { id, aim: RingAim::new(at, self.canvas_rect), hover: None, via });
     }
 
     /// The pen is at screen point `at`: the wedge under it lights.
     pub fn pie_hover(&mut self, at: egui::Pos2) {
         if let Some(p) = &mut self.pie {
-            let off = at - p.anchor;
+            // Tapped open, it waits for a click on what shows.
+            let off = if p.via == PieVia::Sticky { at - p.aim.centre } else { p.aim.offset(at) };
             p.hover = pie::wedge_at([off.x, off.y]);
         }
     }
@@ -282,9 +331,16 @@ impl AppState {
             | A::SelectionGrow
             | A::SelectionShrink
             | A::SelectionFeather => selected,
-            A::TrackClear | A::TrackCloseGap | A::TrackReverse | A::TrackSwing | A::TrackUnlink => {
-                !self.track_selection().is_empty()
-            }
+            A::TrackClear
+            | A::TrackCloseGap
+            | A::TrackReverse
+            | A::TrackSwing
+            | A::TrackOnes
+            | A::TrackTwos
+            | A::TrackThrees
+            | A::TrackUnlink => !self.track_selection().is_empty(),
+            A::LoopPicked => !self.track_selection().is_empty() || !self.project.whole_loop(),
+            A::LoopWhole => !self.project.whole_loop(),
             A::StabilizerToggle
             | A::SmoothingCycle
             | A::SmoothingNone
@@ -292,15 +348,21 @@ impl AppState {
             | A::SmoothingWeighted
             | A::SmoothingStabilizer => self.smoothing().is_some(),
             A::CellPaste => self.cell_clip.is_some(),
+            A::SelectionPaste => !self.pixel_clip.is_empty(),
+            // Undo also backs out of what is in hand.
+            A::Undo => self.history.can_undo() || self.selection.is_some() || self.liquify.is_some(),
+            A::Redo => self.history.can_redo(),
             A::LayerNewCleanup | A::LayerDuplicate | A::OnionPinFrame => {
                 self.project.layers.get(self.project.current_layer).is_some_and(|l| !l.is_group())
             }
             A::LayerMergeDown => self.can_merge_down(),
             // The switch only shows once there is grain to boil.
             A::FillBoilToggle => self.brush.fill_grain > 0.0,
-            A::BlenderPerspective | A::BlenderFrameToBackground | A::BlenderFramesToBackground => {
-                self.blender.ready()
-            }
+            A::BlenderPerspective
+            | A::BlenderFrameToBackground
+            | A::BlenderFramesToBackground
+            | A::BlenderGrabAgain
+            | A::BlenderSendPerspective => self.blender.ready(),
             _ => self.panel_ready(a).unwrap_or_else(|| PieId::of_action(a).is_none()),
         }
     }
@@ -422,6 +484,49 @@ mod tests {
         st.pie_key_held(false, 11.0);
         assert!(st.pie.is_none(), "held past a tap, let go in the middle: nothing");
         assert_eq!(st.tool, ActiveTool::PENCIL);
+    }
+
+    /// By the window's edge the ring moves in until it all shows. A tap
+    /// there picks nothing, a quick flick reads as it does anywhere, and
+    /// after that the pen picks what is under it, the wedges it opened
+    /// beyond among them.
+    #[test]
+    fn a_pie_by_the_edge_shows_whole_and_every_wedge_is_in_reach() {
+        let screen = Rect::from_min_max(Pos2::ZERO, egui::pos2(1200.0, 800.0));
+        let pen = egui::pos2(1195.0, 790.0);
+        let corner = || {
+            let mut st = AppState::for_test();
+            st.canvas_rect = screen;
+            st.open_pie(PieId::Tools, pen, PieVia::Key { key: egui::Key::E, at: 10.0 });
+            st
+        };
+        let hover = |st: &AppState| st.pie.and_then(|p| p.hover);
+
+        let mut st = corner();
+        let c = st.pie.unwrap().aim.centre;
+        assert!(screen.contains_rect(Rect::from_center_size(c, Vec2::splat(2.0 * PIE_RIM))), "{c:?}");
+        st.pie_hover(pen);
+        assert_eq!(hover(&st), None, "the pen hasn't moved");
+        st.pie_key_held(false, 10.1);
+        assert_eq!(st.pie.map(|p| p.via), Some(PieVia::Sticky), "a tap leaves it open");
+        st.pie_hover(pen);
+        assert_eq!(hover(&st), Some(3), "then a click takes what is under it");
+
+        let mut st = corner();
+        st.pie_hover(pen - egui::vec2(40.0, 0.0));
+        assert_eq!(hover(&st), Some(6), "flicked left: W");
+
+        // Past the flick, by what shows: the E wedge, right of the middle.
+        st.pie.as_mut().unwrap().aim.opened = Instant::now() - std::time::Duration::from_secs(1);
+        st.pie_hover(c + egui::vec2(PIE_LABEL_R, 0.0));
+        assert_eq!(hover(&st), Some(2));
+        st.pie_hover(c);
+        assert_eq!(hover(&st), None);
+
+        // With room all round it, it opens on the pen.
+        let mut st = corner();
+        st.open_pie(PieId::Tools, egui::pos2(500.0, 400.0), PieVia::Button);
+        assert_eq!(st.pie.unwrap().aim.centre, egui::pos2(500.0, 400.0));
     }
 
     #[test]

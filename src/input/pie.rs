@@ -310,11 +310,11 @@ impl PieId {
                 Some(A::TrackReverse),
                 Some(A::TrackUnlink),
                 Some(A::TrackSwing),
-                None,
+                Some(A::TrackOnes),
                 Some(A::TrackClear),
-                None,
+                Some(A::TrackTwos),
                 Some(A::TrackCloseGap),
-                None,
+                Some(A::TrackThrees),
             ],
             PieId::ToolOptions | PieId::Sizes | PieId::Custom(_) => [None; WEDGES],
         }
@@ -513,7 +513,8 @@ mod tests {
     fn wedge_text_round_trips_and_a_bad_line_does_not_read() {
         let name = |a: Action| format!("{a:?}");
         let named = |s: &str| Action::ALL.iter().copied().find(|a| format!("{a:?}") == s);
-        let w = PieId::Picked.defaults();
+        let mut w = PieId::Picked.defaults();
+        w[3] = None;
         let text = wedges_text(&w, name);
         assert!(text.contains(", -,"), "{text}");
         assert_eq!(parse_wedges(&text, named), Some(w));

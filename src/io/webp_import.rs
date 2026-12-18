@@ -69,7 +69,7 @@ mod tests {
             p.layers[0].set_key(f, id);
         }
         let path = std::env::temp_dir().join(format!("animator-webp-import-{}.webp", std::process::id()));
-        crate::io::webp_export::export_to(&p, &path, &[0, 1, 2], None, 0).unwrap();
+        crate::io::webp_export::export_to(&p, &path, &[0, 1, 2], None, 0, &Default::default()).unwrap();
         let frames = decode_all(&path).unwrap();
         let _ = std::fs::remove_file(&path);
         assert_eq!(frames.len(), 3);

@@ -21,6 +21,8 @@ pub const LANE_W: f32 = 13.0;
 const LABEL_H: f32 = 12.0;
 /// The + that adds the set to the pinned swatches, at the end of its row.
 const SET_ADD_W: f32 = 22.0;
+/// The reset beside the +.
+const SET_RESET_W: f32 = 18.0;
 
 /// The disc at its largest when nothing says how tall it may be: what the
 /// Brush panel's 200-point opening width leaves for it.
@@ -31,8 +33,6 @@ pub const DISC_MIN: f32 = 100.0;
 const GRAB_R: f32 = 10.0;
 /// Disc size in the compact picker.
 const POPUP_DISC: f32 = 168.0;
-/// Height of the row of locks under the set's swatches.
-const LOCK_H: f32 = 16.0;
 
 /// What each point of a harmony set is called on the disc and its swatch:
 /// numbers, and a star for the base.
@@ -467,6 +467,23 @@ fn number_fields(ui: &mut Ui, v: &mut [f32; 3], channels: [Channel; 3], widest: 
     changed
 }
 
+/// An icon painted in `rect`, for a button in the set's swatch row: a real
+/// one pads itself wider, and a row that comes out over widens the panel.
+fn quiet_icon(ui: &Ui, rect: egui::Rect, resp: &Response, icon: &str, enabled: bool) {
+    if enabled && resp.hovered() {
+        let r = egui::Rect::from_center_size(rect.center(), vec2(20.0f32.min(rect.width()), rect.height().min(20.0)));
+        ui.painter().rect_filled(r, 3.0, theme::bg_hover());
+    }
+    let color = if !enabled {
+        theme::stroke_thin()
+    } else if resp.hovered() {
+        theme::text()
+    } else {
+        theme::text_muted()
+    };
+    ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, icon, egui::FontId::proportional(12.0), color);
+}
+
 /// A flat colour swatch that reads as a button.
 fn swatch_button(ui: &mut Ui, rgb: [u8; 3], open: bool) -> Response {
     let size = ui.spacing().interact_size;
@@ -732,7 +749,9 @@ pub fn color_panel_fit(state: &mut AppState, ui: &mut Ui, fit: Option<WheelFit>)
     let row_bottom = row.response.rect.bottom();
 
     // The set as swatches, numbered as on the disc: click to paint with one.
-    // The set stays put. The + at the end adds it to the pinned swatches.
+    // The set stays put. A right-click locks a point, a padlock taking its
+    // number's place, or unlocks it. The + at the end adds the set to the
+    // pinned swatches, and the reset beside that puts the points back.
     ui.add_space(4.0);
     let members = set.members();
     let n = members.len() as f32;
@@ -743,7 +762,9 @@ pub fn color_panel_fit(state: &mut AppState, ui: &mut Ui, fit: Option<WheelFit>)
         f.layout_no_wrap("+".to_owned(), font, Color32::WHITE).size().x
     });
     let add_w = (plus + 2.0 * ui.spacing().button_padding.x).max(SET_ADD_W).ceil();
-    let w = ((ui.available_width() - add_w - gap * n) / n).floor();
+    let w = ((ui.available_width() - add_w - SET_RESET_W - gap * (n + 1.0)) / n).floor();
+    let mut reset = false;
+    let mut lock = None;
     ui.horizontal(|ui| {
         for (i, m) in members.iter().enumerate() {
             let (rect, resp) = ui.allocate_exact_size(vec2(w, 22.0), Sense::click());
@@ -757,65 +778,36 @@ pub fn color_panel_fit(state: &mut AppState, ui: &mut Ui, fit: Option<WheelFit>)
             ui.painter().text(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
-                POINT_LABELS[i],
-                egui::FontId::proportional(11.0),
+                if set.is_locked(i) { egui_phosphor::regular::LOCK_SIMPLE } else { POINT_LABELS[i] },
+                egui::FontId::proportional(if set.is_locked(i) { 13.0 } else { 11.0 }),
                 contrast(*m),
             );
-            if resp.on_hover_text(format!("{}: {}", point_name(i), m.shown())).clicked() {
+            // The base is what the rest turn with, and a monochrome ladder's
+            // step places every point: neither has anything to lock.
+            let about = if i == BASE || mono {
+                ""
+            } else if set.is_locked(i) {
+                "\nLocked: the base turning and other schemes leave it. Right-click to unlock it."
+            } else {
+                "\nRight-click to lock it: it stays put when the base turns or the scheme changes."
+            };
+            let resp = resp.on_hover_text(format!("{}: {}{about}", point_name(i), m.shown()));
+            if resp.clicked() {
                 set.pick(i);
                 changed = true;
+            }
+            if resp.secondary_clicked() {
+                lock = Some(i);
             }
         }
         pin = ui
             .add(egui::Button::new("+").min_size(vec2(add_w, 22.0)))
             .on_hover_text("Add the set to the pinned swatches (the oldest drop past 32)")
             .clicked();
-    });
-
-    // Each point's lock under its swatch, and under the + the reset. Painted
-    // by hand at the swatches' widths: a button pads itself wider, and a row
-    // that comes out over widens the panel.
-    let mut lock = None;
-    let mut reset = false;
-    ui.add_space(-2.0);
-    ui.horizontal(|ui| {
-        let quiet = |ui: &mut Ui, rect: egui::Rect, resp: &Response, icon: &str, on: bool, enabled: bool| {
-            if enabled && resp.hovered() {
-                let r = egui::Rect::from_center_size(rect.center(), vec2(20.0f32.min(rect.width()), rect.height()));
-                ui.painter().rect_filled(r, 3.0, theme::bg_hover());
-            }
-            let color = if !enabled {
-                theme::stroke_thin()
-            } else if on || resp.hovered() {
-                theme::text()
-            } else {
-                theme::text_muted()
-            };
-            ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, icon, egui::FontId::proportional(12.0), color);
-        };
-        // A monochrome ladder has no locks: its step places every point.
-        for i in 0..POINTS {
-            let lockable = i != BASE && !mono;
-            let sense = if lockable { Sense::click() } else { Sense::hover() };
-            let (rect, resp) = ui.allocate_exact_size(vec2(w, LOCK_H), sense);
-            if !lockable {
-                continue;
-            }
-            let locked = set.is_locked(i);
-            let icon = if locked { egui_phosphor::regular::LOCK_SIMPLE } else { egui_phosphor::regular::LOCK_SIMPLE_OPEN };
-            quiet(ui, rect, &resp, icon, locked, true);
-            let tip = if locked {
-                format!("{} is locked: the base turning and other schemes leave it. Click to let it turn with the base again.", point_name(i))
-            } else {
-                format!("Lock {}: it stays put when the base turns or the scheme changes", point_name(i))
-            };
-            if resp.on_hover_text(tip).clicked() {
-                lock = Some(i);
-            }
-        }
         let moved = set.moved();
-        let (rect, resp) = ui.allocate_exact_size(vec2(add_w, LOCK_H), if moved { Sense::click() } else { Sense::hover() });
-        quiet(ui, rect, &resp, egui_phosphor::regular::ARROW_COUNTER_CLOCKWISE, false, moved);
+        let sense = if moved { Sense::click() } else { Sense::hover() };
+        let (rect, resp) = ui.allocate_exact_size(vec2(SET_RESET_W, 22.0), sense);
+        quiet_icon(ui, rect, &resp, egui_phosphor::regular::ARROW_COUNTER_CLOCKWISE, moved);
         let tip = match (moved, mono) {
             (true, true) => "Reset: the lightnesses back to their first spacing",
             (true, false) => "Reset: every point that isn't locked goes back where the scheme starts it",
@@ -823,6 +815,7 @@ pub fn color_panel_fit(state: &mut AppState, ui: &mut Ui, fit: Option<WheelFit>)
         };
         reset = resp.on_hover_text(tip).clicked();
     });
+
     if let Some(i) = lock {
         set.toggle_lock(i);
     }
@@ -1061,7 +1054,6 @@ mod tests {
         };
         assert_eq!(count(&out, "4"), 2, "on its swatch and by its tick: one dot, the base's");
         assert_eq!(count(&out, egui_phosphor::regular::STAR), 3, "the base's dot, swatch and tick");
-        assert_eq!(count(&out, egui_phosphor::regular::LOCK_SIMPLE_OPEN), 0, "no locks on a ladder");
 
         let (c, r) = disc_geom(&out);
         let side = 2.0 * (r + 1.0);
@@ -1153,32 +1145,59 @@ mod tests {
         }
     }
 
-    /// A lock under a swatch holds that point when the base turns; Reset
-    /// under the + puts the others back and leaves it.
+    /// A right-click on a swatch locks its point, which shows a padlock for
+    /// its number and holds when the base turns; Reset beside the + puts the
+    /// others back and leaves it. Another right-click unlocks it. The base
+    /// has no lock, and a right-click never paints.
     #[test]
-    fn locks_and_reset_under_the_swatches() {
+    fn a_right_click_on_a_swatch_locks_it_and_reset_sits_beside_the_plus() {
         let ctx = themed_ctx();
         let mut state = state_on(Harmony::Complementary, Hsl::new(0.0, 0.8, 0.5).to_rgb());
-        let click = |state: &mut AppState, at: Pos2| {
-            themed(&ctx, state, vec![egui::Event::PointerMoved(at)]);
-            themed(&ctx, state, press(at));
-            themed(&ctx, state, release(at));
+        let click_with = |state: &mut AppState, at: Pos2, button: egui::PointerButton| {
+            // Two moves: a pointer that has never moved counts as long at
+            // rest, and the tooltip comes up at once and takes the press.
+            for d in [1.0, 0.0] {
+                themed(&ctx, state, vec![egui::Event::PointerMoved(at + vec2(d, 0.0))]);
+            }
+            for pressed in [true, false] {
+                let modifiers = egui::Modifiers::NONE;
+                themed(&ctx, state, vec![egui::Event::PointerButton { pos: at, button, pressed, modifiers }]);
+            }
         };
+        let click = |state: &mut AppState, at: Pos2| click_with(state, at, egui::PointerButton::Primary);
+        let right_click = |state: &mut AppState, at: Pos2| click_with(state, at, egui::PointerButton::Secondary);
         themed(&ctx, &mut state, vec![]);
         let out = themed(&ctx, &mut state, vec![]);
         let reset = text_pos(&out, egui_phosphor::regular::ARROW_COUNTER_CLOCKWISE);
-        let open: Vec<Pos2> = out
-            .shapes
-            .iter()
-            .filter_map(|c| match &c.shape {
-                Shape::Text(t) if t.galley.text() == egui_phosphor::regular::LOCK_SIMPLE_OPEN => Some(t.pos + t.galley.size() / 2.0),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(open.len(), 4, "a lock under each point but the base");
-        let first = open.into_iter().min_by(|a, b| a.x.total_cmp(&b.x)).unwrap();
-        click(&mut state, first);
+        let plus = text_pos(&out, "+");
+        assert!((reset.y - plus.y).abs() < 2.0 && reset.x > plus.x, "{reset:?} beside {plus:?}");
+        // What is drawn in the swatches' row, left to right.
+        let labels = |out: &egui::FullOutput| -> Vec<(String, Pos2)> {
+            let mut v: Vec<(String, Pos2)> = out
+                .shapes
+                .iter()
+                .filter_map(|c| match &c.shape {
+                    Shape::Text(t) => Some((t.galley.text().to_owned(), t.pos + t.galley.size() / 2.0)),
+                    _ => None,
+                })
+                .filter(|(_, p)| (p.y - plus.y).abs() < 4.0 && p.x < plus.x - 8.0)
+                .collect();
+            v.sort_by(|a, b| a.1.x.total_cmp(&b.1.x));
+            v
+        };
+        let before = labels(&out);
+        assert_eq!(before.iter().map(|l| l.0.as_str()).collect::<Vec<_>>(), POINT_LABELS);
+
+        let painting = state.brush.color;
+        right_click(&mut state, before[0].1);
         assert!(state.harmony.is_locked(0));
+        assert_eq!((state.harmony.active, state.brush.color), (BASE, painting), "only locked, not picked");
+        let out = themed(&ctx, &mut state, vec![]);
+        let names: Vec<String> = labels(&out).into_iter().map(|l| l.0).collect();
+        assert_eq!(names[0], egui_phosphor::regular::LOCK_SIMPLE, "for its number");
+        assert_eq!(names[1..], POINT_LABELS[1..]);
+        right_click(&mut state, before[BASE].1);
+        assert!(!state.harmony.is_locked(BASE));
         let held = state.harmony.member(0);
 
         state.harmony.move_member(BASE, 120.0, 0.8);
@@ -1189,6 +1208,8 @@ mod tests {
         let fresh = HarmonySet::new(Harmony::Complementary, state.harmony.base.to_rgb());
         assert!((state.harmony.member(1).h - fresh.member(1).h).abs() < 0.5, "point 1 is back");
         assert_eq!(state.harmony.member(0), held, "the locked one stays");
+        right_click(&mut state, before[0].1);
+        assert!(!state.harmony.is_locked(0));
     }
 
     #[test]

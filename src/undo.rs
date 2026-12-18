@@ -70,16 +70,55 @@ impl TimelineState {
         }
     }
 
-    fn restore(&self, project: &mut Project) {
-        project.layers = self.layers.clone();
+    /// Put the timeline back the way it is here, `left` being the step's
+    /// other end: how the step left it, for an undo.
+    ///
+    /// Only what the step changed goes back. Hiding a layer, locking it,
+    /// making it a reference, its onion and line links and the loop range
+    /// are no undo steps, so any of them set since the step stays as it is:
+    /// undoing a frame edit doesn't show a layer hidden after it.
+    fn restore(&self, left: &Self, project: &mut Project) {
+        let now = std::mem::replace(&mut project.layers, self.layers.clone());
+        for (i, was) in self.layers.iter().enumerate() {
+            let same = |l: &&Layer| l.uid == was.uid;
+            let (Some(left_l), Some(now_l)) = (left.layers.iter().find(same), now.iter().find(same)) else {
+                continue;
+            };
+            project.layers[i].keep_since(left_l, now_l, self.frame_count);
+            // An index, so compared and carried over by the layer it names.
+            if lines_uid(&self.layers, was) == lines_uid(&left.layers, left_l) {
+                let lines = lines_uid(&now, now_l);
+                project.layers[i].lines_from =
+                    lines.and_then(|uid| self.layers.iter().position(|l| l.uid == uid));
+            }
+        }
+
+        let now_loop = (project.loop_start, project.loop_end);
+        let whole = project.whole_loop();
         project.frame_count = self.frame_count;
+        if now_loop == (left.loop_start, left.loop_end) {
+            (project.loop_start, project.loop_end) = (self.loop_start, self.loop_end);
+        } else if whole {
+            project.set_loop(0, self.frame_count);
+        } else {
+            project.set_loop(now_loop.0, now_loop.1);
+        }
+
         project.current_frame = self.current_frame;
         project.current_layer = self.current_layer;
-        project.loop_start = self.loop_start;
-        project.loop_end = self.loop_end;
+        // A group folded since stays folded, unless the active layer would
+        // be out of sight in it.
+        if let Some(g) = project.group_of(self.current_layer) {
+            project.layers[g].collapsed = false;
+        }
         project.camera = self.camera;
         project.camera_keys = self.camera_keys.clone();
     }
+}
+
+/// The layer whose lines bound `l`'s fills, by uid.
+fn lines_uid(layers: &[Layer], l: &Layer) -> Option<u64> {
+    l.lines_from.and_then(|i| layers.get(i)).map(|l| l.uid)
 }
 
 /// Before/after for a cell whose pixels a structural edit wiped (only the
@@ -290,8 +329,8 @@ fn apply(project: &mut Project, cmd: &Command, forward: bool) -> Touched {
             after,
             cell_pixels,
         } => {
-            let state = if forward { after } else { before };
-            state.restore(project);
+            let (state, left) = if forward { (after, before) } else { (before, after) };
+            state.restore(left, project);
             // Shared back, not copied; `Touched::Cells` says they changed whole.
             for d in cell_pixels {
                 if let Some(c) = project.cells.get_mut(d.cell) {
@@ -366,6 +405,136 @@ fn blit_subrect(canvas: &mut Canvas, x: u32, y: u32, w: u32, h: u32, bytes: &[u8
 mod tests {
     use super::*;
     use crate::tools::select_mask::SelectionMask;
+
+    /// Run `edit` as a structural step.
+    fn step(h: &mut History, p: &mut Project, edit: impl FnOnce(&mut Project)) {
+        let before = TimelineState::capture(p);
+        edit(p);
+        let after = TimelineState::capture(p);
+        h.push(Command::Structural { before, after, cell_pixels: Vec::new() });
+    }
+
+    /// Two layers, six frames.
+    fn two_layers() -> Project {
+        let mut p = Project::new(8, 8, 12.0);
+        p.ensure_frame_count(6);
+        p.add_layer();
+        p.current_layer = 0;
+        p
+    }
+
+    /// Undoing and redoing a frame edit leaves what was hidden, locked,
+    /// made a reference or linked after it as it is now.
+    #[test]
+    fn undo_leaves_the_layer_switches_set_since_the_step() {
+        let (mut h, mut p) = (History::default(), two_layers());
+        step(&mut h, &mut p, Project::add_frame);
+        p.layers[0].visible = false;
+        p.layers[0].locked = true;
+        p.layers[1].reference = true;
+        p.layers[1].onion = true;
+        p.layers[1].lines_from = Some(0);
+        let check = |p: &Project| {
+            assert!(!p.layers[0].visible && p.layers[0].locked);
+            assert!(p.layers[1].reference && p.layers[1].onion);
+            assert_eq!(p.layers[1].lines_from, Some(0));
+        };
+        h.undo(&mut p);
+        assert_eq!(p.frame_count, 6);
+        check(&p);
+        h.redo(&mut p);
+        assert_eq!(p.frame_count, 7);
+        check(&p);
+    }
+
+    /// A step that changed a switch itself takes it back.
+    #[test]
+    fn undo_takes_back_a_switch_the_step_changed() {
+        let (mut h, mut p) = (History::default(), two_layers());
+        step(&mut h, &mut p, |p| p.layers[0].visible = false);
+        step(&mut h, &mut p, |p| p.layers[1].name = "Ink".into());
+        p.layers[0].locked = true;
+        h.undo(&mut p);
+        h.undo(&mut p);
+        assert!(p.layers[0].visible, "the step hid it");
+        assert!(p.layers[0].locked, "this came after");
+        assert_ne!(p.layers[1].name, "Ink");
+    }
+
+    /// The link to a line layer is an index: it follows its layer when the
+    /// undo takes one from under it, and goes when the undo takes that one.
+    #[test]
+    fn a_line_link_set_since_follows_its_layer() {
+        let (mut h, mut p) = (History::default(), two_layers());
+        step(&mut h, &mut p, |p| {
+            p.add_background_layer("BG");
+        });
+        let (bg, a, b) = (0, 1, 2);
+        p.layers[a].lines_from = Some(b);
+        p.layers[b].lines_from = Some(bg);
+        h.undo(&mut p);
+        assert_eq!(p.layers.len(), 2);
+        assert_eq!(p.layers[0].lines_from, Some(1), "one lower, as its layer is");
+        assert_eq!(p.layers[1].lines_from, None, "that layer is gone");
+    }
+
+    /// Points tracked since a step stay, as many as there are frames.
+    #[test]
+    fn tracker_points_set_since_the_step_stay() {
+        use crate::doc::layer::TrackSample;
+        let (mut h, mut p) = (History::default(), two_layers());
+        step(&mut h, &mut p, Project::add_frame);
+        let point = TrackSample { a: Some([3.0, 4.0]), b: None };
+        p.layers[0].track_points = vec![point; 7];
+        h.undo(&mut p);
+        assert_eq!(p.layers[0].track_points.len(), 6);
+        assert!(p.layers[0].track_points.iter().all(|t| *t == point));
+    }
+
+    /// A loop set since a step stays through its undo, cut to the timeline;
+    /// one the step moved goes back with it.
+    #[test]
+    fn a_loop_set_since_the_step_stays() {
+        let range = |p: &Project| (p.loop_start, p.loop_end);
+        let (mut h, mut p) = (History::default(), two_layers());
+        step(&mut h, &mut p, Project::add_frame);
+        p.set_loop(2, 7);
+        h.undo(&mut p);
+        assert_eq!((p.frame_count, range(&p)), (6, (2, 6)));
+        h.redo(&mut p);
+        assert_eq!((p.frame_count, range(&p)), (7, (2, 6)));
+        p.set_loop(0, 7);
+        h.undo(&mut p);
+        assert_eq!(range(&p), (0, 6), "whole stays whole");
+
+        p.set_loop(2, 4);
+        p.goto(0);
+        step(&mut h, &mut p, Project::add_frame);
+        assert_eq!(range(&p), (3, 5));
+        h.undo(&mut p);
+        assert_eq!(range(&p), (2, 4));
+        h.redo(&mut p);
+        assert_eq!(range(&p), (3, 5));
+    }
+
+    /// Undo leaves a fold alone, unless it would hide the layer it lands on.
+    #[test]
+    fn a_group_folded_since_opens_only_for_the_active_layer() {
+        let mut p = two_layers();
+        let frames = p.frame_count;
+        p.layers.push(Layer::group("G", frames));
+        p.layers[1].in_group = true;
+        for (active, folded) in [(0, true), (1, false)] {
+            let mut h = History::default();
+            p.current_layer = active;
+            p.layers[2].collapsed = false;
+            step(&mut h, &mut p, Project::add_frame);
+            p.layers[2].collapsed = true;
+            h.undo(&mut p);
+            assert_eq!(p.layers[2].collapsed, folded, "active layer {active}");
+            assert_eq!(p.current_layer, active);
+        }
+    }
 
     fn rect(x: i32, w: u32) -> SelectionMask {
         SelectionMask {

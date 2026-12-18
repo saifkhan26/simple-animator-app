@@ -1,6 +1,6 @@
 # `src/io/passes.rs` — Exporting layers as separate passes
 
-> **Source:** [src/io/passes.rs](../../../src/io/passes.rs) · **Module:** `crate::io::passes` · **Size:** 284 lines · Line links as of commit `119096d`
+> **Source:** [src/io/passes.rs](../../../src/io/passes.rs) · **Module:** `crate::io::passes` · **Size:** 285 lines · Line links as of commit `119096d`
 
 ## What this file is for
 
@@ -20,14 +20,14 @@ under it can't survive the split, and [`mixes_outside`](#mixes_outside) names th
 
 ## How it connects
 
-- **Used by:** [app.rs](../app.md) (`start_export` runs [`write`](#write) on the worker thread;
-  `export_passes` lists the ticked rows), [ui/shell.rs](../ui/shell.md) (the export dialog's Layers section).
+- **Used by:** [app/export.rs](../app/export.md) (`Plan::run` runs [`write`](#write) on the worker thread),
+  [app.rs](../app.md) (`export_passes` lists the ticked rows), [ui/shell.rs](../ui/shell.md) (the export dialog's Layers section).
 - **Uses:** [doc/groups.rs](../doc/groups.md) (`group_of`, `shows`), [io/composite.rs](composite.md) (in
   tests; the flatten skips opacity-0 layers), [io/png_seq.rs](png_seq.md) (in tests).
 
 ## Rust concepts in this file
 
-**A closure as a parameter.** `write` takes `run: impl FnMut(&Project, &PathBuf) -> anyhow::Result<()>`:
+**A closure as a parameter.** `write` takes `run: impl FnMut(&Project, &Path) -> anyhow::Result<()>`:
 any function or closure with that shape, like passing a callback in JavaScript. The caller hands in "export
 this project to this path" for the chosen format, and `write` calls it once for the flat export and once per
 pass. More: [Closures](../../rust-primer.md#closures)
@@ -112,7 +112,7 @@ pub fn write(
     folder: bool,
     flat: bool,
     passes: &[(usize, String)],
-    mut run: impl FnMut(&Project, &PathBuf) -> anyhow::Result<()>,
+    mut run: impl FnMut(&Project, &Path) -> anyhow::Result<()>,
 ) -> anyhow::Result<()>
 ```
 
@@ -141,7 +141,7 @@ Run with `cargo test io::passes::tests` · 7 tests
 | [`names_are_safe_and_apart`](../../../src/io/passes.rs#L229) | Names are safe and apart. |
 | [`a_pass_goes_in_a_folder_or_beside_the_file`](../../../src/io/passes.rs#L245) | A pass goes in a folder or beside the file. |
 | [`a_png_sequence_writes_a_folder_a_pass`](../../../src/io/passes.rs#L255) | A PNG sequence in passes: the flat frames in the picked folder, each pass's in a folder of its own, all numbered alike. |
-| [`a_blend_over_another_row_is_named`](../../../src/io/passes.rs#L276) | Only a blend mode over another row is lost; the bottom row's has nothing under it either way. |
+| [`a_blend_over_another_row_is_named`](../../../src/io/passes.rs#L277) | Only a blend mode over another row is lost; the bottom row's has nothing under it either way. |
 
 **Test helpers** (used only by the tests above):
 

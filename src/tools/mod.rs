@@ -205,7 +205,7 @@ pub enum StrokeCap {
 }
 
 /// Response of a brush property to pressure or tilt.
-#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Dyn {
     /// How much of the property the input controls. 0 leaves it constant; 1
     /// lets the input take it all the way down to nothing.
@@ -230,7 +230,7 @@ impl Dyn {
     }
 }
 
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct BrushSettings {
     /// Brush radius in pixels at pressure = 1.0.
@@ -295,6 +295,11 @@ pub struct BrushSettings {
     /// The brush editor's changes to that preset: `(param, value)` pairs
     /// set over its own. Empty for the preset as it comes.
     pub krita_overrides: Vec<(String, String)>,
+    /// The library brush this was picked as, whatever was changed since:
+    /// the one to mark in the picker, to go back to with Reset, and to keep
+    /// the changes under (see `brush_picker`). `None` on a brush from before
+    /// it was noted.
+    pub preset: Option<String>,
     /// Shape of the stroke's two ends. `Ribbon` mode only: a dab brush's
     /// coverage builds up, so its ends cannot be re-cut after the fact.
     pub cap: StrokeCap,
@@ -369,6 +374,7 @@ impl Default for BrushSettings {
             krita: krita::KritaPreset::default(),
             krita_id: None,
             krita_overrides: Vec::new(),
+            preset: None,
             cap: StrokeCap::Round,
             aliased: false,
             fill_tolerance: 16,
@@ -389,6 +395,42 @@ impl Default for BrushSettings {
 }
 
 impl BrushSettings {
+    /// This brush with what isn't the brush's own taken from `o`: the
+    /// colour, and the settings the Fill, Shape and Liquify tools keep here.
+    pub fn with_tool_settings_of(self, o: &Self) -> Self {
+        Self {
+            color: o.color,
+            fill_tolerance: o.fill_tolerance,
+            fill_expand: o.fill_expand,
+            fill_gap: o.fill_gap,
+            fill_all_visible: o.fill_all_visible,
+            fill_grain: o.fill_grain,
+            fill_grain_size: o.fill_grain_size,
+            fill_grain_contrast: o.fill_grain_contrast,
+            fill_grain_boil: o.fill_grain_boil,
+            shape_kind: o.shape_kind,
+            liquify_strength: o.liquify_strength,
+            liquify_mode: o.liquify_mode,
+            liquify_edge: o.liquify_edge,
+            liquify_mesh: o.liquify_mesh,
+            ..self
+        }
+    }
+
+    /// Whether this is the brush `o` is, size and opacity included.
+    pub fn same_brush(&self, o: &Self) -> bool {
+        let a = self.clone().with_tool_settings_of(o);
+        // Which Krita preset a brush names only counts while it paints it.
+        let krita_id = if a.mode == BrushMode::Krita { a.krita_id.clone() } else { o.krita_id.clone() };
+        Self { preset: o.preset.clone(), krita_id, ..a } == *o
+    }
+
+    /// [`BrushSettings::same_brush`], at whatever size and opacity: those
+    /// are turned all day, and don't make it an edited brush.
+    pub fn same_but_size(&self, o: &Self) -> bool {
+        Self { radius: o.radius, opacity: o.opacity, ..self.clone() }.same_brush(o)
+    }
+
     /// Everyday pencil, after Krita's `Pencil-4_Soft`: a soft round tip with
     /// visible tooth, tapering at both ends because size and flow both follow
     /// pressure on a curve that holds back until pressed.

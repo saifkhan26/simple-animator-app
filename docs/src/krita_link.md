@@ -1,6 +1,6 @@
 # `src/krita_link.rs` — the two-way live link with Krita
 
-> **Source:** [src/krita_link.rs](../../src/krita_link.rs) · **Module:** `crate::krita_link` · **Size:** 1895 lines · Line links as of commit `119096d`
+> **Source:** [src/krita_link.rs](../../src/krita_link.rs) · **Module:** `crate::krita_link` · **Size:** 1984 lines · Line links as of commit `119096d`
 
 ## What this file is for
 
@@ -343,9 +343,10 @@ A pull, planned against the current project and ready to apply. Made by
 | `report` | `Report` | Counts for the toast. |
 | `warnings` | `Vec<String>` | Messages for the user. |
 | `unlink` | `Vec<u64>` | [`Layer::uid`](doc/layer.md)s whose link ends with this pull (renamed to stay in Krita there, or made reference / `-x` here). Their layers stay as they are; only the link goes. Applies even to a no-op plan. |
+| `replaced` | `Vec<(String, Vec<usize>)>` | Work done here since the last sync that this pull replaces, on layers Krita changed too: each layer's name, and the first frame of every such drawing. |
 
 ### `enum Slot`
-[src/krita_link.rs:604](../../src/krita_link.rs#L604)
+[src/krita_link.rs:623](../../src/krita_link.rs#L623)
 
 A local enum inside the pull planner: for each Krita layer, in Krita order, what the plan does with it — keep it on its linked layer, add it as new, or skip it (deleted here, untouched in Krita, so it stays deleted).
 
@@ -356,7 +357,7 @@ A local enum inside the pull planner: for each Krita layer, in Krita order, what
 | `Skip` | Deleted here, untouched in Krita: stays deleted. |
 
 ### `const SETTLE`
-[src/krita_link.rs:950](../../src/krita_link.rs#L950)
+[src/krita_link.rs:1005](../../src/krita_link.rs#L1005)
 
 ```rust
 const SETTLE: Duration = Duration::from_millis(500);
@@ -365,7 +366,7 @@ const SETTLE: Duration = Duration::from_millis(500);
 Minimum quiet time after the file changes before it is read, so a save still being written isn't read half-done.
 
 ### `const POLL`
-[src/krita_link.rs:952](../../src/krita_link.rs#L952)
+[src/krita_link.rs:1007](../../src/krita_link.rs#L1007)
 
 ```rust
 const POLL: Duration = Duration::from_secs(1);
@@ -374,7 +375,7 @@ const POLL: Duration = Duration::from_secs(1);
 How often the file is stat'ed.
 
 ### `const READY_TIMEOUT`
-[src/krita_link.rs:955](../../src/krita_link.rs#L955)
+[src/krita_link.rs:1010](../../src/krita_link.rs#L1010)
 
 ```rust
 const READY_TIMEOUT: Duration = Duration::from_secs(4);
@@ -383,7 +384,7 @@ const READY_TIMEOUT: Duration = Duration::from_secs(4);
 How long the helper plugin gets to say it's ready (it ticks every 400 ms, and may have a save to make first).
 
 ### `const RELOAD_TIMEOUT`
-[src/krita_link.rs:958](../../src/krita_link.rs#L958)
+[src/krita_link.rs:1013](../../src/krita_link.rs#L1013)
 
 ```rust
 const RELOAD_TIMEOUT: Duration = Duration::from_secs(30);
@@ -392,7 +393,7 @@ const RELOAD_TIMEOUT: Duration = Duration::from_secs(30);
 How long it gets to reload — reopening a big animated document takes a while.
 
 ### `type Stamp`
-[src/krita_link.rs:961](../../src/krita_link.rs#L961)
+[src/krita_link.rs:1016](../../src/krita_link.rs#L1016)
 
 ```rust
 pub type Stamp = (SystemTime, u64);
@@ -402,7 +403,7 @@ pub type Stamp = (SystemTime, u64);
 either moves, Krita (or someone) wrote the file.
 
 ### `struct Round`
-[src/krita_link.rs:970](../../src/krita_link.rs#L970)
+[src/krita_link.rs:1025](../../src/krita_link.rs#L1025)
 
 One **"Send to Krita again"**: get Krita's latest onto disk and into Animator, write the new
 file, and — with the helper plugin — have Krita reload it. [app.rs](app.md)'s
@@ -420,7 +421,7 @@ file, and — with the helper plugin — have Krita reload it. [app.rs](app.md)'
 | `note` | `String` | Extra toast text (layers kept out here, Krita-only layers kept there), shown once Krita confirms the reload. |
 
 ### `enum Stage`
-[src/krita_link.rs:991](../../src/krita_link.rs#L991)
+[src/krita_link.rs:1046](../../src/krita_link.rs#L1046)
 
 Steps of a [`Round`](#struct-round). Derives `Clone, Copy, Debug, PartialEq, Eq`.
 
@@ -432,7 +433,7 @@ Steps of a [`Round`](#struct-round). Derives `Clone, Copy, Debug, PartialEq, Eq`
 | `AwaitReloaded { until: Instant }` | Told the helper the file is there; waiting for it to reload. |
 
 ### `struct KritaLink`
-[src/krita_link.rs:1002](../../src/krita_link.rs#L1002)
+[src/krita_link.rs:1057](../../src/krita_link.rs#L1057)
 
 The live link itself. One exists while a link is active (`AppState::krita` is
 `Option<KritaLink>`).
@@ -456,7 +457,7 @@ The live link itself. One exists while a link is active (`AppState::krita` is
 | `reload_timeout` | `Duration` | How long to wait for the helper plugin to reload (see `ready_timeout`). |
 
 ### `struct Sent`
-[src/krita_link.rs:1161](../../src/krita_link.rs#L1161)
+[src/krita_link.rs:1216](../../src/krita_link.rs#L1216)
 
 What a [`send`](#send) wrote.
 
@@ -760,7 +761,7 @@ plural.
 ## `impl PullPlan`
 
 ### `PullPlan::is_noop`
-[src/krita_link.rs:494](../../src/krita_link.rs#L494)
+[src/krita_link.rs:498](../../src/krita_link.rs#L498)
 
 ```rust
 pub fn is_noop(&self) -> bool
@@ -769,8 +770,17 @@ pub fn is_noop(&self) -> bool
 `true` when applying would change nothing (the save matched what Animator already has).
 **Used by:** [app.rs](app.md) `apply_krita_pull`, [krita_stress.rs](krita_stress.md), tests.
 
+### `PullPlan::replaced_text`
+[src/krita_link.rs:504](../../src/krita_link.rs#L504)
+
+```rust
+pub fn replaced_text(&self) -> Option<String>
+```
+
+`Self::replaced` in words, "Ink 3, 12; Color 5". `None` when the pull replaces nothing done here.
+
 ### `PullPlan::apply`
-[src/krita_link.rs:501](../../src/krita_link.rs#L501)
+[src/krita_link.rs:519](../../src/krita_link.rs#L519)
 
 ```rust
 pub fn apply(self, project: &mut Project) -> Vec<(u64, String)>
@@ -805,7 +815,7 @@ undo step), [krita_stress.rs](krita_stress.md), tests.
 ## Free functions
 
 ### `plan`
-[src/krita_link.rs:549](../../src/krita_link.rs#L549)
+[src/krita_link.rs:567](../../src/krita_link.rs#L567)
 
 ```rust
 pub fn plan(project: &Project, base: &Baseline, links: &HashMap<u64, String>, pulled: Pulled) -> Result<PullPlan>
@@ -882,8 +892,19 @@ function cellFor(drawing, layerIsKeptHere) {
 
 **Used by:** [app.rs](app.md) `apply_krita_pull`, [krita_stress.rs](krita_stress.md), tests.
 
+### `drawn_here`
+[src/krita_link.rs:985](../../src/krita_link.rs#L985)
+
+```rust
+fn drawn_here(project: &Project, li: usize, b: &LayerBase, kept: &HashSet<CellId>) -> Vec<usize>
+```
+
+The first frame of every drawing on layer `li` that was drawn here since the last sync (`b`) and isn't one of `kept`, the cells Krita's version of the layer still shows: one made here, or one Krita had that was painted on here. What Krita already holds is no loss, and neither is a blank.
+
+Only drawings about to be replaced are read, and only once the user has just saved in Krita, so hashing their pixels here is fine.
+
 ### `stamp`
-[src/krita_link.rs:963](../../src/krita_link.rs#L963)
+[src/krita_link.rs:1018](../../src/krita_link.rs#L1018)
 
 ```rust
 pub fn stamp(path: &Path) -> Option<Stamp>
@@ -895,7 +916,7 @@ The file's `(modified time, length)`, or `None` if the file or its time can't be
 ## `impl KritaLink`
 
 ### `KritaLink::new`
-[src/krita_link.rs:1034](../../src/krita_link.rs#L1034)
+[src/krita_link.rs:1089](../../src/krita_link.rs#L1089)
 
 ```rust
 pub fn new(path: PathBuf) -> Self
@@ -906,7 +927,7 @@ process, default timings (`POLL`, `SETTLE`, `READY_TIMEOUT`, `RELOAD_TIMEOUT`) a
 `use_helper: None`. **Used by:** [app.rs](app.md) `start_send`, app tests.
 
 ### `KritaLink::unseen_change`
-[src/krita_link.rs:1056](../../src/krita_link.rs#L1056)
+[src/krita_link.rs:1111](../../src/krita_link.rs#L1111)
 
 ```rust
 pub fn unseen_change(&self) -> Option<Stamp>
@@ -917,7 +938,7 @@ Unlike `poll` it doesn't wait for the change to settle. **Used by:** [app.rs](ap
 `drive_round` (the `Sync` stage pulls it before re-sending).
 
 ### `KritaLink::start_pull`
-[src/krita_link.rs:1062](../../src/krita_link.rs#L1062)
+[src/krita_link.rs:1117](../../src/krita_link.rs#L1117)
 
 ```rust
 pub fn start_pull(&mut self, at: Stamp, present: HashSet<String>) -> bool
@@ -934,7 +955,7 @@ there is no baseline yet — a send is in flight.
 **Used by:** [app.rs](app.md) `poll_krita`, `drive_round`.
 
 ### `KritaLink::temp_path`
-[src/krita_link.rs:1076](../../src/krita_link.rs#L1076)
+[src/krita_link.rs:1131](../../src/krita_link.rs#L1131)
 
 ```rust
 pub fn temp_path(project_path: Option<&Path>) -> PathBuf
@@ -947,7 +968,7 @@ plugin looks for ([mailbox.py](../krita-plugin/animator_link/mailbox.md)). **Use
 [app.rs](app.md) `start_send`.
 
 ### `KritaLink::mark_seen`
-[src/krita_link.rs:1087](../../src/krita_link.rs#L1087)
+[src/krita_link.rs:1142](../../src/krita_link.rs#L1142)
 
 ```rust
 pub fn mark_seen(&mut self, s: Option<Stamp>)
@@ -957,7 +978,7 @@ Records that the file now on disk is ours (just written or just pulled), and for
 change being watched. **Used by:** [app.rs](app.md) `poll_krita`, app tests.
 
 ### `KritaLink::poll`
-[src/krita_link.rs:1094](../../src/krita_link.rs#L1094)
+[src/krita_link.rs:1149](../../src/krita_link.rs#L1149)
 
 ```rust
 pub fn poll(&mut self, now: Instant) -> Option<Stamp>
@@ -986,7 +1007,7 @@ return null;
 **Used by:** [app.rs](app.md) `poll_krita`.
 
 ### `KritaLink::krita_running`
-[src/krita_link.rs:1118](../../src/krita_link.rs#L1118)
+[src/krita_link.rs:1173](../../src/krita_link.rs#L1173)
 
 ```rust
 pub fn krita_running(&mut self) -> bool
@@ -997,7 +1018,7 @@ Whether the Krita process **we** launched is still open: `Child::try_wait` retur
 (don't launch a second Krita).
 
 ### `KritaLink::launch`
-[src/krita_link.rs:1122](../../src/krita_link.rs#L1122)
+[src/krita_link.rs:1177](../../src/krita_link.rs#L1177)
 
 ```rust
 pub fn launch(&mut self, krita: &Path) -> Result<()>
@@ -1010,7 +1031,7 @@ the child handle. Errors read "starting <path>". **Used by:** [app.rs](app.md) `
 ## Free functions
 
 ### `find_krita`
-[src/krita_link.rs:1134](../../src/krita_link.rs#L1134)
+[src/krita_link.rs:1189](../../src/krita_link.rs#L1189)
 
 ```rust
 pub fn find_krita(pref: Option<&Path>) -> Option<PathBuf>
@@ -1030,7 +1051,7 @@ file dialog).
 [brush_library/import.rs](brush_library/import.md) (ignored survey test).
 
 ### `send`
-[src/krita_link.rs:1181](../../src/krita_link.rs#L1181)
+[src/krita_link.rs:1236](../../src/krita_link.rs#L1236)
 
 ```rust
 pub fn send(
@@ -1075,7 +1096,7 @@ Krita-only layers.
 [krita_stress.rs](krita_stress.md), tests.
 
 ### `pull`
-[src/krita_link.rs:1229](../../src/krita_link.rs#L1229)
+[src/krita_link.rs:1284](../../src/krita_link.rs#L1284)
 
 ```rust
 pub fn pull(path: &Path, base: &Baseline, present: &HashSet<String>) -> Result<Pulled>
@@ -1138,51 +1159,52 @@ re-saved by Krita 5.2.9 (`src/io/kra/testdata/krita-5.2.9-resaved.kra`).
 
 ### `mod tests`
 
-Run with `cargo test krita_link::tests` · 29 tests
+Run with `cargo test krita_link::tests` · 30 tests
 
 | Test | What it checks |
 |---|---|
-| [`real_krita_resave_of_what_we_sent_is_a_noop`](../../src/krita_link.rs#L1300) | The whole premise, against real Krita output: what we sent, loaded and re-saved by Krita 5.2.9 untouched, must pull back as no change at all. |
-| [`uuids_are_krita_shaped_and_distinct`](../../src/krita_link.rs#L1312) | Uuids are krita shaped and distinct. |
-| [`untouched_krita_file_is_a_noop`](../../src/krita_link.rs#L1321) | Untouched krita file is a noop. |
-| [`only_the_drawing_krita_changed_is_replaced`](../../src/krita_link.rs#L1329) | Only the drawing krita changed is replaced. |
-| [`local_edit_krita_did_not_touch_survives`](../../src/krita_link.rs#L1355) | Local edit krita did not touch survives. |
-| [`both_edited_krita_wins`](../../src/krita_link.rs#L1371) | Both edited krita wins. |
-| [`krita_retime_reuses_cells`](../../src/krita_link.rs#L1384) | Krita retime reuses cells. |
-| [`local_retime_on_a_layer_krita_left_alone_stays`](../../src/krita_link.rs#L1399) | Local retime on a layer krita left alone stays. |
-| [`link_survives_undo_to_before_the_send`](../../src/krita_link.rs#L1415) | Undo restores layer snapshots taken before the send; the link must survive that, which is why it keys on `uid` rather than a field set at send time. |
-| [`layers_added_removed_and_reordered_in_krita`](../../src/krita_link.rs#L1428) | Layers added removed and reordered in krita. |
-| [`krita_key_past_the_end_grows_the_timeline`](../../src/krita_link.rs#L1466) | Krita key past the end grows the timeline. |
-| [`second_pull_after_first_is_a_noop`](../../src/krita_link.rs#L1482) | Second pull after first is a noop. |
-| [`a_clipped_layer_goes_cut_and_an_untouched_round_trip_is_a_noop`](../../src/krita_link.rs#L1499) | A clipped layer goes to Krita cut to its base — one drawing per base drawing under it — and an untouched round trip brings nothing back. |
-| [`leading_blank_keys_do_not_count_as_changes`](../../src/krita_link.rs#L1537) | Leading blank keys do not count as changes. |
-| [`oversized_layer_cells_keep_their_size`](../../src/krita_link.rs#L1547) | Oversized layer cells keep their size. |
-| [`stays_put_is_a_trailing_dash_x`](../../src/krita_link.rs#L1564) | Stays put is a trailing dash x. |
-| [`an_untouched_round_trip_with_groups_is_a_noop`](../../src/krita_link.rs#L1633) | An untouched round trip with groups is a noop. |
-| [`a_group_made_in_krita_comes_back`](../../src/krita_link.rs#L1646) | A group made in krita comes back. |
-| [`a_layer_moved_into_a_group_in_krita_moves_here`](../../src/krita_link.rs#L1666) | A layer moved into a group in krita moves here. |
-| [`a_group_made_in_krita_takes_only_its_own_layers`](../../src/krita_link.rs#L1685) | Krita puts Top in a new group while a layer is added above Top here: the new group lands right on Top, the layer here on top of the group. |
-| [`a_layer_moved_into_a_group_that_stays_here_stays_out`](../../src/krita_link.rs#L1704) | The group stays here now (`-x`), and Krita moves Top, just under it, into its copy of it: Top stays synced and out of the group here, and the next pull is quiet. |
-| [`a_dash_x_group_stays_here_with_its_layers`](../../src/krita_link.rs#L1730) | A dash x group stays here with its layers. |
-| [`a_layer_clipped_to_a_group_goes_cut`](../../src/krita_link.rs#L1743) | Top clipped to the group goes to Krita cut to it, and the untouched round trip still changes nothing. |
-| [`reference_and_dash_x_layers_are_not_sent`](../../src/krita_link.rs#L1760) | Reference and dash x layers are not sent. |
-| [`a_dash_x_layer_made_in_krita_stays_there`](../../src/krita_link.rs#L1775) | A dash x layer made in krita stays there. |
-| [`renamed_dash_x_in_krita_stops_syncing_and_keeps_ours`](../../src/krita_link.rs#L1790) | Renamed dash x in krita stops syncing and keeps ours. |
-| [`odd_layer_names_survive_the_round_trip`](../../src/krita_link.rs#L1824) | Quotes, markup characters and non-Latin scripts in layer names go out and come back unchanged, both ways. |
-| [`resend_keeps_krita_only_layers_in_place`](../../src/krita_link.rs#L1842) | Krita adds `sketch-x` between two synced layers and saves; the next send from here rewrites the file but leaves the sketch in its place. |
-| [`a_layer_made_reference_here_after_the_send_unlinks`](../../src/krita_link.rs#L1878) | A layer made reference here after the send unlinks. |
+| [`real_krita_resave_of_what_we_sent_is_a_noop`](../../src/krita_link.rs#L1355) | The whole premise, against real Krita output: what we sent, loaded and re-saved by Krita 5.2.9 untouched, must pull back as no change at all. |
+| [`uuids_are_krita_shaped_and_distinct`](../../src/krita_link.rs#L1367) | Uuids are krita shaped and distinct. |
+| [`untouched_krita_file_is_a_noop`](../../src/krita_link.rs#L1376) | Untouched krita file is a noop. |
+| [`only_the_drawing_krita_changed_is_replaced`](../../src/krita_link.rs#L1384) | Only the drawing krita changed is replaced. |
+| [`local_edit_krita_did_not_touch_survives`](../../src/krita_link.rs#L1410) | Local edit krita did not touch survives. |
+| [`both_edited_krita_wins`](../../src/krita_link.rs#L1426) | Both edited krita wins. |
+| [`a_pull_names_only_the_work_of_ours_it_replaces`](../../src/krita_link.rs#L1443) | A drawing made here on a layer Krita changed goes too, and is named; what Krita had, and edits it left alone, are not. |
+| [`krita_retime_reuses_cells`](../../src/krita_link.rs#L1473) | Krita retime reuses cells. |
+| [`local_retime_on_a_layer_krita_left_alone_stays`](../../src/krita_link.rs#L1488) | Local retime on a layer krita left alone stays. |
+| [`link_survives_undo_to_before_the_send`](../../src/krita_link.rs#L1504) | Undo restores layer snapshots taken before the send; the link must survive that, which is why it keys on `uid` rather than a field set at send time. |
+| [`layers_added_removed_and_reordered_in_krita`](../../src/krita_link.rs#L1517) | Layers added removed and reordered in krita. |
+| [`krita_key_past_the_end_grows_the_timeline`](../../src/krita_link.rs#L1555) | Krita key past the end grows the timeline. |
+| [`second_pull_after_first_is_a_noop`](../../src/krita_link.rs#L1571) | Second pull after first is a noop. |
+| [`a_clipped_layer_goes_cut_and_an_untouched_round_trip_is_a_noop`](../../src/krita_link.rs#L1588) | A clipped layer goes to Krita cut to its base — one drawing per base drawing under it — and an untouched round trip brings nothing back. |
+| [`leading_blank_keys_do_not_count_as_changes`](../../src/krita_link.rs#L1626) | Leading blank keys do not count as changes. |
+| [`oversized_layer_cells_keep_their_size`](../../src/krita_link.rs#L1636) | Oversized layer cells keep their size. |
+| [`stays_put_is_a_trailing_dash_x`](../../src/krita_link.rs#L1653) | Stays put is a trailing dash x. |
+| [`an_untouched_round_trip_with_groups_is_a_noop`](../../src/krita_link.rs#L1722) | An untouched round trip with groups is a noop. |
+| [`a_group_made_in_krita_comes_back`](../../src/krita_link.rs#L1735) | A group made in krita comes back. |
+| [`a_layer_moved_into_a_group_in_krita_moves_here`](../../src/krita_link.rs#L1755) | A layer moved into a group in krita moves here. |
+| [`a_group_made_in_krita_takes_only_its_own_layers`](../../src/krita_link.rs#L1774) | Krita puts Top in a new group while a layer is added above Top here: the new group lands right on Top, the layer here on top of the group. |
+| [`a_layer_moved_into_a_group_that_stays_here_stays_out`](../../src/krita_link.rs#L1793) | The group stays here now (`-x`), and Krita moves Top, just under it, into its copy of it: Top stays synced and out of the group here, and the next pull is quiet. |
+| [`a_dash_x_group_stays_here_with_its_layers`](../../src/krita_link.rs#L1819) | A dash x group stays here with its layers. |
+| [`a_layer_clipped_to_a_group_goes_cut`](../../src/krita_link.rs#L1832) | Top clipped to the group goes to Krita cut to it, and the untouched round trip still changes nothing. |
+| [`reference_and_dash_x_layers_are_not_sent`](../../src/krita_link.rs#L1849) | Reference and dash x layers are not sent. |
+| [`a_dash_x_layer_made_in_krita_stays_there`](../../src/krita_link.rs#L1864) | A dash x layer made in krita stays there. |
+| [`renamed_dash_x_in_krita_stops_syncing_and_keeps_ours`](../../src/krita_link.rs#L1879) | Renamed dash x in krita stops syncing and keeps ours. |
+| [`odd_layer_names_survive_the_round_trip`](../../src/krita_link.rs#L1913) | Quotes, markup characters and non-Latin scripts in layer names go out and come back unchanged, both ways. |
+| [`resend_keeps_krita_only_layers_in_place`](../../src/krita_link.rs#L1931) | Krita adds `sketch-x` between two synced layers and saves; the next send from here rewrites the file but leaves the sketch in its place. |
+| [`a_layer_made_reference_here_after_the_send_unlinks`](../../src/krita_link.rs#L1967) | A layer made reference here after the send unlinks. |
 
 **Test helpers** (used only by the tests above):
 
-- [`cell`](../../src/krita_link.rs#L1238) — Cell.
-- [`project`](../../src/krita_link.rs#L1249) — Two layers over 6 frames: "Ink" keys 0,2,4 (4 repeats 0), "Color" key 0.
-- [`link`](../../src/krita_link.rs#L1269) — Link `p`: a uuid per layer, and the baseline of what Krita now holds.
-- [`base_of`](../../src/krita_link.rs#L1275) — A baseline of `p`'s linked layers as they stand.
-- [`pull_from`](../../src/krita_link.rs#L1284) — "Krita saves" `krita` and we plan the pull. `krita`'s layers are named through `links`; one Krita made up gets a fresh uuid, as Krita would.
-- [`paint`](../../src/krita_link.rs#L1292) — Paint.
-- [`project_with_stay_here_layers`](../../src/krita_link.rs#L1578) — A project whose bottom layer is a reference and top layer is named -x: only "Ink" goes.
-- [`send_linked`](../../src/krita_link.rs#L1589) — Send linked.
-- [`grouped`](../../src/krita_link.rs#L1609) — `project()` plus a "Top" layer, with Ink and Color grouped under it.
-- [`rows`](../../src/krita_link.rs#L1621) — Rows.
+- [`cell`](../../src/krita_link.rs#L1293) — Cell.
+- [`project`](../../src/krita_link.rs#L1304) — Two layers over 6 frames: "Ink" keys 0,2,4 (4 repeats 0), "Color" key 0.
+- [`link`](../../src/krita_link.rs#L1324) — Link `p`: a uuid per layer, and the baseline of what Krita now holds.
+- [`base_of`](../../src/krita_link.rs#L1330) — A baseline of `p`'s linked layers as they stand.
+- [`pull_from`](../../src/krita_link.rs#L1339) — "Krita saves" `krita` and we plan the pull. `krita`'s layers are named through `links`; one Krita made up gets a fresh uuid, as Krita would.
+- [`paint`](../../src/krita_link.rs#L1347) — Paint.
+- [`project_with_stay_here_layers`](../../src/krita_link.rs#L1667) — A project whose bottom layer is a reference and top layer is named -x: only "Ink" goes.
+- [`send_linked`](../../src/krita_link.rs#L1678) — Send linked.
+- [`grouped`](../../src/krita_link.rs#L1698) — `project()` plus a "Top" layer, with Ink and Color grouped under it.
+- [`rows`](../../src/krita_link.rs#L1710) — Rows.
 
-**Test-only types and constants:** [`Links`](../../src/krita_link.rs#L1266)
+**Test-only types and constants:** [`Links`](../../src/krita_link.rs#L1321)

@@ -1,6 +1,6 @@
 # `src/io/png_seq.rs` — PNG sequence export
 
-> **Source:** [src/io/png_seq.rs](../../../src/io/png_seq.rs) · **Module:** `crate::io::png_seq` · **Size:** 155 lines · Line links as of commit `119096d`
+> **Source:** [src/io/png_seq.rs](../../../src/io/png_seq.rs) · **Module:** `crate::io::png_seq` · **Size:** 163 lines · Line links as of commit `119096d`
 
 ## What this file is for
 
@@ -24,7 +24,7 @@ More: [Collections](../../rust-primer.md#collections)
 ## Free functions
 
 ### `repeats`
-[src/io/png_seq.rs:16](../../../src/io/png_seq.rs#L16)
+[src/io/png_seq.rs:17](../../../src/io/png_seq.rs#L17)
 
 ```rust
 pub fn repeats(order: &[usize]) -> bool
@@ -33,10 +33,16 @@ pub fn repeats(order: &[usize]) -> bool
 Whether `order` contains some timeline frame more than once (then files are numbered by position).
 
 ### `export_to`
-[src/io/png_seq.rs:33](../../../src/io/png_seq.rs#L33)
+[src/io/png_seq.rs:34](../../../src/io/png_seq.rs#L34)
 
 ```rust
-pub fn export_to(project: &Project, dir: &PathBuf, order: &[usize], cams: Option<&[Camera]>) -> Result<()>
+pub fn export_to(
+    project: &Project,
+    dir: &Path,
+    order: &[usize],
+    cams: Option<&[Camera]>,
+    progress: &Progress,
+) -> Result<()>
 ```
 
 Writes the frames in `order` as PNGs into `dir`, each flattened (through the per-frame camera from `cams`
@@ -51,13 +57,13 @@ Run with `cargo test io::png_seq::tests` · 4 tests
 
 | Test | What it checks |
 |---|---|
-| [`plain_range_keeps_absolute_names`](../../../src/io/png_seq.rs#L89) | Plain range keeps absolute names. |
-| [`frames_come_out_at_the_camera_s_size`](../../../src/io/png_seq.rs#L98) | Frames come out at the camera s size. |
-| [`frames_under_their_own_cameras_are_all_their_own_pictures`](../../../src/io/png_seq.rs#L111) | A camera a frame: the same drawing coming round again is a different picture, written out in full rather than copied. |
-| [`looped_order_numbers_sequentially_and_copies_repeats`](../../../src/io/png_seq.rs#L137) | Looped order numbers sequentially and copies repeats. |
+| [`plain_range_keeps_absolute_names`](../../../src/io/png_seq.rs#L97) | Plain range keeps absolute names. |
+| [`frames_come_out_at_the_camera_s_size`](../../../src/io/png_seq.rs#L106) | Frames come out at the camera s size. |
+| [`frames_under_their_own_cameras_are_all_their_own_pictures`](../../../src/io/png_seq.rs#L119) | A camera a frame: the same drawing coming round again is a different picture, written out in full rather than copied. |
+| [`looped_order_numbers_sequentially_and_copies_repeats`](../../../src/io/png_seq.rs#L145) | Looped order numbers sequentially and copies repeats. |
 
 **Test helpers** (used only by the tests above):
 
-- [`project`](../../../src/io/png_seq.rs#L60) — Project.
-- [`names`](../../../src/io/png_seq.rs#L73) — Names.
-- [`tmp`](../../../src/io/png_seq.rs#L82) — Tmp.
+- [`project`](../../../src/io/png_seq.rs#L68) — Project.
+- [`names`](../../../src/io/png_seq.rs#L81) — Names.
+- [`tmp`](../../../src/io/png_seq.rs#L90) — Tmp.

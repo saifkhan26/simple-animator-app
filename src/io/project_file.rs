@@ -1071,7 +1071,7 @@ pub fn write_replacing(path: &Path, bytes: &[u8]) -> Result<()> {
 }
 
 /// `path` with `suffix` added to its file name: `a.anim` → `a.anim.saving`.
-fn sibling(path: &Path, suffix: &str) -> PathBuf {
+pub(crate) fn sibling(path: &Path, suffix: &str) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     name.push(suffix);
     path.with_file_name(name)

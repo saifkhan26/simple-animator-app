@@ -123,11 +123,11 @@ pub fn write(
     folder: bool,
     flat: bool,
     passes: &[(usize, String)],
-    mut run: impl FnMut(&Project, &PathBuf) -> anyhow::Result<()>,
+    mut run: impl FnMut(&Project, &Path) -> anyhow::Result<()>,
 ) -> anyhow::Result<()> {
     use anyhow::Context;
     if flat {
-        run(project, &picked.to_path_buf())?;
+        run(project, picked)?;
     }
     for (row, name) in passes {
         run(&only(project, *row), &target(picked, folder, name))
@@ -258,7 +258,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let passes = [(g, "Background".to_string()), (4, "Shade".to_string())];
         write(&p, &dir, true, true, &passes, |q, path| {
-            crate::io::png_seq::export_to(q, path, &[0], None)
+            std::fs::create_dir_all(path)?;
+            crate::io::png_seq::export_to(q, path, &[0], None, &Default::default())
         })
         .unwrap();
         for sub in ["", "Background", "Shade"] {

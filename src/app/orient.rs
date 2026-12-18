@@ -1,5 +1,5 @@
-//! Mirroring and turning the art itself — the selection, the drawing, or
-//! every drawing on a layer. The view flip only changes how the canvas is
+//! Mirroring and turning the art itself — the selection, the drawing, the
+//! drawings picked, or every one on a layer. The view flip only changes how the canvas is
 //! shown; these change the pixels, losslessly (see [`crate::doc::orient`]).
 //!
 //! A child of `app` for the same reason as `select`: it works on
@@ -7,6 +7,7 @@
 
 use std::sync::Arc;
 
+use super::reach::Reach;
 use super::AppState;
 use crate::doc::orient::Orient;
 
@@ -44,43 +45,34 @@ impl AppState {
 
     /// Flip or turn what the selection says to. A float, or a selection with
     /// edges, has its pixels turned in place about its own centre. Otherwise
-    /// — nothing selected, or Select All — the current drawing is, about the
-    /// cell's centre, or every drawing on the layer with the Lasso's "All
-    /// frames" on.
+    /// — nothing selected, or Select All — every drawing the reach takes in
+    /// is (see [`AppState::reach_targets`]), about its cell's centre: the
+    /// canvas centre for a layer that hasn't been moved, so a flipped walk
+    /// cycle stays registered. One undo step. A quarter turn of a non-square
+    /// drawing swaps its width and height rather than cropping it, so turning
+    /// back is exact; turning a whole layer swaps the size its new drawings
+    /// get too.
     pub fn orient_art(&mut self, o: Orient) {
         let bounded = self.sel_mask.as_ref().is_some_and(|m| m.outside == 0 && !m.is_all());
         if self.selection.is_some() || bounded {
             self.orient_selection(o);
             return;
         }
-        let li = self.project.current_layer;
-        self.orient_drawings(li, o, self.sel_all_frames);
-    }
-
-    /// Turn the current drawing of layer `li` over, or with `every` each of
-    /// its drawings, about the cell's centre: the canvas centre for a layer
-    /// that hasn't been moved, so a flipped walk cycle stays registered. One
-    /// undo step. A quarter turn of a non-square drawing swaps its width and
-    /// height rather than cropping it, so turning back is exact; turning a
-    /// whole layer swaps the size its new drawings get too.
-    pub fn orient_drawings(&mut self, li: usize, o: Orient, every: bool) {
-        if every {
-            self.orient_layers(&[li], o);
-            return;
+        // A warp in hand is part of what is turned.
+        self.commit_liquify();
+        let picks = self.picks_aside();
+        if self.reach == Reach::All {
+            self.orient_layers(&self.sel_layers(), o);
+        } else if !o.is_identity() {
+            let cells = self.reach_targets().into_iter().map(|t| t.cell).collect();
+            self.orient_cells(cells, &[], o);
         }
-        let Some(layer) = self.project.layers.get(li) else {
-            return;
-        };
-        if !self.project.paintable(li) || o.is_identity() {
-            return;
-        }
-        let cells: Vec<_> = layer.resolve(self.project.current_frame).into_iter().collect();
-        self.orient_cells(cells, &[], o);
+        self.pick_again(picks);
     }
 
     /// Every drawing on each of `layers` — a group's layers, say — turned
-    /// over as [`AppState::orient_drawings`] does a whole layer, in one undo
-    /// step. Locked and reference layers are left alone.
+    /// over as [`AppState::orient_art`] does, in one undo step. Locked and
+    /// reference layers are left alone.
     pub fn orient_layers(&mut self, layers: &[usize], o: Orient) {
         if o.is_identity() {
             return;
@@ -195,7 +187,7 @@ mod tests {
         assert_ne!(first, second);
         paint(&mut st, second, (10, 20, 30, 25));
         let w = st.project.width;
-        st.orient_drawings(0, Orient::FLIP_H, true);
+        st.orient_layers(&[0], Orient::FLIP_H);
         for cell in [first, second] {
             assert_eq!(alpha(&st, cell, w - 1 - 15, 22), 255);
             assert_eq!(alpha(&st, cell, 15, 22), 0);
@@ -214,7 +206,7 @@ mod tests {
             st.project.layers[0].reference = !lock;
             let steps = st.history.undo_len();
             st.orient_art(Orient::FLIP_H);
-            st.orient_drawings(0, Orient::CW, true);
+            st.orient_layers(&[0], Orient::CW);
             assert_eq!(alpha(&st, cell, 15, 22), 255);
             assert_eq!(st.history.undo_len(), steps);
         }
@@ -226,10 +218,10 @@ mod tests {
     fn rotating_the_whole_layer_resizes_new_keys() {
         let (mut st, _) = blob();
         let (w, h) = (st.project.width, st.project.height);
-        st.orient_drawings(0, Orient::CW, true);
+        st.orient_layers(&[0], Orient::CW);
         assert_eq!(st.project.layers[0].cell_size(w, h), (h, w));
         assert_eq!(st.project.draw_cell_size(0, 3), (h, w));
-        st.orient_drawings(0, Orient::CCW, true);
+        st.orient_layers(&[0], Orient::CCW);
         assert_eq!((st.project.layers[0].cell_w, st.project.layers[0].cell_h), (0, 0));
         st.undo();
         assert_eq!(st.project.layers[0].cell_size(w, h), (h, w), "undo restores the size");

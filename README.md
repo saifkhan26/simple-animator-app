@@ -51,7 +51,8 @@ threads except export.
   — auto-detected. Falls back to mouse (constant pressure) when no driver
   found.
 - **Undo / Redo** with bounded history (80 entries), stored as dirty-rect
-  pixel snapshots so memory stays small.
+  pixel snapshots so memory stays small. Hiding, locking or folding a layer isn't
+  a step, and undoing one leaves those as you last set them.
 - **Export** to PNG sequence, animated GIF (NeuQuant palette), animated WebP
   (lossless), MP4, sprite sheet, or a single PNG of the current flattened frame — each over a chosen
   frame range.
@@ -115,6 +116,12 @@ the window; double-click it to toggle maximize.
 If the current (layer, frame) slot is empty, the first stroke allocates a
 new cell and keys it there automatically.
 
+A layer that is locked, hidden or a reference takes no strokes: the pointer
+turns to a "no" sign and a tag beside it says why. On a held frame a chip at the
+top of the canvas names the drawing a stroke would change (*Editing frame 4's
+drawing*). On a cleanup layer, drawing where the rough has moved on to its next
+drawing starts a new clean one from the same frame.
+
 ### Tool reference
 
 | Tool   | Behaviour                                                        |
@@ -133,9 +140,22 @@ follow, up to **Strength**, and the Tool-adjust drag (or its hold key) sizes
 the brush sideways and sets the strength upward. Every pass is resampled from
 the drawing as the session found it, so going back and forth doesn't soften
 the lines. `Ctrl+Z` takes back a stroke; `Enter`, or changing tool, frame or
-layer, applies the warp as one undo step; `Esc` throws it away. With **All
-frames** on, the same warp lands on every drawing of the layer — fixing a
-proportion through a whole cycle. **Show mesh** draws the warp as a grid.
+layer, applies the warp as one undo step; `Esc` throws it away. With several
+layers picked, all of them follow the pen, and with symmetry on so does every
+copy. **Apply to** takes the same warp to more drawings (below): fixing a
+proportion through one shot and not the next. **Show mesh** draws the warp as a
+grid.
+
+**Apply to: This, Picked, All.** Liquify, a moved, scaled or flipped selection,
+and **Edit → Symmetry → Symmetrize** share one choice of which drawings they
+change. **This** is the drawing on this frame, on each layer picked in the
+Layers panel. **Picked** adds the drawings picked in the Timeline, on any
+layer: click, `Shift`+click, `Ctrl`+click or drag a box there (see *Picking
+drawings*). They stay picked while you work on the canvas, over an undo too. **All**
+is every drawing on those layers. The line under it says how many that comes
+to, and turns orange when a picked drawing is also used on frames you didn't
+pick: it is one drawing, so it changes there as well, unless you right-click it
+and **Make independent** first. It starts at This each time the app opens.
 
 **Lasso fill.** Press the Fill key again (or pick **Lasso** in the Tools
 panel) to switch the Fill tool from the bucket to the lasso; the tool button
@@ -168,10 +188,17 @@ under alpha lock.
 - **Pres → flow** — how strongly pressure scales flow.
 - **Tolerance** (Fill only) — per-channel match window in 0..=255.
 
+Switching brushes keeps what you changed on the one you leave: pick it again and
+it comes back that way, over a restart too. A dot marks a changed brush in the
+picker, and **Reset** puts it back as it came. **Save as new…** keeps any
+brush — Ribbon, Dabs or Krita — as one of your own, under *My brushes*, at the
+size and opacity it has. Those also have **Save**, which keeps the changes in
+the brush itself, and a right-click renames or deletes them.
+
 ## Flipping the view
 
 `N` mirrors the canvas horizontally, `Shift+N` vertically — the standard check
-for a pose that has gone lopsided. A chip in the top-left corner says `FLIPPED`
+for a pose that has gone lopsided. A chip at the top of the canvas says `FLIPPED`
 while it is on, and *Reset rotation* (`J`) clears both flips along with the
 roll.
 
@@ -239,9 +266,9 @@ panel (also **Edit → Flip / rotate**, and unbound shortcuts in Settings)
 mirror or turn the pixels themselves — the `N` view flip only changes how the
 canvas is shown. With a selection they act on the selected pixels, about the
 selection's centre, and leave them floating so they can still be moved. With
-nothing selected (or Select All) they act on the current drawing about the
-canvas centre, or on every drawing of the layer with **All frames** on; a
-layer's right-click menu does the whole layer. Pixels only move, never
+nothing selected (or Select All) they act on the current drawing of each picked
+layer about the canvas centre, and on whatever **Apply to** adds; a layer's
+right-click menu does the whole layer. Pixels only move, never
 resample, so flipping back gives the drawing back exactly. A quarter turn of a
 non-square drawing swaps its width and height rather than cropping it.
 
@@ -309,6 +336,23 @@ Pasting an image from the system clipboard as a new layer is
   there: `+12` jumps twelve ahead, `-3` back, `/2` to the halfway frame. Enter
   applies it; anything that isn't a valid expression leaves the frame alone.
 - **Frame strip** — click to seek. Blue = current. Dark = inside loop range.
+- **Loop range** — play part of the scene round and round. `L` loops the drawings
+  picked in the tracks, and again goes back to the whole timeline; `Ctrl+[` and
+  `Ctrl+]` put its two ends on the current frame. Or right-click the frame
+  numbers, which sets them on the frame clicked. The numbers outside the range
+  are shaded. It is saved with the project and stays on its drawings as frames
+  are added and removed. Setting it is not an undo step.
+- **Picking drawings** — click one in the tracks, `Shift`-click for a run,
+  `Ctrl`-click to add or drop one. Or drag a box: start on empty space and every
+  drawing it touches is picked, on every layer it crosses. Where a layer has no
+  empty space, hold `Shift` and drag from anywhere, on a drawing too; that adds
+  to what is picked already. The tracks scroll when the box reaches their edge,
+  and `Esc` partway leaves the picks as they were.
+- **Transform keys** — the diamonds under a layer's bars. Drag one to retime it,
+  `Alt`-drag to copy it, as with the camera's dots on the frame numbers.
+- **On 1s / 2s / 3s** — hold every picked drawing that long, the later ones
+  sliding: right-click ▸ Timing, the Picked pie, or a key of your own
+  (*Timeline: put drawings on 1s* in Settings).
 
 ### Layers window
 
@@ -325,9 +369,12 @@ Pasting an image from the system clipboard as a new layer is
   rename, drag to reorder), and **⋮** for the rest (rename, group, Edit in
   Krita; for a group, ungroup / merge / delete). Right-click the name for the
   same menu.
-- **lines from** — the layer whose lines a fill on this one stops at.
-- **keys with** — key jumps on this layer also stop at that layer's drawings,
-  and the button beside it adds a cleanup layer over this one, already linked.
+- **lines from**, under the opacity — the layer whose lines a fill on the active
+  one stops at.
+- **keys with** — key jumps on the active layer also stop at that layer's
+  drawings, and the button beside it adds a cleanup layer over this one, already
+  linked. Both links are set on every picked layer at once, and a layer that has
+  one shows a link mark on its row; hover it to see which.
 
 Layers paint bottom-up. The list shows them top-down (top of list = on top).
 
@@ -357,8 +404,9 @@ level deep: a group holds layers, not other groups.
 
 ### X-sheet window
 
-Grid view: rows = frames, columns = layers. Each cell shows the **CellId**
-keyed at that slot, or `·` for a hold.
+Grid view: rows = frames, columns = layers. Each slot shows the number of the
+drawing keyed there, the same number the Timeline gives it; `×` for a blank, and
+a line down the frames a drawing is held over.
 
 - Click any cell → moves the editing cursor to (frame, layer).
 - **+ Key (blank)** — insert an empty key at the active slot. Breaks any
@@ -379,6 +427,10 @@ The Brush panel keeps a strip of pinned colours under the wheel: `+` pins the
 current colour, a click selects one, right-click removes it. Up to 32, saved
 with your preferences, so a palette follows you between projects.
 
+Under them, beside the button that opens Brush settings, are the colours you
+painted with lately, newest first. Click one to paint with it, right-click to pin
+it.
+
 ## Colour wheel
 
 The top of the **Brush** panel is an HSL wheel: hue goes round the disc, saturation runs
@@ -396,7 +448,10 @@ Click a swatch under the wheel to paint with it; the set stays where it is.
 Drag the base dot (or press bare disc) to move the whole set; drag a side dot
 of Analogous or Tetradic to widen or narrow it. The fields under it set the
 current colour exactly, and the **+** at the end of the set adds the whole set
-to your swatches.
+to your swatches. The arrow beside it puts the points back where the scheme
+starts them. Right-click a colour of the set to lock it: a padlock takes its
+number's place, and it stays put when the base turns or the scheme changes.
+Right-click it again to unlock it.
 The set rebuilds around the brush colour whenever it changes elsewhere
 (eyedropper, a swatch, Paste). The scheme is remembered; the set is not.
 
@@ -408,8 +463,8 @@ ring by itself, with your pinned swatches on a ring round it. The set stays put
 while pinned: only the wheel's own dots, bar and fields move it. Picking one of
 its colours from the pie lights that member; any other colour (a swatch, the
 eyedropper, Paste) paints without touching the set. Unpinning lets it follow
-the brush colour again, and leaves every tool on the colour it had; it starts
-unpinned each launch.
+the brush colour again, and leaves every tool on the colour it had. The pin is
+remembered between launches.
 
 Every colour button in the app opens the same wheel.
 
@@ -526,12 +581,12 @@ semi-translucent so they remain readable.
 
 | Action                     | Where                            |
 |----------------------------|----------------------------------|
-| Current frame as PNG       | **File → Save PNG…**             |
-| PNG sequence               | **File → Export PNG sequence…**  |
-| Animated GIF               | **File → Export animated GIF…**  |
-| Animated WebP              | **File → Export animated WebP…** |
-| MP4 (needs ffmpeg on PATH) | **File → Export MP4…**           |
-| Sprite sheet               | **File → Export sprite sheet…**  |
+| Current frame as PNG       | **File → Export → This frame as a PNG…** |
+| PNG sequence               | **File → Export → PNG sequence…** |
+| Animated GIF               | **File → Export → Animated GIF…** |
+| Animated WebP              | **File → Export → Animated WebP…** |
+| MP4 (needs ffmpeg on PATH) | **File → Export → MP4…**          |
+| Sprite sheet               | **File → Export → Sprite sheet…** |
 
 Every export except the single PNG opens one dialog with a **frame range**
 (dual-knob slider, exact inputs, and a *Use loop range* button that fills it
@@ -562,8 +617,14 @@ Sprite-sheet cells are laid out row-major at the project frame size; `columns:
 0` picks a near-square grid, and padding is a transparent gutter *between*
 cells only, so the cell stride stays a round number.
 
-Exports run on a worker thread with a progress overlay, and report success as a
-toast and failure in a dialog.
+You can keep drawing while an export runs. A strip at the bottom counts its frames,
+with a **Stop** button. One runs at a time, and closing the app with one running asks
+first.
+
+A file already there is replaced only once the new one is finished, so an export that
+fails or is stopped leaves the old one as it was. With passes, none of the files are
+replaced until all of them are done. If the old file is open in another app by then,
+the new one goes beside it as `name 2`, and a message says so.
 
 Export flattens visible non-reference layers per frame. The X-sheet's holds are
 resolved, so a single keyed cell held over 3 frames produces 3 identical PNGs
@@ -575,12 +636,12 @@ An animated WebP is lossless: exact colours and 8-bit alpha, where a GIF has a
 rectangle that changed, and a held drawing is stored once and shown for longer,
 so line art on twos comes out much smaller than the GIF. Full-colour painting
 at 4K can come out bigger than the GIF, which gets its size by dropping
-colours. **File → Import WebP…** brings one back in through the same
+colours. **File → Import → WebP…** brings one back in through the same
 frame-range dialog as *Import GIF…*.
 
 ## Krita
 
-**File → Edit in Krita** (or right-click a layer name → *Edit in Krita*, which
+**File → Krita → Edit in Krita** (or right-click a layer name → *Edit in Krita*, which
 opens with that layer selected) writes the project as an animated `.kra` to a
 temp folder and opens it in Krita. Keys, holds, layer names, opacity,
 visibility and lock all travel; a drawing reused at several frames arrives as
@@ -595,7 +656,8 @@ folds the save back in as **one undo step**, touching only what Krita changed:
 
 - **Drawings** are matched by content. One you didn't touch in Krita keeps
   whatever you have drawn on it here since; one you changed in Krita replaces
-  it (if both sides changed it, Krita wins — Ctrl+Z brings yours back).
+  it (if both sides changed it, Krita wins, and the message names the layer and
+  frames it replaced — Ctrl+Z brings yours back).
 - **Timing** on a layer is only rebuilt if its keys changed in Krita.
 - **Layers** added, deleted or reordered in Krita are added, deleted or
   reordered here. Layers you added here meanwhile stay where they are.
@@ -620,7 +682,8 @@ here — Krita edits the drawings, this app keeps the staging.
   same place in the stack, just above the layer they sat on.
 
 The link lasts until you quit, start a new project, open another, or choose
-**Stop Krita link**. While linked, the menu item becomes **Send to Krita
+**Stop Krita link**. While it lasts the menu bar shows a **Krita** mark: click it
+for the linked layers and the same commands. The menu item becomes **Send to Krita
 again**. Any Krita save the app hasn't read yet comes in first, then the file
 is rewritten. Krita is found under Program Files, in `/Applications`, or on
 `PATH`; otherwise the app asks once and remembers.
@@ -629,7 +692,7 @@ is rewritten. Krita is found under Program Files, in `/Applications`, or on
 
 Krita doesn't reload a file it has open and has no Reload command, so without
 help you'd close the file there and reopen it after every **Send to Krita
-again**. **File → Install Krita helper…** puts a small plugin, *Animator
+again**. **File → Krita → Install Krita helper…** puts a small plugin, *Animator
 Link*, in Krita's plugin folder (`%APPDATA%\krita\pykrita` on Windows). Enable
 it once — Krita: *Settings → Configure Krita → Python Plugin Manager*, tick
 *Animator Link*, restart Krita — and from then on Send to Krita again:
@@ -652,10 +715,33 @@ What doesn't come back, with a note saying so: vector, filter, fill, clone
 and file layers, masks, blend modes other than Normal, animated opacity.
 Groups are flattened into plain layers. The file must stay 8-bit RGBA.
 
-**File → Import .kra…** adds a Krita document's paint layers under the
-active layer (skipping `-x` ones, as the link would); **File → Export .kra…**
-writes the whole project, every layer, as an animated `.kra` without linking. Import is also how to recover a Krita save made after the
-app closed — the temp file stays on disk.
+**File → Import → Krita document** adds a Krita document's paint layers under
+the active layer (skipping `-x` ones, as the link would); **File → Export → Krita
+document** writes the whole project, every layer, as an animated `.kra` without
+linking. Import is also how to recover a Krita save made after the app closed —
+the temp file stays on disk.
+
+## Blender
+
+With the *Animator Link* add-on in Blender (**File → Blender → Save Blender
+add-on…**, then *Edit → Preferences → Add-ons → Install from Disk*), the two find
+each other whenever both are open. Everything is in **File → Blender**, and each
+can have a key:
+
+- **Get perspective from camera** — a floor grid as Blender's camera sees it.
+- **Camera view to background** / **Camera frames to background…** — what that
+  camera shows, on a layer at the bottom, for one frame or a range.
+- **Grab again** — the last of those once more, without the dialog, for what has
+  changed in Blender since.
+- **Send perspective to Blender** — the other way round: a camera in Blender that
+  sees the active perspective grid as it shows here. The grid's floor sits at
+  Blender's 3D cursor, one cell to a unit (*One cell is* sets another size). It is
+  a camera of its own, *Animator camera*, updated each time; yours are left alone.
+  Blender's render size changes only if its shape isn't your project's. A grid or
+  a camera that moves here is keyed on every frame there.
+
+  A grid with one vanishing point can't say how wide the lens is, so its cells are
+  taken to be square. Flat, isometric and curved guides have no camera to send.
 
 ## Keyboard shortcuts
 
@@ -673,6 +759,8 @@ lines stay as you wrote them. A few of the defaults:
 | Q / W / E / R / G / Y     | Pencil / Ink / Eraser / Fill / Shape / Lasso |
 | A / S                     | Previous / next frame         |
 | Space / Shift+Space       | Play / pause (back to the start frame / where it stops) |
+| L                         | Loop the picked drawings, or the whole timeline again |
+| Ctrl+[ / Ctrl+]           | Loop from / to this frame     |
 | O                         | Toggle onion skin             |
 | D / F / Shift+F           | Add / duplicate / delete a frame |
 | N / Shift+N               | Flip view H / V               |
@@ -697,6 +785,8 @@ does nothing. An unbound action (the × beside it) stays unbound.
 
 ## Files
 
+**File → Open recent** lists the last ten projects you opened or saved.
+
 Projects save as a binary `.anim` file (**File → Save**, `Ctrl+S`) — postcard
 over a magic + version header, currently version 8, with migrations for every
 older version the format has had.
@@ -715,7 +805,6 @@ Next:
 - `.ora` (Krita) read support
 - GPU compute brush stamping (replace CPU stamp loop for big brushes)
 - Linux / macOS tablet backends (`libinput`, NSEvent)
-- Brush presets save / load
 - Audio track for lip sync and timing
 
 ## License

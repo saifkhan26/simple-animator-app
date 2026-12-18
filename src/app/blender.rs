@@ -17,6 +17,11 @@
 //!   the same undo step. Frames that come back the same share one drawing;
 //!   repeats in a row are held.
 //!
+//! * **Grab again** repeats the last of those two, without the dialog.
+//! * **Send perspective to Blender** goes the other way: the camera the
+//!   active grid needs ([`crate::blender_link::solve`]), seen through
+//!   Animator's, as a camera of the add-on's own in Blender's scene.
+//!
 //! The frame's place is where the camera frame is when the action is
 //! chosen. Blender's camera keeps its own shape: a grab is drawn as large as
 //! fits in the camera frame (or half of it) and sits centred in it, so a
@@ -30,7 +35,7 @@
 use std::sync::Arc;
 
 use super::AppState;
-use crate::blender_link::{self as link, camera, CamFrame, Event, Link, Request, PROTO};
+use crate::blender_link::{self as link, camera, solve, CamFrame, Event, Link, Request, PROTO};
 use crate::doc::camera::{Camera, Ease};
 use crate::doc::canvas::Canvas;
 use crate::doc::layer::CellId;
@@ -65,6 +70,10 @@ pub struct BlenderState {
     pub dialog: Option<GrabDialog>,
     /// How it was last set, to open with next time this session.
     last_dialog: Option<GrabDialog>,
+    /// What was grabbed last, for Grab again. The open project's.
+    pub last_grab: Option<LastGrab>,
+    /// How big one cell of a grid sent to Blender is there, in its units.
+    pub cell_size: f64,
     /// Wakes the frame loop when the link hears something. `None` in tests,
     /// which never listen.
     wake: Option<link::Wake>,
@@ -75,6 +84,15 @@ pub struct Peer {
     pub blender: String,
     pub file: String,
     pub proto: u32,
+    /// What its add-on can do besides the protocol's first requests.
+    pub can: Vec<String>,
+}
+
+/// What Grab again grabs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LastGrab {
+    Frame(usize),
+    Range(GrabDialog),
 }
 
 /// Camera frames to background…, as set. Frames are the timeline's, from 0.
@@ -107,6 +125,8 @@ enum JobKind {
     /// camera frame was when asked.
     Perspective { reference: usize, cam: Camera },
     Grab { at: Placement, size: (u32, u32), full: (u32, u32), cam: Camera },
+    /// The lens sent, in mm, for the message once it is there.
+    Send { lens: f64 },
 }
 
 struct Job {
@@ -139,6 +159,8 @@ impl BlenderState {
             next_id: 1,
             dialog: None,
             last_dialog: None,
+            last_grab: None,
+            cell_size: 1.0,
             wake: None,
         }
     }
@@ -178,7 +200,8 @@ impl BlenderState {
         if self.link.is_none() {
             self.link = Link::start(0, Arc::new(|| {})).ok();
         }
-        self.peer = Some(Peer { blender: blender.into(), file: file.into(), proto: PROTO });
+        let can = vec![link::CAN_SET_CAMERA.to_string()];
+        self.peer = Some(Peer { blender: blender.into(), file: file.into(), proto: PROTO, can });
     }
 
     /// What a running request has got to: its label, and how far along
@@ -187,12 +210,26 @@ impl BlenderState {
         let j = self.job.as_ref()?;
         Some(match &j.kind {
             JobKind::Perspective { .. } => ("Reading Blender's camera…".to_string(), None),
+            JobKind::Send { .. } => ("Sending the perspective to Blender…".to_string(), None),
             JobKind::Grab { .. } if j.total == 1 => ("Grabbing Blender's camera view…".to_string(), None),
             JobKind::Grab { .. } => (
                 format!("Grabbing from Blender  {} / {}", j.got.len(), j.total),
                 Some(j.got.len() as f32 / j.total.max(1) as f32),
             ),
         })
+    }
+
+    /// What Grab again would grab, in words.
+    pub fn grab_again_text(&self) -> String {
+        match self.last_grab {
+            None => "this frame".into(),
+            Some(LastGrab::Frame(f)) => format!("frame {f}"),
+            Some(LastGrab::Range(d)) => {
+                let to = if d.to_end { "the end".to_string() } else { d.to.to_string() };
+                let every = if d.every > 1 { format!(", on {}s", d.every) } else { String::new() };
+                format!("frames {} to {to}{every}", d.from)
+            }
+        }
     }
 
     /// Keep the dialog's settings for the next time it opens.
@@ -285,6 +322,8 @@ impl AppState {
         match a {
             Action::BlenderPerspective => self.blender_get_perspective(),
             Action::BlenderFrameToBackground => self.blender_grab_frame(),
+            Action::BlenderGrabAgain => self.blender_grab_again(),
+            Action::BlenderSendPerspective => self.blender_send_perspective(),
             Action::BlenderFramesToBackground => {
                 if self.blender_can_ask() {
                     self.open_blender_grab_dialog();
@@ -315,8 +354,107 @@ impl AppState {
 
     /// File ▸ Blender ▸ Camera view to background.
     pub fn blender_grab_frame(&mut self) {
-        let f = self.project.current_frame;
+        self.blender_grab_one(self.project.current_frame);
+    }
+
+    fn blender_grab_one(&mut self, f: usize) {
+        self.blender.last_grab = Some(LastGrab::Frame(f));
         self.blender_grab(Placement { single: true, from: f, to: f }, vec![f], false);
+    }
+
+    /// File ▸ Blender ▸ Grab again: the last grab once more, on the frames it
+    /// was of rather than the playhead's — for bringing in what changed in
+    /// Blender since. The current frame before there has been one.
+    pub fn blender_grab_again(&mut self) {
+        match self.blender.last_grab {
+            Some(LastGrab::Range(d)) => self.blender_grab_range(d),
+            Some(LastGrab::Frame(f)) => self.blender_grab_one(f.min(self.project.frame_count.saturating_sub(1))),
+            None => self.blender_grab_frame(),
+        }
+    }
+
+    /// File ▸ Blender ▸ Send perspective to Blender: the active grid as a
+    /// camera there. A grid or a camera here that moves sends one for every
+    /// frame.
+    pub fn blender_send_perspective(&mut self) {
+        if !self.blender_can_ask() {
+            return;
+        }
+        let can = |p: &Peer| p.can.iter().any(|c| c == link::CAN_SET_CAMERA);
+        if !self.blender.peer.as_ref().is_some_and(can) {
+            self.krita_notice(
+                "The add-on in Blender is from before this: File › Blender › Save Blender add-on…, \
+                 then install it in Blender again.",
+                true,
+            );
+            return;
+        }
+        let frames = match self.blender_cameras() {
+            Ok(f) => f,
+            Err(why) => {
+                self.krita_notice(why, true);
+                return;
+            }
+        };
+        let id = self.blender.next_id();
+        let here = self.project.current_frame;
+        let lens = frames.iter().find(|c| c.i == here).or(frames.first()).map_or(0.0, |c| c.lens);
+        self.blender.job = Some(Job { id, kind: JobKind::Send { lens }, total: frames.len(), got: Vec::new() });
+        let fps = self.project.fps as f64;
+        let (w, h) = self.project.output_size();
+        self.blender_send(Request::SetCamera { id, fps, w, h, frames });
+    }
+
+    /// The camera Blender needs to see the active grid as Animator's camera
+    /// shows it: one for the current frame, or for every frame when the grid
+    /// or the camera moves. The grid's middle goes at Blender's 3D cursor,
+    /// on a whole cell so its lines fall on Blender's. Why not, when there
+    /// is none.
+    fn blender_cameras(&self) -> Result<Vec<solve::BlenderCamera>, String> {
+        // A wall's camera is its floor's.
+        let mut grid = self.perspective.active_grid();
+        while let Some(w) = grid.and_then(|g| g.wall) {
+            grid = self.perspective.index_of(w.parent).and_then(|i| self.perspective.grids.get(i));
+        }
+        let Some(grid) = grid else {
+            return Err("There is no perspective grid to send: add one with the Perspective tool first.".into());
+        };
+        if grid.kind != GridKind::Perspective {
+            return Err(format!(
+                "Only a perspective grid can be sent to Blender, and the active guide is {}. Pick one in the \
+                 guides list.",
+                grid.kind.label().to_lowercase()
+            ));
+        }
+        let here = self.project.current_frame;
+        let (w, h) = (f64::from(self.project.width), f64::from(self.project.height));
+        let frame_w = f64::from(self.project.output_size().0);
+        let shot = |f: usize| -> Result<solve::Shot, solve::NoCamera> {
+            let mut g = grid.clone();
+            if f != here {
+                g.set_pose(&grid.resolve(f));
+            }
+            let space = self.grid_space(&g, f);
+            let from_middle = |p: P| [f64::from(p[0]) - w / 2.0, f64::from(p[1]) - h / 2.0];
+            let leans = g.extra_vps.iter().position(|v| !v.on_horizon);
+            let third = leans.and_then(|i| g.extra_doc(&space).get(i).copied()).map(from_middle);
+            let s = solve::solve(g.doc_corners(&space).map(from_middle), g.cols, g.rows, third, w)?;
+            let cam = self.display_camera(f);
+            let off = [f64::from(cam.tx), f64::from(cam.ty)];
+            Ok(s.framed(off, f64::from(cam.rot), 1.0 / f64::from(cam.zoom).max(1e-6)))
+        };
+        let now = shot(here).map_err(|e| e.message().to_string())?;
+        let unit = self.blender.cell_size;
+        let middle = |n: u32| f64::from(n / 2);
+        let corner = [-middle(grid.cols) * unit, -middle(grid.rows) * now.depth * unit, 0.0];
+        let frames: Vec<solve::BlenderCamera> = (0..self.project.frame_count.max(1))
+            .filter_map(|f| shot(f).ok().map(|s| s.blender(f, frame_w, corner, unit)))
+            .collect();
+        let still = frames.windows(2).all(|p| p[0].same_view(&p[1]));
+        if still {
+            return Ok(vec![now.blender(here, frame_w, corner, unit)]);
+        }
+        Ok(frames)
     }
 
     /// Camera frames to background…: open its dialog over the whole
@@ -332,6 +470,7 @@ impl AppState {
 
     /// The dialog's Grab.
     pub fn blender_grab_range(&mut self, d: GrabDialog) {
+        self.blender.last_grab = Some(LastGrab::Range(d));
         let last = self.project.frame_count.saturating_sub(1);
         let (from, to) = d.settled(last).frames(last);
         let frames: Vec<usize> = (from..=to).step_by(d.every.clamp(1, 3)).collect();
@@ -396,7 +535,7 @@ impl AppState {
         };
         for ev in events {
             match ev {
-                Event::Connected { blender, file, proto } => {
+                Event::Connected { blender, file, proto, can } => {
                     if proto != PROTO {
                         self.krita_notice(
                             "The Animator Link add-on in Blender is out of date: File › Blender › \
@@ -404,7 +543,7 @@ impl AppState {
                             true,
                         );
                     }
-                    self.blender.peer = Some(Peer { blender, file, proto });
+                    self.blender.peer = Some(Peer { blender, file, proto, can });
                 }
                 Event::File(file) => {
                     if let Some(p) = &mut self.blender.peer {
@@ -447,8 +586,17 @@ impl AppState {
     }
 
     fn apply_blender_frames(&mut self, job: Job) {
-        let JobKind::Grab { at, size, full, cam } = job.kind else {
-            return;
+        let (at, size, full, cam) = match job.kind {
+            JobKind::Grab { at, size, full, cam } => (at, size, full, cam),
+            JobKind::Send { lens } => {
+                let keyed = if job.total > 1 { format!(", keyed on {} frames", job.total) } else { String::new() };
+                self.krita_notice(
+                    format!("Sent: Blender now looks through \u{201c}Animator camera\u{201d} ({lens:.0} mm{keyed})."),
+                    false,
+                );
+                return;
+            }
+            JobKind::Perspective { .. } => return,
         };
         if job.got.is_empty() {
             self.krita_notice("Blender sent no frames.", true);
@@ -843,6 +991,78 @@ mod tests {
         assert_eq!(grab_size((1920, 1080), false, 8192), (1920, 1080));
         assert_eq!(grab_size((1920, 1080), true, 8192), (960, 540));
         assert_eq!(grab_size((16000, 9000), false, 8192), (8192, 4608));
+    }
+
+    /// Sent back, the grid Blender's camera gave makes that camera again:
+    /// its lens, and its place over the floor.
+    #[test]
+    fn a_grid_from_blender_goes_back_as_the_same_camera() {
+        let mut s = AppState::for_test();
+        s.load_project(Project::new(1920, 1080, 24.0), None);
+        let eye = [4.0, -10.0, 5.0];
+        let f = looking(0, eye, [0.0, 0.0, 0.0], persp(50.0, 1920.0, 1080.0));
+        s.apply_blender_camera(0, Camera::default(), true, vec![f.clone()], [0.0, 0.0, 0.0], [1920.0, 1080.0]);
+        s.perspective.active = s.perspective.grids.iter().position(|g| g.from_blender).unwrap();
+        let got = s.blender_cameras().expect("a camera");
+        assert_eq!(got.len(), 1, "nothing moves");
+        let c = got[0];
+        // A grid is kept in single precision, so near, not equal.
+        assert!((c.lens - 50.0).abs() < 0.05, "{}", c.lens);
+        assert!(c.shift.iter().all(|v| v.abs() < 1e-3), "{:?}", c.shift);
+        assert!((c.world[11] - eye[2]).abs() < 0.02, "as high over the floor: {}", c.world[11]);
+        // The way it looks is kept too, up to the floor's own quarter turn.
+        assert!((c.world[10] - f.world[10]).abs() < 1e-3);
+    }
+
+    /// A pan of Animator's camera over a still grid is a shifted lens on
+    /// every frame, from one spot.
+    #[test]
+    fn a_pan_here_shifts_the_lens_there() {
+        let mut s = AppState::for_test();
+        s.load_project(Project::new(1920, 1080, 24.0), None);
+        s.perspective.push(PerspectiveGrid::preset(perspective::Preset::TwoPoint));
+        s.perspective.active = s.perspective.grids.len() - 1;
+        s.project.ensure_frame_count(5);
+        // Pushed in, so there is canvas to pan over.
+        let at = |tx: f32| Camera { tx, zoom: 2.0, ..Camera::default() };
+        s.project.set_camera_key(0, at(0.0));
+        s.project.set_camera_key(4, at(192.0));
+        s.project.camera = at(0.0);
+        let got = s.blender_cameras().expect("a camera");
+        assert_eq!(got.iter().map(|c| c.i).collect::<Vec<_>>(), [0, 1, 2, 3, 4]);
+        let (a, b) = (got[0], got[4]);
+        assert!((b.shift[0] - a.shift[0] - 0.2).abs() < 1e-6, "a fifth of the frame: {:?} {:?}", a.shift, b.shift);
+        assert_eq!((a.lens, a.world), (b.lens, b.world));
+    }
+
+    #[test]
+    fn what_cannot_be_sent_says_why() {
+        let mut s = AppState::for_test();
+        s.load_project(Project::new(1920, 1080, 24.0), None);
+        s.perspective.grids.clear();
+        assert!(s.blender_cameras().unwrap_err().contains("no perspective grid"));
+        s.perspective.push(PerspectiveGrid::fresh(GridKind::Isometric));
+        s.perspective.active = 0;
+        assert!(s.blender_cameras().unwrap_err().contains("isometric"));
+        // Linked to an add-on from before: told to update it, nothing sent.
+        s.blender.fake_peer("5.3.0", "a.blend");
+        s.blender.peer.as_mut().unwrap().can.clear();
+        s.blender_send_perspective();
+        assert!(!s.blender.busy());
+        assert!(s.krita_toast.as_ref().is_some_and(|t| t.0.contains("Save Blender add-on")));
+    }
+
+    #[test]
+    fn grab_again_repeats_the_last_grab() {
+        let mut b = BlenderState::new(false, 0);
+        assert_eq!(b.grab_again_text(), "this frame");
+        b.last_grab = Some(LastGrab::Frame(12));
+        assert_eq!(b.grab_again_text(), "frame 12");
+        let d = GrabDialog { from: 3, to_end: true, to: 9, every: 2, half: false };
+        b.last_grab = Some(LastGrab::Range(d));
+        assert_eq!(b.grab_again_text(), "frames 3 to the end, on 2s");
+        b.last_grab = Some(LastGrab::Range(GrabDialog { to_end: false, every: 1, ..d }));
+        assert_eq!(b.grab_again_text(), "frames 3 to 9");
     }
 
     /// A whole Get perspective answer, through the app: a grid made, marked,

@@ -16,8 +16,13 @@ Blender only answers:
   box it has, and the frame is drawn as large as fits in it, never cut.
 
 Animator's frames are matched to this scene's by time, from the scene's start
-frame, so different frame rates line up. Nothing in the .blend is changed: the
-frame is put back after each answer.
+frame, so different frame rates line up. Those two change nothing in the .blend:
+the frame is put back after each answer.
+
+One thing does change it, when asked for in Animator: "Send perspective to
+Blender" makes or updates a camera of its own, "Animator camera", and looks
+through it. Other cameras are left alone, the render size changes only when its
+shape isn't Animator's, and one undo takes it all back.
 
 The wire format is in Animator's src/blender_link.rs: a little-endian u32
 header length, a JSON header, then the header's "bytes" of payload.
@@ -26,10 +31,10 @@ header length, a JSON header, then the header's "bytes" of payload.
 bl_info = {
     "name": "Animator Link",
     "author": "Animator",
-    "version": (2, 1, 0),
+    "version": (2, 2, 0),
     "blender": (4, 2, 0),
     "location": "Status bar; Animator's File > Blender menu",
-    "description": "Lets the Animator app take this Blender's camera view and perspective",
+    "description": "Lets the Animator app take this Blender's camera view and perspective, and send its own",
     "category": "Interface",
 }
 
@@ -46,8 +51,15 @@ import bpy
 import gpu
 import numpy as np
 from bpy.app.handlers import persistent
+from mathutils import Matrix
 
 PROTO = 2
+# What this add-on can do besides the protocol's first requests.
+CAN = ["set_camera"]
+# The camera Animator sends: its name, and the property it is found again by
+# however it is renamed.
+CAMERA_NAME = "Animator camera"
+CAMERA_MARK = "animator_link_camera"
 DEFAULT_PORT = 47811
 # Where Animator writes the port it listens on, in its config folder.
 PORT_FILE = "blender-link-port"
@@ -291,7 +303,8 @@ def handle(msg):
     kind = msg.get("type")
     net = state.net
     if kind == "_connected":
-        net.send({"type": "hello", "proto": PROTO, "blender": bpy.app.version_string, "file": file_name()})
+        net.send({"type": "hello", "proto": PROTO, "blender": bpy.app.version_string, "file": file_name(),
+                  "can": CAN})
         redraw()
     elif kind == "_disconnected":
         end_job()
@@ -301,14 +314,14 @@ def handle(msg):
     elif kind == "hello":
         state.animator_proto = msg.get("proto")
         redraw()
-    elif kind in ("camera", "grab"):
+    elif kind in ("camera", "grab", "set_camera"):
         end_job()
         if state.animator_proto != PROTO:
             fail(msg.get("id"), "Animator and this add-on speak different versions: save the add-on "
                                 "from Animator again and reinstall it.")
             return
         state.job_id = msg.get("id")
-        state.job = (camera_job if kind == "camera" else grab_job)(msg)
+        state.job = {"camera": camera_job, "grab": grab_job, "set_camera": set_camera_job}[kind](msg)
         redraw()
     elif kind == "cancel":
         if state.job is not None and state.job_id == msg.get("id"):
@@ -558,6 +571,79 @@ def grab_job(req):
     finally:
         scene.frame_set(saved[0], subframe=saved[1])
         off.free()
+
+
+def animator_camera(scene):
+    """The camera Animator sends to, made the first time."""
+    for o in scene.objects:
+        if o.type == 'CAMERA' and o.get(CAMERA_MARK):
+            return o
+    cam = bpy.data.objects.new(CAMERA_NAME, bpy.data.cameras.new(CAMERA_NAME))
+    cam[CAMERA_MARK] = True
+    scene.collection.objects.link(cam)
+    return cam
+
+
+def set_camera_job(req):
+    rid = req.get("id")
+    frames = list(req.get("frames") or [])
+    if not frames:
+        fail(rid, "Animator sent no camera.")
+        return
+    found = find_view3d()
+    win = found[0] if found else bpy.context.window_manager.windows[0]
+    scene = win.scene
+    fps = float(req.get("fps") or 24.0)
+    cam = animator_camera(scene)
+    data = cam.data
+    cam.animation_data_clear()
+    data.animation_data_clear()
+    cam.constraints.clear()
+    cam.parent = None
+    cam.rotation_mode = 'QUATERNION'
+    cam.scale = (1.0, 1.0, 1.0)
+    data.type = 'PERSP'
+    data.sensor_fit = 'HORIZONTAL'
+    data.sensor_width = 36.0
+    w, h = int(req.get("w") or 0), int(req.get("h") or 0)
+    sw, sh = camera_shape(scene)
+    if w > 0 and h > 0 and abs(sw * h - sh * w) > 1e-4 * sw * h:
+        r = scene.render
+        r.resolution_x, r.resolution_y = w, h
+        r.pixel_aspect_x = r.pixel_aspect_y = 1.0
+    cursor = scene.cursor.location.copy()
+    last = None
+    for n, c in enumerate(frames):
+        m = c["world"]
+        loc, rot, _ = Matrix([m[k:k + 4] for k in range(0, 16, 4)]).decompose()
+        if last is not None and last.dot(rot) < 0.0:
+            # The same turn the near way round, or it spins between keys.
+            rot.negate()
+        last = rot
+        cam.location = loc + cursor
+        cam.rotation_quaternion = rot
+        data.lens = c["lens"]
+        data.shift_x, data.shift_y = c["shift"]
+        if len(frames) > 1:
+            whole, sub = scene_frame(scene, c["i"], fps)
+            for path in ("location", "rotation_quaternion"):
+                cam.keyframe_insert(path, frame=whole + sub)
+            for path in ("lens", "shift_x", "shift_y"):
+                data.keyframe_insert(path, frame=whole + sub)
+        if n % 64 == 63:
+            yield 0.0
+    # The floor from as far as the camera is, and well past it.
+    data.clip_end = max(data.clip_end, 20.0 * (cam.location - cursor).length)
+    scene.camera = cam
+    scene.frame_set(scene.frame_current, subframe=scene.frame_subframe)
+    if found:
+        found[3].data.view_perspective = 'CAMERA'
+    try:
+        with bpy.context.temp_override(window=win):
+            bpy.ops.ed.undo_push(message="Animator camera")
+    except RuntimeError as e:
+        print("Animator Link:", repr(e))
+    state.net.send({"type": "done", "id": rid})
 
 
 # --- Status, preferences, registration ------------------------------------------

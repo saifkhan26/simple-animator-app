@@ -2,7 +2,7 @@
 //! Flattens visible non-reference layers per frame.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use image::{ImageBuffer, Rgba};
@@ -10,6 +10,7 @@ use image::{ImageBuffer, Rgba};
 use crate::doc::camera::Camera;
 use crate::doc::project::Project;
 use crate::io::composite;
+use crate::io::export_run::Progress;
 
 /// Whether `order` shows some timeline frame more than once — a loop or a
 /// ping-pong. Then files are numbered by position, not by timeline frame.
@@ -30,7 +31,13 @@ pub fn repeats(order: &[usize]) -> bool {
 /// `cams`, when the camera's move is stretched over loops, is the camera each
 /// frame of `order` is seen through. A frame that comes round again is then
 /// a picture of its own: numbered by position, and no copy of the last one.
-pub fn export_to(project: &Project, dir: &PathBuf, order: &[usize], cams: Option<&[Camera]>) -> Result<()> {
+pub fn export_to(
+    project: &Project,
+    dir: &Path,
+    order: &[usize],
+    cams: Option<&[Camera]>,
+    progress: &Progress,
+) -> Result<()> {
     std::fs::create_dir_all(dir).with_context(|| format!("creating {dir:?}"))?;
     let sequential = cams.is_some() || repeats(order);
     let mut written: HashMap<usize, PathBuf> = HashMap::new();
@@ -38,6 +45,7 @@ pub fn export_to(project: &Project, dir: &PathBuf, order: &[usize], cams: Option
         let path = dir.join(format!("frame_{:04}.png", if sequential { i } else { f }));
         if let Some(first) = written.get(&f).filter(|_| cams.is_none()) {
             std::fs::copy(first, &path).with_context(|| format!("writing {path:?}"))?;
+            progress.step()?;
             continue;
         }
         let flat = composite::flatten_through(project, f, cams.map(|c| c[i]));
@@ -47,8 +55,8 @@ pub fn export_to(project: &Project, dir: &PathBuf, order: &[usize], cams: Option
         buf.save(&path)
             .with_context(|| format!("writing {path:?}"))?;
         written.insert(f, path);
+        progress.step()?;
     }
-    log::info!("Exported {} PNG frames → {}", order.len(), dir.display());
     Ok(())
 }
 
@@ -89,7 +97,7 @@ mod tests {
     fn plain_range_keeps_absolute_names() {
         let dir = tmp("plain");
         let order = frame_order(1, 2, Playback::default(), 24.0);
-        export_to(&project(), &dir, &order, None).unwrap();
+        export_to(&project(), &dir, &order, None, &Progress::default()).unwrap();
         assert_eq!(names(&dir), ["frame_0001.png", "frame_0002.png"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -99,7 +107,7 @@ mod tests {
         let dir = tmp("camsize");
         let mut p = project();
         p.camera_opts.size = Some((4, 2));
-        export_to(&p, &dir, &[0], None).unwrap();
+        export_to(&p, &dir, &[0], None, &Progress::default()).unwrap();
         let img = image::open(dir.join("frame_0000.png")).unwrap();
         assert_eq!((img.width(), img.height()), (4, 2));
         let _ = std::fs::remove_dir_all(&dir);
@@ -119,7 +127,7 @@ mod tests {
                 ..Default::default()
             })
             .collect();
-        export_to(&project(), &dir, &order, Some(&cams)).unwrap();
+        export_to(&project(), &dir, &order, Some(&cams), &Progress::default()).unwrap();
         assert_eq!(
             names(&dir),
             ["frame_0000.png", "frame_0001.png", "frame_0002.png", "frame_0003.png"]
@@ -140,7 +148,7 @@ mod tests {
         let pb = Playback { ping_pong: true, loop_secs: Some(8.0 / 24.0) };
         let order = frame_order(0, 2, pb, 24.0);
         assert_eq!(order, [0, 1, 2, 1, 0, 1, 2, 1]);
-        export_to(&project(), &dir, &order, None).unwrap();
+        export_to(&project(), &dir, &order, None, &Progress::default()).unwrap();
         let n = names(&dir);
         assert_eq!(n.len(), 8);
         assert_eq!(n[0], "frame_0000.png");

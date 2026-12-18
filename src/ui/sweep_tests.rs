@@ -63,6 +63,8 @@ enum Win {
     SymmetryAxis,
     /// The open pie menu's ring alone, likewise.
     Pie,
+    /// The strips for work under way, likewise: an export and Blender.
+    Progress,
 }
 
 impl std::fmt::Debug for Win {
@@ -90,6 +92,7 @@ impl std::fmt::Debug for Win {
             Win::Guides => write!(f, "Guides"),
             Win::SymmetryAxis => write!(f, "SymmetryAxis"),
             Win::Pie => write!(f, "Pie"),
+            Win::Progress => write!(f, "Progress"),
         }
     }
 }
@@ -269,7 +272,7 @@ impl Win {
                 state.project.layers[0].name = "Shirt colour, cleanup pass two".into();
                 state.open_recolor();
             }
-            Win::Guides | Win::SymmetryAxis | Win::Pie => {}
+            Win::Guides | Win::SymmetryAxis | Win::Pie | Win::Progress => {}
         }
     }
 
@@ -303,6 +306,10 @@ impl Win {
             Win::SymmetryAxis => {
                 let painter = ctx.layer_painter(egui::LayerId::background());
                 paint_symmetry_axis(state, &painter, &Xform::new(state, SCREEN), SCREEN);
+            }
+            Win::Progress => {
+                progress_strip(ctx, "a", 160.0, "Exporting GIF  12 / 48", Some(0.25), "");
+                progress_strip(ctx, "b", 112.0, "Finishing the MP4…", None, "");
             }
             Win::Pie => {
                 if let Some(p) = state.pie {
@@ -864,9 +871,11 @@ fn a_busy_project_leaves_every_window_its_size() {
                 s.add_cleanup_layer(s.project.current_layer);
             }
         }),
-        ("fill lines from a long name", |s| {
+        ("fill lines and keys from a long name", |s| {
             let i = s.project.current_layer;
             s.project.layers[0].lines_from = Some(i);
+            s.project.layers[0].keys_from = Some(s.project.layers[i].uid);
+            s.project.current_layer = 0;
         }),
         ("a group", |s| {
             let other = s.project.layers[0].uid;
@@ -1256,6 +1265,9 @@ fn snapshots() {
             .fold(Rect::NOTHING, |a, b| a.union(b))
     });
     snapshot_of(&mut rig, 2.0, menus.expand(4.0)).save(dir.join("symmetry_menu.png")).unwrap();
+    let mut rig = Rig::new(Win::Progress);
+    let strips = Rect::from_center_size(egui::pos2(SCREEN.center().x, SCREEN.max.y - 150.0), egui::vec2(420.0, 130.0));
+    snapshot_of(&mut rig, 2.0, strips).save(dir.join("progress.png")).unwrap();
     let mut rig = Rig::new(Win::SymmetryAxis);
     rig.state.symmetry.left_right = true;
     rig.state.symmetry.radial_on = true;
@@ -1266,6 +1278,13 @@ fn snapshots() {
     rig.state.symmetry = Default::default();
     rig.state.show_symmetrize = true;
     snapshot_of(&mut rig, 1.0, SCREEN).save(dir.join("symmetrize_axis.png")).unwrap();
+    // A harmony set with two points locked, and recent colours.
+    let mut rig = Rig::new(Win::Panel(PanelId::Brush));
+    rig.state.harmony.set_scheme(crate::color::Harmony::Analogous);
+    rig.state.harmony.toggle_lock(0);
+    rig.state.harmony.toggle_lock(3);
+    rig.state.recent_colors = vec![[200, 60, 40], [40, 60, 200], [240, 220, 60]];
+    snapshot(&mut rig, 2.0).save(dir.join("brush_locks.png")).unwrap();
     let mut rig = Rig::new(Win::Panel(PanelId::Brush));
     rig.state.palette = vec![[250, 200, 40], [10, 10, 10], [24, 32, 30], [30, 52, 40], [230, 215, 190], [90, 90, 90], [245, 240, 230]];
     rig.state.set_brush_color([83, 63, 4]);
@@ -1326,6 +1345,114 @@ fn snapshots() {
         rig.state.open_pie(PieId::Sizes, c, PieVia::Sticky);
         snapshot_of(&mut rig, 2.0, around).save(dir.join("pie_sizes.png")).unwrap();
     }
+    // The Edit menu, and the File menu with each of its submenus open.
+    for (menu, item) in
+        [("Edit", ""), ("File", "Open recent"), ("File", "Import"), ("File", "Export"), ("File", "Krita"), ("File", "Blender")]
+    {
+        let mut rig = Rig::new(Win::Menu);
+        rig.state.blender.fake_peer("5.3.0", "shot_010_layout.blend");
+        rig.state.recent_projects =
+            ["ep1/shot_010_rough", "ep1/shot_020", "ep2/walk_cycle"].map(|n| format!("X:/{n}.anim").into()).to_vec();
+        rig.ctx.set_pixels_per_point(2.0);
+        for name in [menu, item].into_iter().filter(|n| !n.is_empty()) {
+            let shapes = rig.settle();
+            let at = texts(&shapes).into_iter().find(|t| t.text.ends_with(name)).expect(name).rect.center();
+            rig.click(at);
+        }
+        let menus = rig.ctx.memory(|m| {
+            m.areas()
+                .visible_layer_ids()
+                .into_iter()
+                .filter(|l| l.order == egui::Order::Foreground)
+                .filter_map(|l| egui::AreaState::load(&rig.ctx, l.id).map(|s| s.rect()))
+                .fold(Rect::NOTHING, |a, b| a.union(b))
+        });
+        let wide = Rect::from_min_max(menus.min, egui::pos2(menus.max.x + 300.0, menus.max.y));
+        let name = format!("menu_{menu}_{}.png", item.replace(' ', "_")).to_lowercase();
+        snapshot_of(&mut rig, 2.0, wide.expand(4.0)).save(dir.join(name)).unwrap();
+    }
+    for tool in [ActiveTool::Liquify, ActiveTool::Lasso, ActiveTool::Perspective, ActiveTool::Fill] {
+        let mut rig = Rig::new(Win::ToolPanel(tool));
+        snapshot(&mut rig, 2.0).save(dir.join(format!("tools_{tool:?}.png").to_lowercase())).unwrap();
+    }
+    // Edits reaching picked drawings, one of them used again further on.
+    for (win, name) in [
+        (Win::ToolPanel(ActiveTool::Liquify), "reach_liquify.png"),
+        (Win::ToolPanel(ActiveTool::Lasso), "reach_lasso.png"),
+        (Win::Symmetrize, "reach_symmetrize.png"),
+    ] {
+        let mut rig = Rig::new(win);
+        {
+            let p = &mut rig.state.project;
+            p.ensure_active_cell();
+            for _ in 0..5 {
+                p.add_frame();
+                p.insert_blank_key_here();
+            }
+            p.layers[0].exposures[5] = p.layers[0].exposures[1];
+            p.goto(0);
+        }
+        rig.state.reach = crate::app::Reach::Picked;
+        rig.state.track_sel = [(0, 1), (0, 2), (0, 3)].into_iter().collect();
+        snapshot(&mut rig, 2.0).save(dir.join(name)).unwrap();
+    }
+    // A Ribbon brush changed, its name being typed for Save as new.
+    let mut rig = Rig::new(Win::BrushSettings);
+    crate::ui::brush_picker::pick(&mut rig.state, "app/G-Pen");
+    rig.state.brush.noise = 0.4;
+    rig.state.brush_search = "nothing".into();
+    let shapes = rig.settle();
+    let at = texts(&shapes).into_iter().find(|t| t.text == "Save as new…").expect("Save as new").rect.center();
+    rig.click(at);
+    snapshot(&mut rig, 2.0).save(dir.join("brush_settings_save.png")).unwrap();
+    let mut rig = Rig::new(Win::Panel(PanelId::Camera));
+    snapshot(&mut rig, 2.0).save(dir.join("camera.png")).unwrap();
+    // A loop over part of the timeline, with transform keys on it.
+    let mut rig = Rig::new(Win::Panel(PanelId::Timeline));
+    {
+        let p = &mut rig.state.project;
+        p.ensure_frame_count(24);
+        p.set_loop(4, 13);
+        for f in [2, 8, 14] {
+            p.layers[0].set_transform_key(f, Default::default());
+        }
+    }
+    snapshot(&mut rig, 2.0).save(dir.join("timeline_loop.png")).unwrap();
+    // A box being drawn over drawings on two layers, one picked before it.
+    let mut rig = Rig::new(Win::Panel(PanelId::Timeline));
+    {
+        let p = &mut rig.state.project;
+        p.add_layer();
+        p.ensure_frame_count(24);
+        for li in 0..2 {
+            p.current_layer = li;
+            for f in [4 + li, 8, 12 + li, 18] {
+                p.goto(f);
+                p.insert_blank_key_here();
+            }
+        }
+        for c in &mut p.cells {
+            std::sync::Arc::make_mut(c).pixels_mut()[..4].fill(255);
+        }
+        p.goto(2);
+    }
+    rig.state.track_sel = [(0, 18)].into_iter().collect();
+    rig.settle();
+    let r = rig.rect();
+    let (from, to) = (egui::pos2(r.min.x + 190.0, r.min.y + 185.0), egui::pos2(r.min.x + 390.0, r.min.y + 120.0));
+    rig.ctx.set_pixels_per_point(2.0);
+    rig.settle();
+    let press = egui::Event::PointerButton {
+        pos: from,
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    };
+    rig.frame(vec![egui::Event::PointerMoved(from), press]);
+    for i in 1..=4 {
+        rig.frame(vec![egui::Event::PointerMoved(from + (to - from) * (i as f32 / 4.0))]);
+    }
+    snapshot(&mut rig, 2.0).save(dir.join("timeline_box.png")).unwrap();
     let mut rig = Rig::new(Win::Unsaved);
     snapshot(&mut rig, 2.0).save(dir.join("unsaved.png")).unwrap();
     let mut rig = Rig::new(Win::Recovery);
@@ -1355,6 +1482,10 @@ fn snapshots() {
         p.layers[3].blend = BlendMode::Add;
         p.layers[3].alpha_lock = true;
         p.layers[3].opacity = 0.8;
+        // Linked both ways, and one link on another row.
+        p.layers[1].lines_from = Some(3);
+        p.layers[1].keys_from = Some(p.layers[2].uid);
+        p.layers[2].lines_from = Some(3);
         p.current_layer = 1;
     }
     rig.settle();

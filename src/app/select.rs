@@ -23,6 +23,7 @@ use std::sync::Arc;
 
 use egui::TextureHandle;
 
+use super::reach::Target;
 use super::{AppState, SelDrag, SelTint};
 use crate::doc::canvas::{Canvas, DirtyRect};
 use crate::doc::layer::CellId;
@@ -1068,7 +1069,7 @@ impl AppState {
     }
 
     /// Record `parts` as one undo step — or as itself, when there is one.
-    fn push_parts(&mut self, mut parts: Vec<undo::Command>) {
+    pub(super) fn push_parts(&mut self, mut parts: Vec<undo::Command>) {
         match parts.len() {
             0 => {}
             1 => self.history.push(parts.remove(0)),
@@ -1269,6 +1270,7 @@ impl AppState {
         self.float_pre_live = false;
         self.sel_tex_stale = true;
         self.drop_followers();
+        self.hold_reach();
         let mut cells = vec![cell];
         for &li in rest {
             let Some(id) = self.project.layers[li].resolve(f).filter(|id| !cells.contains(id)) else {
@@ -1362,19 +1364,19 @@ impl AppState {
             }
             self.mark_dirty(cell);
             parts.extend(self.take_patch(cell));
-            // All frames: the same move, through the same selection, on every
-            // other drawing of the layer — while `sel_mask` still says where
-            // the pixels were picked up. Pasted pixels came from no drawing,
-            // so they stay put.
-            if self.sel_all_frames && from_lift {
-                parts.extend(self.land_on_other_drawings(&sel));
-            }
         }
         // The other picked layers, each the same way.
         for fl in &followers {
             parts.extend(self.land_follower(fl, true));
-            if self.sel_all_frames && fl.pre_rect.is_some() {
-                parts.extend(self.land_on_other_drawings(&fl.sel));
+        }
+        // And every other drawing the reach takes in: the same move, through
+        // the same selection, while `sel_mask` still says where the pixels
+        // were picked up. Pasted pixels came from no drawing, so they stay put.
+        if from_lift {
+            let live: Vec<CellId> = std::iter::once(cell).chain(followers.iter().map(|fl| fl.sel.cell)).collect();
+            for t in self.reach_rest(&live) {
+                let own = followers.iter().find(|fl| fl.li == t.li && fl.sel.lifted);
+                parts.extend(self.land_on(own.map_or(&sel, |fl| &fl.sel), &t));
             }
         }
         self.retire_follower_texs(followers);
@@ -1437,57 +1439,28 @@ impl AppState {
             .collect()
     }
 
-    /// Land `sel`'s move on every other drawing of its layer: each one is cut
-    /// through the same document-space selection and moved the same way on
-    /// screen. Returns their undo patches, for `land_float` to fold into its
-    /// one step.
-    fn land_on_other_drawings(&mut self, sel: &Selection) -> Vec<undo::Command> {
-        let Some(doc_mask) = self.sel_mask.clone() else {
-            return Vec::new();
-        };
-        // The float's own layer, which is not the active one when it is being
-        // landed because the user switched layer.
-        let Some(li) = (0..self.project.layers.len()).find(|&li| {
-            self.project.layers[li].exposures.contains(&Some(sel.cell))
-        }) else {
-            return Vec::new();
-        };
-        let (pw, ph) = (self.project.width as f32, self.project.height as f32);
-        let mut parts = Vec::new();
-        for (cell, f) in self.layer_drawings(li) {
-            if cell == sel.cell {
-                continue;
-            }
-            let Some(canvas) = self.project.cell(cell) else {
-                continue;
-            };
-            let pk = Placement {
-                xf: self.display_transform(li, f),
-                cw: canvas.width,
-                ch: canvas.height,
-                pw,
-                ph,
-            };
-            let mask = doc_mask.to_cell(&pk.xf, pk.cw, pk.ch, pw, ph);
-            if mask.w == 0 || mask.h == 0 {
-                continue;
-            }
-            let mut other = Selection::new(cell, canvas, mask, pk);
-            self.snapshot_pre(cell);
-            if let Some(c) = self.project.cell_mut(cell) {
-                c.dirty = None;
-                // Erased through the mask as cut, then turned the way the
-                // float was — before its pose, which `pose_for` reads off the
-                // turned box.
-                other.lift_source(c);
-                other.orient(sel.orient);
-                other.pose = pose_for(sel, &pk, &other.mask);
-                other.stamp(c);
-            }
-            self.mark_dirty(cell);
-            parts.extend(self.take_patch(cell));
+    /// Land `sel`'s move on another drawing, `t`: cut through the same
+    /// document-space selection and moved the same way on screen. Its undo
+    /// patch, for `land_float` to fold into its one step.
+    fn land_on(&mut self, sel: &Selection, t: &Target) -> Option<undo::Command> {
+        let cell = t.cell;
+        let pk = self.target_placement(t)?;
+        let mask = self.sel_mask.as_ref()?.to_cell(&pk.xf, pk.cw, pk.ch, pk.pw, pk.ph);
+        if mask.w == 0 || mask.h == 0 {
+            return None;
         }
-        parts
+        let mut other = Selection::new(cell, self.project.cell(cell)?, mask, pk);
+        self.snapshot_pre(cell);
+        let c = self.project.cell_mut(cell)?;
+        c.dirty = None;
+        // Erased through the mask as cut, then turned the way the float was —
+        // before its pose, which `pose_for` reads off the turned box.
+        other.lift_source(c);
+        other.orient(sel.orient);
+        other.pose = pose_for(sel, &pk, &other.mask);
+        other.stamp(c);
+        self.mark_dirty(cell);
+        self.take_patch(cell)
     }
 
     /// Put a float's pixels back where they were lifted from and forget it —
@@ -1696,6 +1669,8 @@ impl AppState {
             || self.sel_followers.iter().any(|fl| !shows(fl.li, fl.sel.cell));
         if orphaned {
             self.land_float();
+        } else {
+            self.hold_reach();
         }
     }
 
@@ -1780,6 +1755,7 @@ impl AppState {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::Reach;
     use crate::doc::orient::Orient;
     use crate::input::shortcuts::{Action, ShortcutMap};
 
@@ -2085,7 +2061,7 @@ mod tests {
     fn all_frames_moves_every_drawing_once_in_one_undo() {
         let mut st = animated();
         drag(&mut st, (90.0, 90.0), (150.0, 150.0), None);
-        st.sel_all_frames = true;
+        st.reach = Reach::All;
         let steps = st.history.undo_len();
         drag(&mut st, (120.0, 120.0), (150.0, 120.0), None);
         st.land_float();
@@ -2193,7 +2169,7 @@ mod tests {
             }
         }
         drag(&mut st, (95.0, 95.0), (145.0, 145.0), None);
-        st.sel_all_frames = true;
+        st.reach = Reach::All;
         let steps = st.history.undo_len();
         st.orient_art(Orient::FLIP_H);
         st.land_float();
@@ -2227,7 +2203,7 @@ mod tests {
         let mut st = animated();
         drag(&mut st, (90.0, 90.0), (150.0, 150.0), None);
         st.copy_selection();
-        st.sel_all_frames = true;
+        st.reach = Reach::All;
         st.paste_selection();
         st.nudge_selection(60, 0);
         st.land_float();
@@ -2253,7 +2229,7 @@ mod tests {
         st.project.layers[0].transform = Transform::default();
 
         drag(&mut st, (90.0, 90.0), (150.0, 150.0), None);
-        st.sel_all_frames = true;
+        st.reach = Reach::All;
         drag(&mut st, (120.0, 120.0), (150.0, 120.0), None);
         st.land_float();
         assert_eq!(px_on(&st, 0, 135, 120), RED);
@@ -2274,7 +2250,7 @@ mod tests {
         }
         st.project.goto(0);
         drag(&mut st, (90.0, 90.0), (150.0, 150.0), None);
-        st.sel_all_frames = true;
+        st.reach = Reach::All;
         assert!(st.make_float());
         if let Some(sel) = st.selection.as_mut() {
             sel.pose.rot = std::f32::consts::FRAC_PI_2;
@@ -2948,7 +2924,7 @@ mod tests {
         st.project.add_layer();
         paint(&mut st, (100, 100, 140, 140), BLUE);
         st.selected_layers.insert(st.project.layers[0].uid);
-        st.sel_all_frames = true;
+        st.reach = Reach::All;
         drag(&mut st, (90.0, 90.0), (150.0, 150.0), None);
         let steps = st.history.undo_len();
         drag(&mut st, (120.0, 120.0), (150.0, 120.0), None);
@@ -2958,6 +2934,48 @@ mod tests {
         assert_eq!(st.history.undo_len(), steps + 1);
         st.undo();
         assert_eq!(px_at(&st, 0, 1, 105, 120), RED);
+    }
+
+    /// Reaching the picked drawings, a move lands on them whatever layer they
+    /// are on, and nowhere else.
+    #[test]
+    fn a_move_lands_on_the_picked_drawings_of_any_layer() {
+        let mut st = animated();
+        st.project.add_layer();
+        paint(&mut st, (100, 100, 140, 140), BLUE);
+        st.reach = Reach::Picked;
+        st.track_sel = [(0, 1)].into_iter().collect();
+        drag(&mut st, (90.0, 90.0), (150.0, 150.0), None);
+        let steps = st.history.undo_len();
+        drag(&mut st, (120.0, 120.0), (150.0, 120.0), None);
+        st.land_float();
+        assert_eq!(px_at(&st, 1, 0, 165, 120), BLUE, "the drawing in hand");
+        assert_eq!(px_at(&st, 0, 1, 165, 120), RED, "the picked one, on another layer");
+        assert_eq!(px_at(&st, 0, 1, 105, 120)[3], 0);
+        assert_eq!(px_at(&st, 0, 0, 105, 120), RED, "this frame's, not picked");
+        assert_eq!(px_at(&st, 0, 2, 105, 120), RED);
+        assert_eq!(st.history.undo_len(), steps + 1);
+        st.undo();
+        assert_eq!(px_at(&st, 0, 1, 105, 120), RED);
+        assert_eq!(st.track_sel.len(), 1, "still picked after the undo");
+    }
+
+    #[test]
+    fn flipping_with_nothing_selected_turns_this_frame_on_every_picked_layer() {
+        let mut st = lasso();
+        two_stripes(&mut st);
+        new_drawing(&mut st);
+        two_stripes(&mut st);
+        st.project.goto(0);
+        st.project.add_layer();
+        two_stripes(&mut st);
+        st.selected_layers.insert(st.project.layers[0].uid);
+        let w = st.project.width;
+        st.orient_art(Orient::FLIP_H);
+        for li in 0..2 {
+            assert_eq!(px_at(&st, li, 0, w - 1 - 105, 120), RED, "layer {li}");
+        }
+        assert_eq!(px_at(&st, 0, 1, 105, 120), RED, "the next frame is as it was");
     }
 
     #[test]

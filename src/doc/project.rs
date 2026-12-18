@@ -465,9 +465,9 @@ impl Project {
             l.pins_insert_frames(insert_at, 1);
         }
         self.keys_insert_frames(insert_at, 1);
+        self.loop_insert_frames(insert_at, 1, true);
         self.frame_count += 1;
         self.current_frame = insert_at;
-        self.loop_end = self.frame_count;
     }
 
     pub fn duplicate_frame(&mut self) {
@@ -480,9 +480,9 @@ impl Project {
             l.pins_insert_frames(insert_at, 1);
         }
         self.keys_insert_frames(insert_at, 1);
+        self.loop_insert_frames(insert_at, 1, true);
         self.frame_count += 1;
         self.current_frame = insert_at;
-        self.loop_end = self.frame_count;
     }
 
     pub fn delete_frame(&mut self) {
@@ -510,9 +510,9 @@ impl Project {
             l.pins_remove_frames(f, 1);
         }
         self.keys_remove_frames(f, 1);
+        self.loop_remove_frames(f, 1);
         self.frame_count -= 1;
         self.current_frame = self.current_frame.min(self.frame_count - 1);
-        self.loop_end = self.frame_count;
     }
 
     /// Insert `n` frames before the playhead on every layer: holds of what
@@ -536,18 +536,7 @@ impl Project {
             }
         }
         self.keys_insert_frames(at, n);
-        // A loop over the whole timeline stays whole; a shorter one stays on
-        // its drawings.
-        if self.loop_start == 0 && self.loop_end >= self.frame_count {
-            self.loop_end = need;
-        } else {
-            if self.loop_start >= at {
-                self.loop_start += n;
-            }
-            if self.loop_end > at {
-                self.loop_end += n;
-            }
-        }
+        self.loop_insert_frames(at, n, false);
         self.frame_count = need;
         self.current_frame = at + n;
     }
@@ -577,6 +566,46 @@ impl Project {
         for l in &mut self.layers {
             l.transform_keys_remove_frames(at, n);
         }
+    }
+
+    /// Whether the loop range is the whole timeline, as it is until one is
+    /// set.
+    pub fn whole_loop(&self) -> bool {
+        self.loop_start == 0 && self.loop_end >= self.frame_count
+    }
+
+    /// Loop frames `start..end`, cut to the timeline. With nothing left of
+    /// them, the whole timeline.
+    pub fn set_loop(&mut self, start: usize, end: usize) {
+        let end = end.min(self.frame_count);
+        (self.loop_start, self.loop_end) = if start < end { (start, end) } else { (0, self.frame_count) };
+    }
+
+    /// Keep the loop range on its drawings as `n` frames go in at `at` on
+    /// every layer, before the timeline grows by them: a whole-timeline loop
+    /// stays whole. Frames put in right after the range's last one fall
+    /// outside it, unless they `carry_on` that frame's drawing.
+    fn loop_insert_frames(&mut self, at: usize, n: usize, carry_on: bool) {
+        if self.whole_loop() {
+            self.loop_end = self.frame_count + n;
+            return;
+        }
+        if self.loop_start >= at {
+            self.loop_start += n;
+        }
+        if self.loop_end > at || (carry_on && self.loop_end == at) {
+            self.loop_end += n;
+        }
+    }
+
+    /// The same before `[at, at + n)` goes from every layer: what is left of
+    /// the range, or the whole timeline when nothing is.
+    fn loop_remove_frames(&mut self, at: usize, n: usize) {
+        let left = self.frame_count - n;
+        let slid = |f: usize| if f >= at + n { f - n } else { f.min(at) };
+        let (start, end) = (slid(self.loop_start), slid(self.loop_end.min(self.frame_count)));
+        (self.loop_start, self.loop_end) =
+            if self.whole_loop() || start >= end { (0, left) } else { (start, end) };
     }
 
     pub fn goto(&mut self, frame: usize) {
@@ -845,6 +874,9 @@ impl Project {
     /// so all layers stay the same length. No-op if already long enough.
     pub fn ensure_frame_count(&mut self, n: usize) {
         if n > self.frame_count {
+            if self.whole_loop() {
+                self.loop_end = n;
+            }
             let extra = n - self.frame_count;
             for layer in &mut self.layers {
                 for _ in 0..extra {
@@ -853,7 +885,6 @@ impl Project {
                 }
             }
             self.frame_count = n;
-            self.loop_end = n;
         }
     }
 
@@ -956,8 +987,10 @@ impl Project {
                 l.track_insert_frame(l.exposures.len() - 1);
             }
         }
+        if self.whole_loop() {
+            self.loop_end = need;
+        }
         self.frame_count = need;
-        self.loop_end = need;
     }
 
     /// Insert `n` frames at `at` on `layers` only — what showed from `at` on
@@ -1001,7 +1034,7 @@ impl Project {
     /// whole; a shorter one stays where it was.
     pub(crate) fn grow_by(&mut self, n: usize) {
         let need = self.frame_count + n;
-        let whole_loop = self.loop_start == 0 && self.loop_end >= self.frame_count;
+        let whole_loop = self.whole_loop();
         for l in &mut self.layers {
             while l.exposures.len() < need {
                 l.exposures.push(None);
@@ -3036,6 +3069,53 @@ mod tests {
         p.goto(6);
         p.cut_active_cell();
         assert!(p.is_gap_key(0, 6), "a cut leaves a gap");
+    }
+
+    /// A loop over part of the timeline stays on its drawings through every
+    /// frame edit; one over all of it stays whole.
+    #[test]
+    fn frame_edits_keep_the_loop_on_its_drawings() {
+        let looped = |a: usize, b: usize, at: usize| {
+            let mut p = sheet(10, &[0, 3, 6]);
+            p.set_loop(a, b);
+            p.goto(at);
+            p
+        };
+        let range = |p: &Project| (p.loop_start, p.loop_end);
+
+        let mut p = looped(3, 6, 1);
+        p.add_frame();
+        assert_eq!(range(&p), (4, 7), "added before it");
+        let mut p = looped(3, 6, 5);
+        p.add_frame();
+        assert_eq!(range(&p), (3, 7), "its last drawing holds longer, and still loops");
+        let mut p = looped(3, 6, 4);
+        p.duplicate_frame();
+        assert_eq!(range(&p), (3, 7));
+        let mut p = looped(3, 6, 6);
+        p.duplicate_frame();
+        assert_eq!(range(&p), (3, 6), "added after it");
+
+        let mut p = looped(3, 6, 0);
+        p.delete_frame();
+        assert_eq!(range(&p), (2, 5));
+        let mut p = looped(3, 6, 5);
+        p.delete_frame();
+        assert_eq!(range(&p), (3, 5));
+        let mut p = looped(3, 4, 3);
+        p.delete_frame();
+        assert_eq!(range(&p), (0, 9), "none of it left: the whole timeline");
+
+        let mut p = looped(3, 6, 0);
+        p.ensure_frame_count(20);
+        assert_eq!(range(&p), (3, 6), "grown at the end");
+        let mut p = looped(0, 10, 4);
+        p.add_frame();
+        p.duplicate_frame();
+        p.delete_frame();
+        p.ensure_frame_count(20);
+        assert_eq!(range(&p), (0, 20), "whole stays whole");
+        assert!(p.whole_loop());
     }
 
     /// The empty end goes: down to where the furthest layer stops showing

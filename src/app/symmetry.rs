@@ -1,8 +1,9 @@
 //! Symmetry drawing and Symmetrize, on `AppState`.
 //!
 //! Symmetry drawing makes every stroke paint copies of itself as it is
-//! drawn (the maths is in [`crate::tools::symmetry`]); Symmetrize mirrors
-//! one side of the same axis onto the other in a drawing already made.
+//! drawn (the maths is in [`crate::tools::symmetry`]), and Liquify push in
+//! its copies; Symmetrize mirrors one side of the same axis onto the other in
+//! drawings already made.
 //! The axis is for this session only: nothing here is saved, and moving it
 //! is not an undo step, like the camera's own options.
 //!
@@ -12,12 +13,15 @@
 use std::f32::consts::{FRAC_PI_2, PI};
 use std::sync::Mutex;
 
+use super::reach::Target;
 use super::AppState;
 use crate::doc::canvas::{par_rows_as, Canvas, DirtyRect};
 use crate::tools::fill::FillSession;
 use crate::tools::lasso::Mask;
 use crate::tools::ribbon::union_rect;
+use crate::tools::selection::Placement;
 use crate::tools::symmetry::{Affine, RADIAL_MAX, RADIAL_MIN};
+use crate::undo;
 
 /// Which handle on the axis a press took.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,20 +89,20 @@ impl AppState {
         self.symmetry.centre_in(self.symmetry_canvas())
     }
 
-    /// Document space to the active cell's pixels, as a map.
-    fn doc_to_cell_map(&self) -> Affine {
-        let p = self.active_placement();
-        Affine::from_fn(|q| p.xf.doc_to_cell(q.0, q.1, p.cw as f32, p.ch as f32, p.pw, p.ph))
-    }
-
     /// The copies a stroke on the active cell paints now, in its pixels.
     /// Empty with symmetry off.
     pub fn cell_copies(&self) -> Vec<Affine> {
+        self.copies_at(&self.active_placement())
+    }
+
+    /// The copies a stroke on a drawing placed `at` makes now, in that
+    /// drawing's pixels.
+    pub(super) fn copies_at(&self, at: &Placement) -> Vec<Affine> {
         let doc = self.symmetry.copies(self.symmetry_canvas());
         if doc.is_empty() {
             return doc;
         }
-        let to = self.doc_to_cell_map();
+        let to = doc_to_cell_map(at);
         doc.iter().filter_map(|t| t.conjugate(&to)).collect()
     }
 
@@ -169,22 +173,29 @@ impl AppState {
         self.sym_drag = None;
     }
 
-    /// Mirror one side of the axis onto the other in the active layer's
-    /// current drawing: the side written over is cleared and takes the
-    /// mirror image of the other. With a selection only what it covers is
-    /// written. One undo step; `false` when nothing changed.
+    /// Mirror one side of the axis onto the other in every drawing the reach
+    /// takes in (see [`AppState::reach_targets`]): the side written over is
+    /// cleared and takes the mirror image of the other. With a selection only
+    /// what it covers is written. One undo step; `false` when nothing changed.
     ///
     /// Not a new drawing on a held frame, as a stroke would make (that
     /// would mirror nothing): the drawing on show, like Flip.
     pub fn symmetrize(&mut self, dir: SymmetrizeDir) -> bool {
         self.land_float();
-        let li = self.project.current_layer;
-        if !self.project.paintable(li) {
-            return false;
+        let mut parts = Vec::new();
+        for t in self.reach_targets() {
+            parts.extend(self.symmetrize_drawing(dir, &t));
         }
-        let Some(target) = self.project.layers.get(li).and_then(|l| l.resolve(self.project.current_frame)) else {
-            return false;
-        };
+        let changed = !parts.is_empty();
+        self.push_parts(parts);
+        changed
+    }
+
+    /// [`AppState::symmetrize`] on one drawing: its undo patch, if anything
+    /// in it changed.
+    fn symmetrize_drawing(&mut self, dir: SymmetrizeDir, t: &Target) -> Option<undo::Command> {
+        let at = self.target_placement(t)?;
+        let target = t.cell;
         let s = self.symmetry;
         let centre = self.symmetry_centre();
         // The line mirrored across, and the normal pointing at the side
@@ -194,10 +205,8 @@ impl AppState {
             SymmetrizeDir::TopToBottom | SymmetrizeDir::BottomToTop => (s.angle, s.angle + FRAC_PI_2),
         };
         let away = matches!(dir, SymmetrizeDir::RightToLeft | SymmetrizeDir::BottomToTop);
-        let to = self.doc_to_cell_map();
-        let Some(mut m) = Affine::reflection(centre, line).conjugate(&to) else {
-            return false;
-        };
+        let to = doc_to_cell_map(&at);
+        let mut m = Affine::reflection(centre, line).conjugate(&to)?;
         let mut c = to.apply(centre);
         let n = to.vec((normal.cos(), normal.sin()));
         let len = n.0.hypot(n.1).max(1e-9);
@@ -219,24 +228,21 @@ impl AppState {
                 c.1 = m.f * 0.5;
             }
         }
-        let clip = self.active_cell_clip();
+        let clip = self.clip_at(&at);
         self.snapshot_pre(target);
-        let changed = match self.project.cell_mut(target) {
-            Some(cell) => {
-                cell.dirty = None;
-                let r = symmetrize_cell(cell, &self.stroke_pre_pixels, m, c, n, clip.as_deref());
-                if let Some(r) = r {
-                    cell.mark_dirty(r.min_x, r.min_y, r.max_x - r.min_x, r.max_y - r.min_y);
-                }
-                r.is_some()
-            }
-            None => false,
-        };
-        if changed {
+        let cell = self.project.cell_mut(target)?;
+        cell.dirty = None;
+        if let Some(r) = symmetrize_cell(cell, &self.stroke_pre_pixels, m, c, n, clip.as_ref()) {
+            cell.mark_dirty(r.min_x, r.min_y, r.max_x - r.min_x, r.max_y - r.min_y);
             self.mark_dirty(target);
         }
-        self.commit_undo(target)
+        self.take_patch(target)
     }
+}
+
+/// Document space to the pixels of a drawing placed `at`, as a map.
+fn doc_to_cell_map(at: &Placement) -> Affine {
+    Affine::from_fn(|q| at.xf.doc_to_cell(q.0, q.1, at.cw as f32, at.ch as f32, at.pw, at.ph))
 }
 
 /// A bucket press and its symmetry copies, painted again for `gap` and
@@ -775,6 +781,42 @@ mod tests {
         assert!(st.symmetrize(SymmetrizeDir::LeftToRight));
         assert_eq!(px(&st, 56, 8), RED, "inside the selection");
         assert_eq!(px(&st, 56, 24), [0; 4], "outside it, left alone");
+    }
+
+    #[test]
+    fn symmetrize_takes_every_picked_layer_and_picked_drawing_in_one_undo() {
+        let mut st = state();
+        paint(&mut st, (4, 4, 10, 8), RED);
+        for _ in 0..2 {
+            st.structural_edit(false, |p| {
+                p.add_frame();
+                p.insert_blank_key_here();
+            });
+            paint(&mut st, (4, 4, 10, 8), RED);
+        }
+        st.project.goto(0);
+        st.project.add_layer();
+        paint(&mut st, (4, 4, 10, 8), RED);
+        st.selected_layers.insert(st.project.layers[0].uid);
+        let at = |st: &AppState, li: usize, f: usize, x: u32| {
+            let id = st.project.layers[li].resolve(f).unwrap();
+            st.project.cell(id).unwrap().px(x, 5)
+        };
+        let steps = st.history.undo_len();
+        assert!(st.symmetrize(SymmetrizeDir::LeftToRight));
+        assert_eq!((at(&st, 0, 0, 57), at(&st, 1, 0, 57)), (RED, RED), "both layers");
+        assert_eq!(at(&st, 0, 1, 57), [0; 4], "this frame's drawings only");
+        assert_eq!(st.history.undo_len(), steps + 1);
+        st.undo();
+        assert_eq!((at(&st, 0, 0, 57), at(&st, 1, 0, 57)), ([0; 4], [0; 4]));
+
+        st.selected_layers.clear();
+        st.reach = crate::app::Reach::Picked;
+        st.track_sel = [(0, 2)].into_iter().collect();
+        assert!(st.symmetrize(SymmetrizeDir::LeftToRight));
+        assert_eq!((at(&st, 1, 0, 57), at(&st, 0, 2, 57)), (RED, RED), "this one and the picked one");
+        assert_eq!((at(&st, 0, 0, 57), at(&st, 0, 1, 57)), ([0; 4], [0; 4]));
+        assert_eq!(st.track_sel.len(), 1, "still picked");
     }
 
     #[test]

@@ -181,8 +181,28 @@ pub fn cell_origin(pw: u32, ph: u32, cw: u32, ch: u32) -> (i32, i32) {
     )
 }
 
+/// How many drawings [`write`] has to encode, the slow part of it: a layer's
+/// reused drawing counts once.
+pub fn drawings(project: &Project) -> usize {
+    let of = |l: &crate::doc::layer::Layer| {
+        let ids = l.exposures.iter().take(project.frame_count).flatten().filter(|id| project.cell(**id).is_some());
+        ids.collect::<std::collections::HashSet<_>>().len()
+    };
+    project.layers.iter().filter(|l| !l.is_group()).map(of).sum()
+}
+
 /// Serialize `project` as an animated `.kra`.
 pub fn write(project: &Project, opts: &WriteOpts) -> Result<Vec<u8>> {
+    write_counted(project, opts, &mut || Ok(()))
+}
+
+/// [`write`], calling `each` after every one of its [`drawings`] and giving up
+/// with its error if it has one.
+pub fn write_counted(
+    project: &Project,
+    opts: &WriteOpts,
+    each: &mut dyn FnMut() -> Result<()>,
+) -> Result<Vec<u8>> {
     if opts.layer_uuids.len() != project.layers.len() {
         bail!("one uuid per layer expected");
     }
@@ -329,6 +349,9 @@ pub fn write(project: &Project, opts: &WriteOpts) -> Result<Vec<u8>> {
             zip.write_all(&data)?;
             zip.start_file(format!("{IMAGE}/layers/{file}.defaultpixel"), deflated)?;
             zip.write_all(&[0; 4])?;
+            if id.is_some() {
+                each()?;
+            }
         }
         // Krita reports a layer without its own profile as a load problem.
         zip.start_file(format!("{IMAGE}/layers/{base}.icc"), deflated)?;

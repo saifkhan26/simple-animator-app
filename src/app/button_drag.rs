@@ -105,7 +105,8 @@ pub struct ButtonDragState {
     /// The freehand tool's smoothing distances, slow-stroke and fast, if
     /// it has smoothing.
     smooth: Option<(f32, f32)>,
-    /// Swatch under the pen, for the pie.
+    /// The swatch pie's ring, and the swatch under the pen.
+    pub ring: super::RingAim,
     pub pie_hover: Option<usize>,
 }
 
@@ -147,6 +148,7 @@ impl AppState {
             wand_gap: self.wand.gap,
             wand_expand: self.wand.expand,
             smooth: self.smoothing().map(|o| (o.distance_max, o.distance_min)),
+            ring: super::RingAim::new(at, self.canvas_rect),
             pie_hover: None,
         });
         self.adjust_base = None;
@@ -216,7 +218,7 @@ impl AppState {
                 self.adjust_tool(&d, dx, up);
             }
             ButtonDrag::SwatchPie => {
-                let off = at - d.anchor;
+                let off = d.ring.offset(at);
                 let (colors, cap) = self.pie_colors();
                 d.pie_hover = pie_slot(colors.len(), cap, [off.x, off.y]);
             }
@@ -976,6 +978,23 @@ mod tests {
         st.button_drag_to(AT + vec2(4.0, 4.0));
         st.end_button_drag();
         assert_eq!(st.brush.color, [40, 0, 0, 255]);
+    }
+
+    /// Pressed in a corner, the swatch pie moves in to show whole too.
+    #[test]
+    fn the_swatch_pie_stays_on_screen() {
+        let mut st = AppState::for_test();
+        st.palette = vec![[10, 0, 0], [20, 0, 0], [30, 0, 0], [40, 0, 0]];
+        st.canvas_rect = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1200.0, 800.0));
+        let at = egui::pos2(3.0, 3.0);
+        st.begin_button_drag(ButtonDrag::SwatchPie, at);
+        let c = st.button_drag.unwrap().ring.centre;
+        assert!(c.x >= crate::input::button_drag::PIE_OUTER && c.y >= crate::input::button_drag::PIE_OUTER, "{c:?}");
+        st.button_drag_to(at);
+        assert_eq!(st.button_drag.unwrap().pie_hover, None);
+        // Flicked right: the second of four, as from anywhere.
+        st.button_drag_to(at + vec2(50.0, 0.0));
+        assert_eq!(st.button_drag.unwrap().pie_hover, Some(1));
     }
 
     /// With the wheel pinned its set has the inner ring to itself, and the

@@ -488,11 +488,29 @@ pub struct PullPlan {
     /// Krita there, or made reference / `-x` here. Their layers stay as they
     /// are; only the link goes. Applies even to a no-op plan.
     pub unlink: Vec<u64>,
+    /// Work done here since the last sync that this pull replaces, on layers
+    /// Krita changed too: each layer's name, and the first frame of every
+    /// such drawing.
+    pub replaced: Vec<(String, Vec<usize>)>,
 }
 
 impl PullPlan {
     pub fn is_noop(&self) -> bool {
         self.noop
+    }
+
+    /// [`Self::replaced`] in words, "Ink 3, 12; Color 5". `None` when the
+    /// pull replaces nothing done here.
+    pub fn replaced_text(&self) -> Option<String> {
+        const FRAMES: usize = 6;
+        let layer = |(name, frames): &(String, Vec<usize>)| {
+            let mut list: Vec<String> = frames.iter().take(FRAMES).map(usize::to_string).collect();
+            if frames.len() > FRAMES {
+                list.push(format!("and {} more", frames.len() - FRAMES));
+            }
+            format!("{name} {}", list.join(", "))
+        };
+        (!self.replaced.is_empty()).then(|| self.replaced.iter().map(layer).collect::<Vec<_>>().join("; "))
     }
 
     /// Apply to the project the plan was made against, in the same frame —
@@ -591,6 +609,7 @@ pub fn plan(project: &Project, base: &Baseline, links: &HashMap<u64, String>, pu
     }
 
     let mut report = Report::default();
+    let mut replaced: Vec<(String, Vec<usize>)> = Vec::new();
     let mut new_cells: Vec<Canvas> = Vec::new();
     let cell_base = project.cells.len();
     let mut frame_count = project.frame_count;
@@ -705,6 +724,19 @@ pub fn plan(project: &Project, base: &Baseline, links: &HashMap<u64, String>, pu
                     .iter()
                     .filter(|(_, h)| !old.contains(h) && seen.insert(*h))
                     .count();
+            }
+            if let (Some(b), Some(i), true) = (b, local, keep) {
+                let kept: HashSet<CellId> = keys
+                    .iter()
+                    .filter_map(|(_, r)| match r {
+                        CellRef::Old(id) => Some(*id),
+                        CellRef::New(_) => None,
+                    })
+                    .collect();
+                let frames = drawn_here(project, i, b, &kept);
+                if !frames.is_empty() {
+                    replaced.push((project.layers[i].name.clone(), frames));
+                }
             }
             edit.keys = Some(keys);
         }
@@ -939,7 +971,30 @@ pub fn plan(project: &Project, base: &Baseline, links: &HashMap<u64, String>, pu
         report,
         warnings,
         unlink,
+        replaced,
     })
+}
+
+/// The first frame of every drawing on layer `li` that was drawn here since
+/// the last sync (`b`) and isn't one of `kept`, the cells Krita's version of
+/// the layer still shows: one made here, or one Krita had that was painted
+/// on here. What Krita already holds is no loss, and neither is a blank.
+///
+/// Only drawings about to be replaced are read, and only once the user has
+/// just saved in Krita, so hashing their pixels here is fine.
+fn drawn_here(project: &Project, li: usize, b: &LayerBase, kept: &HashSet<CellId>) -> Vec<usize> {
+    let mut seen = HashSet::new();
+    let exposures = project.layers[li].exposures.iter().take(project.frame_count);
+    exposures
+        .enumerate()
+        .filter_map(|(f, e)| e.map(|id| (f, id)))
+        .filter(|(_, id)| !kept.contains(id) && seen.insert(*id))
+        .filter(|(_, id)| {
+            let Some(c) = project.cell(*id) else { return false };
+            !is_blank(c) && !b.by_hash.contains_key(&cell_hash(c))
+        })
+        .map(|(f, _)| f)
+        .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -1375,9 +1430,43 @@ mod tests {
         let b = p.layers[0].exposures[2].unwrap();
         paint(&mut p, b, 50);
         paint(&mut k, b, 99);
-        pull_from(&p, &base, &mut links, &k).apply(&mut p);
+        let plan = pull_from(&p, &base, &mut links, &k);
+        assert_eq!(plan.replaced_text().as_deref(), Some("Ink 2"), "and says which of ours it replaced");
+        plan.apply(&mut p);
         let now = p.layers[0].exposures[2].unwrap();
         assert_eq!(p.cells[now].pixels()[0], 99);
+    }
+
+    /// A drawing made here on a layer Krita changed goes too, and is named;
+    /// what Krita had, and edits it left alone, are not.
+    #[test]
+    fn a_pull_names_only_the_work_of_ours_it_replaces() {
+        let mut p = project();
+        let (mut links, base) = link(&p);
+        let mut k = p.clone();
+        let (a, b) = (p.layers[0].exposures[0].unwrap(), p.layers[0].exposures[2].unwrap());
+        let made = p.cells.len();
+        p.cells.push(cell(40, 30, 77).into());
+        p.layers[0].exposures[3] = Some(made);
+        // Painted on here, untouched in Krita: it survives.
+        paint(&mut p, a, 50);
+        paint(&mut k, b, 99);
+        let plan = pull_from(&p, &base, &mut links, &k);
+        assert_eq!(plan.replaced, [("Ink".to_string(), vec![3])]);
+
+        // Nothing done here: nothing to name.
+        let mut p = project();
+        let (mut links, base) = link(&p);
+        let mut k = p.clone();
+        let b = p.layers[0].exposures[2].unwrap();
+        paint(&mut k, b, 99);
+        assert_eq!(pull_from(&p, &base, &mut links, &k).replaced_text(), None);
+        // Nor on a layer Krita left alone.
+        let a = p.layers[0].exposures[0].unwrap();
+        let k = p.clone();
+        paint(&mut p, a, 50);
+        let same = pull_from(&p, &base, &mut links, &k);
+        assert_eq!(same.replaced_text(), None);
     }
 
     #[test]

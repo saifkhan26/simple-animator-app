@@ -1,6 +1,6 @@
 # `src/tools/mod.rs` — the tools folder, tool list and brush settings
 
-> **Source:** [src/tools/mod.rs](../../../src/tools/mod.rs) · **Module:** `crate::tools` · **Size:** 606 lines · Line links as of commit `119096d`
+> **Source:** [src/tools/mod.rs](../../../src/tools/mod.rs) · **Module:** `crate::tools` · **Size:** 648 lines · Line links as of commit `119096d`
 
 ## What this file is for
 
@@ -209,6 +209,7 @@ Everything about how a tool paints. One per tool is kept in `AppState::tool_brus
 | `krita` | `krita::KritaPreset` | The Krita preset `Krita` mode paints with. Its own curves, tip and texture replace everything above except radius (Krita's size), opacity (its opacity slider) and colour. |
 | `krita_id` | `Option<String>` | A Krita preset from the brush library (`krita/…` shipped, `user/…` imported), which takes the place of `krita` when set. Kept as an id so a preferences file names the brush, not its contents; an id the library no longer has falls back to `krita`. |
 | `krita_overrides` | `Vec<(String, String)>` | The brush editor's changes to that preset: `(param, value)` pairs set over its own. Empty for the preset as it comes. |
+| `preset` | `Option<String>` | The library brush this was picked as, whatever was changed since: the one to mark in the picker, to go back to with Reset, and to keep the changes under (see `brush_picker`). `None` on a brush from before it was noted. |
 | `cap` | `StrokeCap` | Shape of the stroke's two ends. `Ribbon` mode only: a dab brush's coverage builds up, so its ends cannot be re-cut after the fact. |
 | `aliased` | `bool` | Every pixel the tool reaches is either fully covered or left alone: no anti-aliased rim, so a fill meets the line exactly. Opacity still applies over that. Used by `Ribbon` and `Dab` brushes (pens, Eraser, Shape) and the Fill tool's lasso; a `Krita` preset keeps its own edge. |
 | `fill_tolerance` | `u8` | Flood-fill tolerance per channel (0..=255). Only used by Fill tool. |
@@ -226,7 +227,7 @@ Everything about how a tool paints. One per tool is kept in `AppState::tool_brus
 | `liquify_mesh` | `bool` | Draw the warp as a deformed grid. Only used by Liquify. |
 
 ### `const BrushSettings::PRESETS`
-[src/tools/mod.rs:563](../../../src/tools/mod.rs#L563)
+[src/tools/mod.rs:605](../../../src/tools/mod.rs#L605)
 
 ```rust
 pub const PRESETS: &'static [(&'static str, &'static str, fn() -> Self)] = &[
@@ -311,7 +312,7 @@ Turns an input `p` (0–1, e.g. pressure) into a multiplier between `1 − amoun
 ## `impl Default for BrushSettings`
 
 ### `BrushSettings::default`
-[src/tools/mod.rs:349](../../../src/tools/mod.rs#L349)
+[src/tools/mod.rs:354](../../../src/tools/mod.rs#L354)
 
 ```rust
 fn default() -> Self
@@ -321,8 +322,35 @@ The plain ribbon brush every preset starts from (and that fills in missing field
 
 ## `impl BrushSettings`
 
+### `BrushSettings::with_tool_settings_of`
+[src/tools/mod.rs:400](../../../src/tools/mod.rs#L400)
+
+```rust
+pub fn with_tool_settings_of(self, o: &Self) -> Self
+```
+
+This brush with what isn't the brush's own taken from `o`: the colour, and the settings the Fill, Shape and Liquify tools keep here.
+
+### `BrushSettings::same_brush`
+[src/tools/mod.rs:421](../../../src/tools/mod.rs#L421)
+
+```rust
+pub fn same_brush(&self, o: &Self) -> bool
+```
+
+Whether this is the brush `o` is, size and opacity included.
+
+### `BrushSettings::same_but_size`
+[src/tools/mod.rs:430](../../../src/tools/mod.rs#L430)
+
+```rust
+pub fn same_but_size(&self, o: &Self) -> bool
+```
+
+`BrushSettings::same_brush`, at whatever size and opacity: those are turned all day, and don't make it an edited brush.
+
 ### `BrushSettings::default_pencil`
-[src/tools/mod.rs:395](../../../src/tools/mod.rs#L395)
+[src/tools/mod.rs:437](../../../src/tools/mod.rs#L437)
 
 ```rust
 pub fn default_pencil() -> Self
@@ -331,7 +359,7 @@ pub fn default_pencil() -> Self
 The everyday pencil, modelled on Krita's `Pencil-4_Soft`: soft round tip, visible tooth, tapering at both ends.
 
 ### `BrushSettings::pencil_4b`
-[src/tools/mod.rs:415](../../../src/tools/mod.rs#L415)
+[src/tools/mod.rs:457](../../../src/tools/mod.rs#L457)
 
 ```rust
 pub fn pencil_4b() -> Self
@@ -340,7 +368,7 @@ pub fn pencil_4b() -> Self
 Modelled on Krita's `Pencil-3_Large_4B`: broad, dark soft graphite with strong grain.
 
 ### `BrushSettings::pencil_tilted`
-[src/tools/mod.rs:436](../../../src/tools/mod.rs#L436)
+[src/tools/mod.rs:478](../../../src/tools/mod.rs#L478)
 
 ```rust
 pub fn pencil_tilted() -> Self
@@ -349,7 +377,7 @@ pub fn pencil_tilted() -> Self
 Modelled on Krita's `Pencil-5_Tilted`: tilting the pen flattens the dab into a broad ellipse for shading.
 
 ### `BrushSettings::pencil5_krita`
-[src/tools/mod.rs:458](../../../src/tools/mod.rs#L458)
+[src/tools/mod.rs:500](../../../src/tools/mod.rs#L500)
 
 ```rust
 pub fn pencil5_krita() -> Self
@@ -359,7 +387,7 @@ Krita's real `Pencil-5_Tilted` preset on the ported Krita engine (`BrushMode::Kr
 Krita's 40 px size.
 
 ### `BrushSettings::default_ink`
-[src/tools/mod.rs:472](../../../src/tools/mod.rs#L472)
+[src/tools/mod.rs:514](../../../src/tools/mod.rs#L514)
 
 ```rust
 pub fn default_ink() -> Self
@@ -369,7 +397,7 @@ Modelled on Krita's `Ink-3_G-Pen`: opaque, crisp, sharp pressure taper, drawn as
 where it crosses itself.
 
 ### `BrushSettings::airbrush`
-[src/tools/mod.rs:492](../../../src/tools/mod.rs#L492)
+[src/tools/mod.rs:534](../../../src/tools/mod.rs#L534)
 
 ```rust
 pub fn airbrush() -> Self
@@ -378,7 +406,7 @@ pub fn airbrush() -> Self
 Modelled on Krita's `Airbrush_Soft`: a wide, soft dab with low flow that builds up over passes.
 
 ### `BrushSettings::grainy_airbrush`
-[src/tools/mod.rs:508](../../../src/tools/mod.rs#L508)
+[src/tools/mod.rs:550](../../../src/tools/mod.rs#L550)
 
 ```rust
 pub fn grainy_airbrush() -> Self
@@ -387,7 +415,7 @@ pub fn grainy_airbrush() -> Self
 The airbrush with midtone noise (fine specks in its soft falloff).
 
 ### `BrushSettings::default_eraser`
-[src/tools/mod.rs:515](../../../src/tools/mod.rs#L515)
+[src/tools/mod.rs:557](../../../src/tools/mod.rs#L557)
 
 ```rust
 pub fn default_eraser() -> Self
@@ -396,7 +424,7 @@ pub fn default_eraser() -> Self
 The default eraser: radius 16, transparent colour, half the size and some of the strength follow pressure.
 
 ### `BrushSettings::default_fill`
-[src/tools/mod.rs:525](../../../src/tools/mod.rs#L525)
+[src/tools/mod.rs:567](../../../src/tools/mod.rs#L567)
 
 ```rust
 pub fn default_fill() -> Self
@@ -406,7 +434,7 @@ Fill tool defaults: no pressure dynamics, tolerance 24, no expansion (expanding 
 lines on a same-layer fill).
 
 ### `BrushSettings::default_liquify`
-[src/tools/mod.rs:541](../../../src/tools/mod.rs#L541)
+[src/tools/mod.rs:583](../../../src/tools/mod.rs#L583)
 
 ```rust
 pub fn default_liquify() -> Self
@@ -415,7 +443,7 @@ pub fn default_liquify() -> Self
 Liquify brush defaults: radius 60, big enough to move a limb at once.
 
 ### `BrushSettings::default_shape`
-[src/tools/mod.rs:549](../../../src/tools/mod.rs#L549)
+[src/tools/mod.rs:591](../../../src/tools/mod.rs#L591)
 
 ```rust
 pub fn default_shape() -> Self
