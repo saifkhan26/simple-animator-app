@@ -1,6 +1,6 @@
 # `src/tools/krita/speed.rs` — the speed sensor's input
 
-> **Source:** [src/tools/krita/speed.rs](../../../../src/tools/krita/speed.rs) · **Module:** `crate::tools::krita::speed` · **Size:** 176 lines · Line links as of commit `82d81b9`
+> **Source:** [src/tools/krita/speed.rs](../../../../src/tools/krita/speed.rs) · **Module:** `crate::tools::krita::speed` · **Size:** 176 lines · Line links as of commit `119096d`
 
 ## What this file is for
 

@@ -1,6 +1,6 @@
 # `src/ui/krita_import.rs` — TITLE
 
-> **Source:** [src/ui/krita_import.rs](../../../src/ui/krita_import.rs) · **Module:** `crate::ui::krita_import` · **Size:** 215 lines · Line links as of commit `82d81b9`
+> **Source:** [src/ui/krita_import.rs](../../../src/ui/krita_import.rs) · **Module:** `crate::ui::krita_import` · **Size:** 215 lines · Line links as of commit `119096d`
 
 ## What this file is for
 

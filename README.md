@@ -170,7 +170,7 @@ under alpha lock.
 
 ## Flipping the view
 
-`F` mirrors the canvas horizontally, `Shift+F` vertically — the standard check
+`N` mirrors the canvas horizontally, `Shift+N` vertically — the standard check
 for a pose that has gone lopsided. A chip in the top-left corner says `FLIPPED`
 while it is on, and *Reset rotation* (`J`) clears both flips along with the
 roll.
@@ -236,7 +236,7 @@ A plain click outside the selection deselects (with the magic select, it picks).
 
 **Flipping and turning the art.** The flip and rotate buttons in the Lasso
 panel (also **Edit → Flip / rotate**, and unbound shortcuts in Settings)
-mirror or turn the pixels themselves — the `F` view flip only changes how the
+mirror or turn the pixels themselves — the `N` view flip only changes how the
 canvas is shown. With a selection they act on the selected pixels, about the
 selection's centre, and leave them floating so they can still be moved. With
 nothing selected (or Select All) they act on the current drawing about the
@@ -674,7 +674,8 @@ lines stay as you wrote them. A few of the defaults:
 | A / S                     | Previous / next frame         |
 | Space / Shift+Space       | Play / pause (back to the start frame / where it stops) |
 | O                         | Toggle onion skin             |
-| F / Shift+F               | Flip view H / V               |
+| D / F / Shift+F           | Add / duplicate / delete a frame |
+| N / Shift+N               | Flip view H / V               |
 | Ctrl+X / C / V            | Selection cut / copy / paste  |
 | Ctrl+A / Ctrl+Shift+I     | Select all / invert selection |
 | Esc / Ctrl+D              | Deselect                      |

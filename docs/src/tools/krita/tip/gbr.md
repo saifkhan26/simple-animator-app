@@ -1,6 +1,6 @@
 # `src/tools/krita/tip/gbr.rs` — GIMP brush tips (.gbr and .gih)
 
-> **Source:** [src/tools/krita/tip/gbr.rs](../../../../../src/tools/krita/tip/gbr.rs) · **Module:** `crate::tools::krita::tip::gbr` · **Size:** 318 lines · Line links as of commit `82d81b9`
+> **Source:** [src/tools/krita/tip/gbr.rs](../../../../../src/tools/krita/tip/gbr.rs) · **Module:** `crate::tools::krita::tip::gbr` · **Size:** 318 lines · Line links as of commit `119096d`
 
 ## What this file is for
 

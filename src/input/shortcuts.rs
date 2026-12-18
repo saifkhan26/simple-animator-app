@@ -2230,10 +2230,10 @@ impl Default for ShortcutMap {
         b.insert(Action::PanReset, KeyCombo::plain(K::H));
         b.insert(Action::RotateReset, KeyCombo::plain(K::J));
         // Mirror the view — a drawing check, never applied to the document.
-        b.insert(Action::FlipHorizontal, KeyCombo::plain(K::F));
-        b.insert(Action::FlipVertical, KeyCombo::shift(K::F));
-        // Drawing in mirror: Alt over the view flip's keys, which only show
-        // the drawing mirrored.
+        // N, under the view resets above: F and Shift+F are the frame keys.
+        b.insert(Action::FlipHorizontal, KeyCombo::plain(K::N));
+        b.insert(Action::FlipVertical, KeyCombo::shift(K::N));
+        // Drawing in mirror: F for flip, with the Alt the frame keys leave.
         b.insert(Action::SymmetryLeftRight, KeyCombo::alt(K::F));
         b.insert(Action::SymmetryTopBottom, KeyCombo::shift_alt(K::F));
         // Pixel selection takes the standard clipboard keys.
@@ -3222,20 +3222,9 @@ mod tests {
 
     #[test]
     fn defaults_have_no_conflicts() {
-        // Known clashes awaiting new default flip keys. Remove a pair here
-        // when its fix lands; never add one.
-        let known = [
-            (Action::FrameDuplicate, Action::FlipHorizontal),
-            (Action::FrameDelete, Action::FlipVertical),
-        ];
-        let is_known = |a: Action, b: Action| known.contains(&(a, b)) || known.contains(&(b, a));
         for (a, clashes) in ShortcutMap::default().clashes() {
             for c in clashes {
-                match c {
-                    Clash::Action(b) if is_known(a, b) => {}
-                    Clash::Shared(..) => {}
-                    other => panic!("{a:?} clashes: {other:?}"),
-                }
+                assert!(matches!(c, Clash::Shared(..)), "{a:?} clashes: {c:?}");
             }
         }
     }
@@ -3263,8 +3252,6 @@ mod tests {
     #[test]
     fn clashes_name_the_other_action_and_note_the_delete_pair() {
         let mut map = ShortcutMap::default();
-        map.set(Action::FlipHorizontal, KeyCombo::plain(egui::Key::Num9));
-        map.set(Action::FlipVertical, KeyCombo::plain(egui::Key::Num8));
         let clean = map.conflict_count();
         assert_eq!(clean, 0, "{:?}", map.clashes());
 

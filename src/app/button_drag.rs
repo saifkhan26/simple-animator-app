@@ -297,11 +297,8 @@ impl AppState {
         let d = self.button_drag.as_ref()?;
         match d.kind {
             ButtonDrag::Scrub | ButtonDrag::Flip => {
-                let frame = format!(
-                    "{} / {}",
-                    self.project.current_frame + 1,
-                    self.project.frame_count
-                );
+                // From 0, as the Timeline's ruler counts.
+                let frame = format!("{} / {}", self.project.current_frame, self.project.frame_count);
                 Some(if d.keys_only { format!("{frame} · keys") } else { frame })
             }
             ButtonDrag::ToolAdjust => self.adjust_readout(),
@@ -789,7 +786,7 @@ mod tests {
         assert_eq!(st.project.current_frame, 3);
         st.button_drag_to(AT + vec2(30.0, 0.0));
         assert_eq!(st.project.current_frame, 9);
-        assert_eq!(st.button_drag_readout().as_deref(), Some("10 / 12 · keys"));
+        assert_eq!(st.button_drag_readout().as_deref(), Some("9 / 12 · keys"));
         st.end_button_drag();
         assert_eq!(st.project.current_frame, 7);
     }

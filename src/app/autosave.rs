@@ -169,7 +169,7 @@ impl AppState {
             Pending::Open => match project_file::load_dialog() {
                 Ok(Some((project, path))) => self.load_project(project, Some(path)),
                 Ok(None) => {}
-                Err(e) => log::error!("Open project failed: {e:#}"),
+                Err(e) => self.report_failure("Couldn't open the project", &e),
             },
             Pending::New { width, height, fps } => self.reset_with(width, height, fps),
             Pending::Recover(dir) => self.recover_now(&dir),

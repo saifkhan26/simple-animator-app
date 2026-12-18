@@ -51,6 +51,7 @@ enum Win {
     /// File ▸ Blender ▸ Camera frames to background…
     BlenderGrab,
     SaveError,
+    ExportError,
     Unsaved,
     Recovery,
     Recolor,
@@ -81,6 +82,7 @@ impl std::fmt::Debug for Win {
             Win::ImportRange => write!(f, "ImportRange"),
             Win::BlenderGrab => write!(f, "BlenderGrab"),
             Win::SaveError => write!(f, "SaveError"),
+            Win::ExportError => write!(f, "ExportError"),
             Win::Unsaved => write!(f, "Unsaved"),
             Win::Recovery => write!(f, "Recovery"),
             Win::Recolor => write!(f, "Recolor"),
@@ -118,6 +120,7 @@ fn all() -> Vec<Win> {
         Win::ImportRange,
         Win::BlenderGrab,
         Win::SaveError,
+        Win::ExportError,
         Win::Unsaved,
         Win::Recovery,
         Win::Recolor,
@@ -229,6 +232,10 @@ impl Win {
                 state.save_error =
                     Some("Could not write D:\\Animation\\shot_04\\shot_04_cleanup.anim: access is denied".into())
             }
+            Win::ExportError => {
+                state.export_error =
+                    Some("spawning ffmpeg (is it installed and on PATH?): program not found".into())
+            }
             Win::Unsaved => {
                 // The longest name and the longest question.
                 state.project_path = Some(PathBuf::from("D:\\Animation\\shot_04\\shot_04_cleanup_final_v12.anim"));
@@ -284,6 +291,7 @@ impl Win {
             Win::ImportRange => import_range_dialog(state, ctx),
             Win::BlenderGrab => blender_grab_dialog(state, ctx),
             Win::SaveError => save_error_dialog(state, ctx),
+            Win::ExportError => export_error_dialog(state, ctx),
             Win::Unsaved => unsaved_dialog(state, ctx),
             Win::Recovery => recovery_dialog(state, ctx),
             Win::Recolor => recolor_window(state, ctx),

@@ -1,6 +1,6 @@
 # `src/io/video_import.rs` — importing frames from a video (ffmpeg)
 
-> **Source:** [src/io/video_import.rs](../../../src/io/video_import.rs) · **Module:** `crate::io::video_import` · **Size:** 241 lines · Line links as of commit `82d81b9`
+> **Source:** [src/io/video_import.rs](../../../src/io/video_import.rs) · **Module:** `crate::io::video_import` · **Size:** 242 lines · Line links as of commit `119096d`
 
 ## What this file is for
 
@@ -33,7 +33,7 @@ More: [Traits and derive](../../rust-primer.md#traits-and-derive)
 ## Types
 
 ### `struct TempDir`
-[src/io/video_import.rs:234](../../../src/io/video_import.rs#L234)
+[src/io/video_import.rs:235](../../../src/io/video_import.rs#L235)
 
 RAII guard that removes the temp extraction directory when dropped.
 
@@ -102,7 +102,7 @@ Extracts frames `start..=end` with ffmpeg into a unique temp folder as PNGs, dec
 canvases at native resolution, and returns them; the folder is removed on return (by `TempDir`).
 
 ### `unique_temp_dir`
-[src/io/video_import.rs:222](../../../src/io/video_import.rs#L222)
+[src/io/video_import.rs:223](../../../src/io/video_import.rs#L223)
 
 ```rust
 fn unique_temp_dir() -> Result<PathBuf>
@@ -113,7 +113,7 @@ Creates a new temp folder named with the current time in nanoseconds (so concurr
 ## `impl Drop for TempDir`
 
 ### `TempDir::drop`
-[src/io/video_import.rs:237](../../../src/io/video_import.rs#L237)
+[src/io/video_import.rs:238](../../../src/io/video_import.rs#L238)
 
 ```rust
 fn drop(&mut self)

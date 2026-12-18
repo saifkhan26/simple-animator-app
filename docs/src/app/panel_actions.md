@@ -1,6 +1,6 @@
 # `src/app/panel_actions.rs` — keys and pie wedges for options set in panels
 
-> **Source:** [src/app/panel_actions.rs](../../../src/app/panel_actions.rs) · **Module:** `crate::app::panel_actions` · **Size:** 472 lines · Line links as of commit `82d81b9`
+> **Source:** [src/app/panel_actions.rs](../../../src/app/panel_actions.rs) · **Module:** `crate::app::panel_actions` · **Size:** 472 lines · Line links as of commit `119096d`
 
 ## What this file is for
 

@@ -1,6 +1,6 @@
 # `src/input/shortcuts.rs` — key bindings, the mouse-wheel map and `shortcuts.toml`
 
-> **Source:** [src/input/shortcuts.rs](../../../src/input/shortcuts.rs) · **Module:** `crate::input::shortcuts` · **Size:** 3780 lines · Line links as of commit `82d81b9`
+> **Source:** [src/input/shortcuts.rs](../../../src/input/shortcuts.rs) · **Module:** `crate::input::shortcuts` · **Size:** 3767 lines · Line links as of commit `119096d`
 
 ## What this file is for
 
@@ -234,9 +234,8 @@ Everything a shortcut can do. The table lists every variant in source order with
 (from `ShortcutMap::default`; "—" = unbound by default). **Hold** marks the actions read while
 held rather than pressed (`Action::is_hold`).
 
-Two pairs of defaults clash today and are listed as "known" in the `defaults_have_no_conflicts`
-test: `FrameDuplicate` / `FlipHorizontal` (both `F`) and `FrameDelete` / `FlipVertical` (both
-`Shift+F`). Two other pairs share a combo **on purpose** and are only shown as notes:
+No two defaults clash, which the `defaults_have_no_conflicts` test holds to. Two pairs share a
+combo **on purpose** and are only shown as notes:
 `SelectionDelete` / `TrackClear` on `Delete`, and the mid-drag holds with `PlayPause` (`Space`)
 and `CanvasRotate` (`Alt`) — see `shared_on_purpose`.
 
@@ -1664,34 +1663,34 @@ Run with `cargo test input::shortcuts::tests` · 40 tests
 | [`the_held_group_is_exactly_the_hold_actions`](../../../src/input/shortcuts.rs#L3198) | No two defaults may share a combo, so a fresh install opens Settings with nothing flagged. Delete is shared on purpose and only noted. |
 | [`search_matches_name_group_and_combo_ignoring_case_and_spaces`](../../../src/input/shortcuts.rs#L3209) | Search matches name group and combo ignoring case and spaces. |
 | [`defaults_have_no_conflicts`](../../../src/input/shortcuts.rs#L3224) | No two defaults may share a combo, so a fresh install opens Settings with nothing flagged. Delete is shared on purpose and only noted. |
-| [`the_mid_drag_keys_share_the_press_holds_on_purpose`](../../../src/input/shortcuts.rs#L3244) | The mid drag keys share the press holds on purpose. |
-| [`clashes_name_the_other_action_and_note_the_delete_pair`](../../../src/input/shortcuts.rs#L3264) | Clashes name the other action and note the delete pair. |
-| [`keys_read_outside_the_map_are_flagged`](../../../src/input/shortcuts.rs#L3296) | Keys read outside the map are flagged. |
-| [`a_saved_checker_toggle_is_dropped_quietly`](../../../src/input/shortcuts.rs#L3324) | The reported map: the panels on M, the mini timeline on Shift+M and the last layer on Tab. Settings flagged Tab, because it was read as the panel toggle whenever a field had focus, whatever the map said. The checker backdrop is gone: a file that binds its toggle still reads, the binding dropped, with no line left over to warn about. |
-| [`tab_and_backtick_are_free_to_bind`](../../../src/input/shortcuts.rs#L3333) | Tab and backtick are free to bind. |
-| [`poll_focused_sees_only_the_pass_keys_exactly`](../../../src/input/shortcuts.rs#L3383) | Poll focused sees only the pass keys exactly. |
-| [`an_unbound_binding_survives_a_save_over_its_default`](../../../src/input/shortcuts.rs#L3462) | An unbound binding survives a save over its default. |
-| [`old_shortcut_files_still_load`](../../../src/input/shortcuts.rs#L3480) | Files written before holds could be keys: the gestures keep their bare modifiers, and the new holds come up unbound. |
-| [`ctrl_g_groups_unless_an_old_file_has_the_grid_there`](../../../src/input/shortcuts.rs#L3504) | A fresh install groups on Ctrl+G and finds the perspective grid on Shift+Alt+G; a file from before keeps its grid on Ctrl+G and gets grouping unbound, rather than a clash. |
-| [`a_bad_entry_drops_only_itself`](../../../src/input/shortcuts.rs#L3522) | A bad entry drops only itself. |
-| [`a_key_hold_matches_only_while_down_with_exact_modifiers`](../../../src/input/shortcuts.rs#L3535) | A key hold matches only while down with exact modifiers. |
-| [`hold_actions_never_fire_as_presses`](../../../src/input/shortcuts.rs#L3558) | Hold actions never fire as presses. |
-| [`holding_a_hold_key_does_not_repeat_presses_on_it`](../../../src/input/shortcuts.rs#L3570) | Space held to pan, then Ctrl pressed: Space's auto-repeat now arrives as Ctrl+Space, which must not play and pause on every repeat. |
-| [`the_more_specific_hold_wins`](../../../src/input/shortcuts.rs#L3607) | The more specific hold wins. |
-| [`hold_and_press_on_one_combo_clash`](../../../src/input/shortcuts.rs#L3622) | Hold and press on one combo clash. |
-| [`capturing_shift_alone_binds_it_on_release`](../../../src/input/shortcuts.rs#L3638) | Capturing shift alone binds it on release. |
-| [`selection_modes_are_holds_and_never_fire_as_presses`](../../../src/input/shortcuts.rs#L3669) | Selection modes are holds and never fire as presses. |
-| [`fill_selection_does_not_also_clear`](../../../src/input/shortcuts.rs#L3681) | Shift+Backspace fills; it must not also clear the drawing it just filled, which a loose modifier match would do. |
-| [`the_wheel_defaults_and_its_modifiers`](../../../src/input/shortcuts.rs#L3719) | Out of the box: frames, Shift for drawings, Ctrl zooms, Alt pans the tracks. Two modifiers do nothing. |
-| [`wheel_lines_read_from_the_file`](../../../src/input/shortcuts.rs#L3733) | The wheel lines read in any case, `none` empties a slot, and a slot the file doesn't name keeps its default. |
-| [`a_bad_wheel_line_is_kept_as_written`](../../../src/input/shortcuts.rs#L3746) | A wheel line that doesn't read costs that slot only: its default stands in, and the line stays as written through a save until the slot is set here. |
-| [`a_save_writes_the_wheel_in_place`](../../../src/input/shortcuts.rs#L3762) | A save writes the wheel lines into the file in place: comments and the user's own spelling stay, and a changed slot is rewritten. |
+| [`the_mid_drag_keys_share_the_press_holds_on_purpose`](../../../src/input/shortcuts.rs#L3233) | The mid drag keys share the press holds on purpose. |
+| [`clashes_name_the_other_action_and_note_the_delete_pair`](../../../src/input/shortcuts.rs#L3253) | Clashes name the other action and note the delete pair. |
+| [`keys_read_outside_the_map_are_flagged`](../../../src/input/shortcuts.rs#L3283) | Keys read outside the map are flagged. |
+| [`a_saved_checker_toggle_is_dropped_quietly`](../../../src/input/shortcuts.rs#L3311) | The reported map: the panels on M, the mini timeline on Shift+M and the last layer on Tab. Settings flagged Tab, because it was read as the panel toggle whenever a field had focus, whatever the map said. The checker backdrop is gone: a file that binds its toggle still reads, the binding dropped, with no line left over to warn about. |
+| [`tab_and_backtick_are_free_to_bind`](../../../src/input/shortcuts.rs#L3320) | Tab and backtick are free to bind. |
+| [`poll_focused_sees_only_the_pass_keys_exactly`](../../../src/input/shortcuts.rs#L3370) | Poll focused sees only the pass keys exactly. |
+| [`an_unbound_binding_survives_a_save_over_its_default`](../../../src/input/shortcuts.rs#L3449) | An unbound binding survives a save over its default. |
+| [`old_shortcut_files_still_load`](../../../src/input/shortcuts.rs#L3467) | Files written before holds could be keys: the gestures keep their bare modifiers, and the new holds come up unbound. |
+| [`ctrl_g_groups_unless_an_old_file_has_the_grid_there`](../../../src/input/shortcuts.rs#L3491) | A fresh install groups on Ctrl+G and finds the perspective grid on Shift+Alt+G; a file from before keeps its grid on Ctrl+G and gets grouping unbound, rather than a clash. |
+| [`a_bad_entry_drops_only_itself`](../../../src/input/shortcuts.rs#L3509) | A bad entry drops only itself. |
+| [`a_key_hold_matches_only_while_down_with_exact_modifiers`](../../../src/input/shortcuts.rs#L3522) | A key hold matches only while down with exact modifiers. |
+| [`hold_actions_never_fire_as_presses`](../../../src/input/shortcuts.rs#L3545) | Hold actions never fire as presses. |
+| [`holding_a_hold_key_does_not_repeat_presses_on_it`](../../../src/input/shortcuts.rs#L3557) | Space held to pan, then Ctrl pressed: Space's auto-repeat now arrives as Ctrl+Space, which must not play and pause on every repeat. |
+| [`the_more_specific_hold_wins`](../../../src/input/shortcuts.rs#L3594) | The more specific hold wins. |
+| [`hold_and_press_on_one_combo_clash`](../../../src/input/shortcuts.rs#L3609) | Hold and press on one combo clash. |
+| [`capturing_shift_alone_binds_it_on_release`](../../../src/input/shortcuts.rs#L3625) | Capturing shift alone binds it on release. |
+| [`selection_modes_are_holds_and_never_fire_as_presses`](../../../src/input/shortcuts.rs#L3656) | Selection modes are holds and never fire as presses. |
+| [`fill_selection_does_not_also_clear`](../../../src/input/shortcuts.rs#L3668) | Shift+Backspace fills; it must not also clear the drawing it just filled, which a loose modifier match would do. |
+| [`the_wheel_defaults_and_its_modifiers`](../../../src/input/shortcuts.rs#L3706) | Out of the box: frames, Shift for drawings, Ctrl zooms, Alt pans the tracks. Two modifiers do nothing. |
+| [`wheel_lines_read_from_the_file`](../../../src/input/shortcuts.rs#L3720) | The wheel lines read in any case, `none` empties a slot, and a slot the file doesn't name keeps its default. |
+| [`a_bad_wheel_line_is_kept_as_written`](../../../src/input/shortcuts.rs#L3733) | A wheel line that doesn't read costs that slot only: its default stands in, and the line stays as written through a save until the slot is set here. |
+| [`a_save_writes_the_wheel_in_place`](../../../src/input/shortcuts.rs#L3749) | A save writes the wheel lines into the file in place: comments and the user's own spelling stay, and a changed slot is rewritten. |
 
 **Test helpers** (used only by the tests above):
 
-- [`press`](../../../src/input/shortcuts.rs#L3353) — What `poll` returns for one frame with `key` pressed under `mods`.
-- [`with_input`](../../../src/input/shortcuts.rs#L3412) — Run one frame of `events` with `mods` held on `ctx`, and read the input.
-- [`key`](../../../src/input/shortcuts.rs#L3435) — Key.
-- [`mods`](../../../src/input/shortcuts.rs#L3706) — Mods.
+- [`press`](../../../src/input/shortcuts.rs#L3340) — What `poll` returns for one frame with `key` pressed under `mods`.
+- [`with_input`](../../../src/input/shortcuts.rs#L3399) — Run one frame of `events` with `mods` held on `ctx`, and read the input.
+- [`key`](../../../src/input/shortcuts.rs#L3422) — Key.
+- [`mods`](../../../src/input/shortcuts.rs#L3693) — Mods.
 
-**Test-only types and constants:** [`NONE`](../../../src/input/shortcuts.rs#L3445), [`CTRL`](../../../src/input/shortcuts.rs#L3446), [`SHIFT`](../../../src/input/shortcuts.rs#L3453)
+**Test-only types and constants:** [`NONE`](../../../src/input/shortcuts.rs#L3432), [`CTRL`](../../../src/input/shortcuts.rs#L3433), [`SHIFT`](../../../src/input/shortcuts.rs#L3440)

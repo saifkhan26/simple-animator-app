@@ -170,6 +170,9 @@ pub struct ExportConfig {
     /// Inclusive frame range, like `ImportRangeState`.
     pub start: usize,
     pub end: usize,
+    /// The timeline's last frame when the range was last offered: whether it
+    /// took in the whole timeline then. See [`ExportConfig::offer_range`].
+    range_last: usize,
     pub mp4: Mp4ExportConfig,
     /// Sprite-sheet columns; `0` = near-square.
     pub sheet_columns: usize,
@@ -194,6 +197,24 @@ pub struct ExportConfig {
 }
 
 impl ExportConfig {
+    /// Ready the range for a timeline whose last frame is `last`. One that
+    /// took in the whole timeline still does, however long that is now; one
+    /// the user narrowed stays, kept on the timeline.
+    pub fn offer_range(&mut self, last: usize) {
+        if self.start == 0 && self.end >= self.range_last {
+            self.end = last;
+        } else {
+            self.start = self.start.min(last);
+            self.end = self.end.clamp(self.start, last);
+        }
+        self.range_last = last;
+    }
+
+    /// Back to the whole timeline, for another project's.
+    fn forget_range(&mut self) {
+        (self.start, self.end, self.range_last) = (0, 0, 0);
+    }
+
     /// How `kind` plays the range, from the options that apply to it.
     pub fn playback(&self, kind: ExportKind) -> crate::io::frame_order::Playback {
         let loops = matches!(kind, ExportKind::Mp4 | ExportKind::PngSequence);
@@ -210,6 +231,7 @@ impl Default for ExportConfig {
             kind: ExportKind::PngSequence,
             start: 0,
             end: 0,
+            range_last: 0,
             mp4: Mp4ExportConfig::default(),
             sheet_columns: 0,
             sheet_padding: 0,
@@ -1315,6 +1337,9 @@ pub struct AppState {
     /// Failed write, shown as a modal until dismissed. Never merely logged — a
     /// silent save that silently failed is how work gets lost.
     pub save_error: Option<String>,
+    /// Failed export, shown as a modal of its own until dismissed: the
+    /// project is fine, so it must not offer to save that instead.
+    pub export_error: Option<String>,
     /// Write in flight on a worker thread. Serialising and compressing a few
     /// hundred MB would otherwise stall the window.
     pub save_job: Option<SaveJob>,
@@ -2052,6 +2077,7 @@ impl AppState {
             project_path: None,
             save_toast: None,
             save_error: None,
+            export_error: None,
             save_job: None,
             saved_key,
             autosave: autosave::Autosave::new(prefs.autosave_minutes),
@@ -2381,6 +2407,7 @@ impl AppState {
             ..Default::default()
         };
         self.show_export = false;
+        self.export_cfg.forget_range();
         self.show_import_range = false;
         self.import_range = None;
         self.layer_xform = false;
@@ -3443,6 +3470,30 @@ impl AppState {
         }
     }
 
+    /// File → Import PNG sequence…: pick a folder and lay its PNGs, one a
+    /// frame, on a new layer at the top.
+    pub fn import_png_sequence(&mut self) {
+        if let Some(dir) = crate::io::png_import::pick_folder() {
+            self.import_png_folder(&dir);
+        }
+    }
+
+    /// [`Self::import_png_sequence`] from `dir`, as one undo step.
+    fn import_png_folder(&mut self, dir: &Path) {
+        match crate::io::png_import::read_folder(dir, self.project.width, self.project.height) {
+            Ok(cells) => self.structural_edit(false, |p| crate::io::png_import::add_as_layer(p, dir, cells)),
+            Err(e) => self.report_failure("Couldn't import the PNG sequence", &e),
+        }
+    }
+
+    /// File → Save PNG (current frame)…: the frame flattened, as exports are.
+    pub fn save_frame_png(&mut self) {
+        let flat = crate::io::composite::flatten_frame(&self.project, self.project.current_frame);
+        if let Err(e) = crate::io::png_save::save_dialog(&flat) {
+            self.report_failure("Couldn't save the PNG", &e);
+        }
+    }
+
     /// File → Import image…: pick a still image and drop it on a new layer
     /// below the active layer, shown on every frame.
     pub fn import_image(&mut self) {
@@ -3451,22 +3502,22 @@ impl AppState {
                 self.import_cells_as_layer("Imported image", vec![canvas], true)
             }
             Ok(None) => {}
-            Err(e) => log::error!("Image import failed: {e:#}"),
+            Err(e) => self.report_failure("Couldn't import the image", &e),
         }
     }
 
     /// Edit → Paste image (Ctrl+V): read an image from the clipboard and drop
     /// it on a new layer at the very bottom of the stack (a background), shown
-    /// on every frame. No-op with a log line when the clipboard holds no image.
+    /// on every frame. Says so when the clipboard holds no image.
     pub fn paste_image_as_background(&mut self) {
         let canvas = match crate::io::image_import::from_clipboard() {
             Ok(Some(c)) => c,
             Ok(None) => {
-                log::info!("Clipboard has no image to paste");
+                self.krita_notice("There is no image on the clipboard to paste.", true);
                 return;
             }
             Err(e) => {
-                log::error!("Paste image failed: {e:#}");
+                self.report_failure("Couldn't paste the image", &e);
                 return;
             }
         };
@@ -3490,12 +3541,9 @@ impl AppState {
         let flat = self.clipboard_frame();
         match crate::io::png_save::copy_to_clipboard(&flat) {
             Ok(()) => {
-                self.save_toast = Some((format!("Copied frame {}", frame + 1), Instant::now() + Self::TOAST_TTL));
+                self.save_toast = Some((format!("Copied frame {frame}"), Instant::now() + Self::TOAST_TTL));
             }
-            Err(e) => {
-                log::error!("Copy frame failed: {e:#}");
-                self.krita_notice(format!("Couldn't copy the frame: {e:#}"), true);
-            }
+            Err(e) => self.report_failure("Couldn't copy the frame", &e),
         }
     }
 
@@ -4789,7 +4837,7 @@ impl AppState {
                 Err(TryRecvError::Empty) => Some(BgJob::FramesDecode { rx, format }),
                 Err(TryRecvError::Disconnected) => {
                     self.bg_label = None;
-                    log::error!("{format} decode worker died");
+                    self.worker_died(&format!("Reading the {format}"));
                     None
                 }
             },
@@ -4802,7 +4850,7 @@ impl AppState {
                 Err(TryRecvError::Empty) => Some(BgJob::VideoProbe { rx, path }),
                 Err(TryRecvError::Disconnected) => {
                     self.bg_label = None;
-                    log::error!("Video probe worker died");
+                    self.worker_died("Reading the video");
                     None
                 }
             },
@@ -4815,7 +4863,7 @@ impl AppState {
                 Err(TryRecvError::Empty) => Some(BgJob::VideoExtract { rx, name }),
                 Err(TryRecvError::Disconnected) => {
                     self.bg_label = None;
-                    log::error!("Video extract worker died");
+                    self.worker_died("Importing the video");
                     None
                 }
             },
@@ -4828,7 +4876,7 @@ impl AppState {
                 Err(TryRecvError::Empty) => Some(BgJob::KraImport(rx)),
                 Err(TryRecvError::Disconnected) => {
                     self.bg_label = None;
-                    log::error!("Krita import worker died");
+                    self.worker_died("Importing from Krita");
                     None
                 }
             },
@@ -4836,16 +4884,15 @@ impl AppState {
                 Ok(res) => {
                     self.bg_label = None;
                     // Exports used to fail into the log only, where nobody saw
-                    // them. Route both outcomes to the same toast / modal the
-                    // project save uses.
+                    // them: both outcomes show.
                     match res {
                         Ok(name) => {
                             self.save_toast = Some((format!("Exported {name}"), Instant::now() + Self::TOAST_TTL));
-                            self.save_error = None;
+                            self.export_error = None;
                         }
                         Err(e) => {
                             log::error!("Export failed: {e:#}");
-                            self.save_error = Some(format!("{e:#}"));
+                            self.export_error = Some(format!("{e:#}"));
                         }
                     }
                     None
@@ -4855,7 +4902,7 @@ impl AppState {
                     self.bg_label = None;
                     let msg = "Export worker died".to_string();
                     log::error!("{msg}");
-                    self.save_error = Some(msg);
+                    self.export_error = Some(msg);
                     None
                 }
             },
@@ -4876,8 +4923,8 @@ impl AppState {
                 });
                 self.show_import_range = true;
             }
-            Ok(_) => log::error!("{format} has no frames"),
-            Err(e) => log::error!("{format} decode failed: {e:#}"),
+            Ok(_) => self.krita_notice(format!("That {format} has no frames to import."), true),
+            Err(e) => self.report_failure(&format!("Couldn't read the {format}"), &e),
         }
     }
 
@@ -4894,15 +4941,15 @@ impl AppState {
                 });
                 self.show_import_range = true;
             }
-            Ok(_) => log::error!("Video has no frames"),
-            Err(e) => log::error!("Video probe failed (is ffmpeg installed?): {e:#}"),
+            Ok(_) => self.krita_notice("That video has no frames to import.", true),
+            Err(e) => self.report_failure("Couldn't read the video", &e),
         }
     }
 
     fn on_video_extracted(&mut self, res: Result<Vec<Canvas>>, name: String) {
         match res {
             Ok(cells) => self.import_cells_as_layer(name, cells, false),
-            Err(e) => log::error!("Video import failed: {e:#}"),
+            Err(e) => self.report_failure("Couldn't import the video", &e),
         }
     }
 
@@ -8259,6 +8306,8 @@ impl AppState {
         self.project.compact_cells();
         self.unstash_grids(path.as_deref());
         self.project_path = path;
+        self.show_export = false;
+        self.export_cfg.forget_range();
         self.save_toast = None;
         self.save_error = None;
         if !self.project.keep_inside_by_default() {
@@ -8894,6 +8943,20 @@ impl AppState {
         let floor = if warn { Self::KRITA_WARN } else { Self::KRITA_NOTE };
         let ttl = floor.max(Duration::from_millis(msg.len() as u64 * 60)).min(Duration::from_secs(15));
         self.krita_toast = Some((msg, warn, Instant::now() + ttl));
+    }
+
+    /// Log that `what` went wrong, and say so on screen: a release build has
+    /// no console, so the log alone tells nobody.
+    fn report_failure(&mut self, what: &str, e: &anyhow::Error) {
+        log::error!("{what}: {e:#}");
+        self.krita_notice(format!("{what}: {e:#}"), true);
+    }
+
+    /// [`Self::report_failure`] for a worker thread that ended without an
+    /// answer: `what` is what it was doing.
+    fn worker_died(&mut self, what: &str) {
+        log::error!("{what}: the worker died");
+        self.krita_notice(format!("{what} stopped unexpectedly."), true);
     }
 
     /// Krita's executable: the remembered or usual location, else ask. What
@@ -14299,6 +14362,164 @@ mod camera_rig_tests {
         st.set_camera_size(Some((640, 360)));
         st.load_project(Project::new(1280, 720, 24.0), None);
         assert_eq!(st.project.output_size(), (1280, 720));
+    }
+}
+
+/// Imports that undo, failures that show on screen, and the range an export
+/// opens on.
+#[cfg(test)]
+mod import_export_tests {
+    use super::*;
+
+    fn state() -> AppState {
+        let mut st = AppState::for_test();
+        st.load_project(Project::new(8, 8, 12.0), None);
+        st
+    }
+
+    /// A fresh folder of `n` solid 8×8 PNGs, the first pixel's red saying
+    /// which frame each is.
+    fn png_folder(tag: &str, n: u8) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("animator-png-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for f in 0..n {
+            let img = image::RgbaImage::from_pixel(8, 8, image::Rgba([10 * (f + 1), 0, 0, 255]));
+            img.save(dir.join(format!("frame_{f:04}.png"))).unwrap();
+        }
+        dir
+    }
+
+    /// The warning on screen, if one is.
+    fn warning(st: &AppState) -> Option<&str> {
+        st.krita_toast.as_ref().filter(|(_, warn, _)| *warn).map(|(m, ..)| m.as_str())
+    }
+
+    /// The layer used to go in with no undo step, so undoing the edit before
+    /// it put back a layer list from before the import, and redo couldn't
+    /// bring the import back.
+    #[test]
+    fn a_png_sequence_import_undoes_and_comes_back() {
+        let mut st = state();
+        st.structural_edit(false, |p| p.add_layer());
+        let dir = png_folder("undo", 3);
+        st.import_png_folder(&dir);
+        let _ = std::fs::remove_dir_all(&dir);
+
+        let landed = |st: &AppState| {
+            let p = &st.project;
+            assert_eq!((p.layers.len(), p.frame_count, p.loop_end), (3, 3, 3));
+            assert!(p.layers[2].name.starts_with("Imported ("), "{}", p.layers[2].name);
+            for f in 0..3 {
+                let id = p.layers[2].exposures[f].expect("a key a frame");
+                assert_eq!(p.cells[id].pixels()[0], 10 * (f as u8 + 1), "frame {f}");
+            }
+        };
+        landed(&st);
+        st.undo();
+        assert_eq!((st.project.layers.len(), st.project.frame_count), (2, 1), "only the import");
+        st.undo();
+        assert_eq!(st.project.layers.len(), 1);
+        st.redo();
+        st.redo();
+        landed(&st);
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_imported_says_so_and_changes_nothing() {
+        let mut st = state();
+        let dir = png_folder("empty", 0);
+        st.import_png_folder(&dir);
+        assert!(warning(&st).unwrap().contains("No PNG files found"), "{:?}", st.krita_toast);
+
+        st.krita_toast = None;
+        std::fs::write(dir.join("broken.png"), b"not a picture").unwrap();
+        st.import_png_folder(&dir);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(warning(&st).unwrap().contains("broken.png"), "{:?}", st.krita_toast);
+        assert_eq!(st.project.layers.len(), 1);
+        assert!(!st.history.can_undo());
+    }
+
+    #[test]
+    fn imports_that_fail_on_a_worker_say_so() {
+        let mut st = state();
+        let said = |st: &mut AppState, what: &str| {
+            let m = warning(st).unwrap_or_else(|| panic!("nothing on screen for {what:?}"));
+            assert!(m.contains(what), "{m}");
+            st.krita_toast = None;
+        };
+        st.on_frames_decoded(Err(anyhow::anyhow!("bad header")), "GIF");
+        said(&mut st, "Couldn't read the GIF: bad header");
+        st.on_frames_decoded(Ok(Vec::new()), "WebP");
+        said(&mut st, "WebP has no frames");
+        st.on_video_probed(Err(anyhow::anyhow!("no ffprobe")), PathBuf::from("a.mp4"));
+        said(&mut st, "Couldn't read the video: no ffprobe");
+        st.on_video_extracted(Err(anyhow::anyhow!("disk full")), "a".into());
+        said(&mut st, "Couldn't import the video: disk full");
+        // A worker gone without an answer.
+        let (tx, rx) = mpsc::channel();
+        drop(tx);
+        st.bg_job = Some(BgJob::FramesDecode { rx, format: "GIF" });
+        st.poll_bg_jobs();
+        said(&mut st, "Reading the GIF stopped unexpectedly");
+        assert!(st.bg_job.is_none() && st.bg_label.is_none());
+    }
+
+    /// Its own message, never the save's: that one offers to save the
+    /// project. And an export that works says nothing of a save that didn't.
+    #[test]
+    fn a_failed_export_is_not_a_failed_save() {
+        let mut st = state();
+        let finish = |st: &mut AppState, res: Result<String>| {
+            let (tx, rx) = mpsc::channel();
+            tx.send(res).unwrap();
+            st.bg_job = Some(BgJob::Export(rx));
+            st.poll_bg_jobs();
+        };
+        finish(&mut st, Err(anyhow::anyhow!("no ffmpeg")));
+        assert_eq!(st.export_error.as_deref(), Some("no ffmpeg"));
+        assert_eq!(st.save_error, None);
+
+        st.save_error = Some("disk full".into());
+        finish(&mut st, Ok("a.gif".into()));
+        assert_eq!(st.export_error, None);
+        assert_eq!(st.save_error.as_deref(), Some("disk full"), "the save still failed");
+    }
+
+    #[test]
+    fn the_export_range_follows_the_timeline_until_it_is_narrowed() {
+        let mut c = ExportConfig::default();
+        let range = |c: &ExportConfig| (c.start, c.end);
+        c.offer_range(23);
+        assert_eq!(range(&c), (0, 23), "the whole timeline at first");
+        c.offer_range(47);
+        assert_eq!(range(&c), (0, 47), "and as it grows");
+        c.offer_range(9);
+        c.offer_range(47);
+        assert_eq!(range(&c), (0, 47), "or shrinks and grows again");
+
+        (c.start, c.end) = (5, 12);
+        c.offer_range(60);
+        assert_eq!(range(&c), (5, 12), "a range picked stays");
+        c.offer_range(8);
+        assert_eq!(range(&c), (5, 8), "kept on the timeline");
+
+        (c.start, c.end) = (0, 0);
+        c.offer_range(8);
+        assert_eq!(range(&c), (0, 0), "the first frame alone is a pick too");
+    }
+
+    #[test]
+    fn another_project_exports_whole_again() {
+        let mut st = state();
+        st.export_cfg.offer_range(23);
+        (st.export_cfg.start, st.export_cfg.end) = (5, 12);
+        st.show_export = true;
+        st.load_project(Project::new(8, 8, 12.0), None);
+        assert!(!st.show_export, "it was for the project gone");
+        st.export_cfg.offer_range(99);
+        assert_eq!((st.export_cfg.start, st.export_cfg.end), (0, 99));
     }
 }
 

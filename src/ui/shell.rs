@@ -22,7 +22,6 @@ use crate::input::button_drag::{self, ButtonDrag};
 use crate::input::shortcuts::{Action, Clash};
 use crate::input::tablet::PenPacket;
 use crate::io::frame_order::shot_len;
-use crate::io::{composite, png_import, png_save};
 use crate::timeline::onion::{OnionConfig, OnionDirection, OnionStep, ONION_RANGE};
 use crate::app::symmetry::{SymGrab, SymmetrizeDir};
 use crate::tools::fill;
@@ -179,6 +178,7 @@ pub fn draw(state: &mut AppState, ctx: &egui::Context) {
     recovery_dialog(state, ctx);
     unsaved_dialog(state, ctx);
     save_error_dialog(state, ctx);
+    export_error_dialog(state, ctx);
     save_toast(state, ctx);
     krita_toast(state, ctx);
     blender_progress(state, ctx);
@@ -2545,7 +2545,7 @@ fn timeline_content(state: &mut AppState, ctx: &egui::Context, ui: &mut egui::Ui
         let right = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.add(
                 egui::DragValue::new(&mut state.project.fps)
-                    .range(1.0..=60.0)
+                    .range(FPS_RANGE)
                     .speed(0.1)
                     .max_decimals(1)
                     .suffix(" fps"),
@@ -3261,11 +3261,12 @@ fn mini_timeline_window(state: &mut AppState, ctx: &egui::Context) {
                 // The bar sits centred, so anything that changes its width
                 // moves every button on it. The counter gets a slot wide
                 // enough for four-digit counts, the name below a fixed one.
+                // Frames count from 0, as on the Timeline's ruler.
                 let n = state.project.frame_count.max(1);
                 let digits = n.to_string().len().max(4);
                 let counter = egui::RichText::new(format!(
                     "{:>digits$} / {n:<digits$}",
-                    state.project.current_frame + 1
+                    state.project.current_frame
                 ))
                 .monospace()
                 .color(theme::text());
@@ -11226,10 +11227,7 @@ fn title_menu(state: &mut AppState, ctx: &egui::Context, ui: &mut egui::Ui) {
             ))
             .clicked()
         {
-            let flat = composite::flatten_frame(&state.project, state.project.current_frame);
-            if let Err(e) = png_save::save_dialog(&flat) {
-                log::error!("Save failed: {e:#}");
-            }
+            state.save_frame_png();
             ui.close_menu();
         }
         let copy_label = format!("Copy frame to clipboard    {}", combo_text(state, Action::CopyFrame));
@@ -11265,9 +11263,7 @@ fn title_menu(state: &mut AppState, ctx: &egui::Context, ui: &mut egui::Ui) {
             ))
             .clicked()
         {
-            if let Err(e) = png_import::import_dialog(&mut state.project) {
-                log::error!("PNG import failed: {e:#}");
-            }
+            state.import_png_sequence();
             ui.close_menu();
         }
         if ui
@@ -11377,6 +11373,11 @@ const SIZE_PRESETS: [(&str, u32, u32); 6] = [
 /// texture a GPU takes.
 const MAX_SIDE: u32 = 16384;
 
+/// The speeds a project plays at. New project and the Timeline share it: a
+/// field clamps the value it shows, so a narrower one would slow a project
+/// down just by being drawn.
+const FPS_RANGE: std::ops::RangeInclusive<f32> = 1.0..=120.0;
+
 /// Landscape / Portrait over a size, swapping the two when the other one is
 /// picked. Returns whether it did.
 ///
@@ -11464,7 +11465,7 @@ fn new_project_dialog(state: &mut AppState, ctx: &egui::Context) {
                 ui.label("FPS:");
                 ui.add(
                     egui::DragValue::new(&mut state.new_project_cfg.fps)
-                        .range(1.0..=120.0)
+                        .range(FPS_RANGE)
                         .speed(0.5),
                 );
             });
@@ -11662,16 +11663,11 @@ fn new_project_dialog(state: &mut AppState, ctx: &egui::Context) {
     }
 }
 
-/// Open the shared export dialog for `kind`, defaulting the range to the whole
-/// timeline the first time it is used on this project.
+/// Open the shared export dialog for `kind`, on the whole timeline unless the
+/// user narrowed the range on this project.
 fn open_export(state: &mut AppState, kind: ExportKind) {
-    let last = state.project.frame_count.saturating_sub(1);
     state.export_cfg.kind = kind;
-    state.export_cfg.start = state.export_cfg.start.min(last);
-    state.export_cfg.end = state.export_cfg.end.clamp(state.export_cfg.start, last);
-    if state.export_cfg.end == 0 {
-        state.export_cfg.end = last;
-    }
+    state.export_cfg.offer_range(state.project.frame_count.saturating_sub(1));
     state.show_export = true;
 }
 
@@ -12919,27 +12915,10 @@ fn save_error_dialog(state: &mut AppState, ctx: &egui::Context) {
     let Some(msg) = state.save_error.clone() else {
         return;
     };
-    let mut dismiss = false;
     let mut save_as = false;
-
-    egui::Window::new(theme::icon_text(ic::WARNING, "Save failed"))
-        .collapsible(false)
-        .resizable(false)
-        .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-        .frame(floating_frame())
-        .show(ctx, |ui| {
-            ui.set_max_width(420.0);
-            ui.label(egui::RichText::new(&msg).color(theme::text()));
-            ui.add_space(10.0);
-            ui.horizontal(|ui| {
-                if ui.button("Save As…").clicked() {
-                    save_as = true;
-                }
-                if ui.button("OK").clicked() {
-                    dismiss = true;
-                }
-            });
-        });
+    let dismiss = error_window(ctx, "Save failed", &msg, |ui| {
+        save_as = ui.button("Save As…").clicked();
+    });
 
     // Resolve outside the closure so `state` isn't borrowed twice.
     if save_as {
@@ -12948,6 +12927,38 @@ fn save_error_dialog(state: &mut AppState, ctx: &egui::Context) {
     } else if dismiss {
         state.save_error = None;
     }
+}
+
+/// An export that failed. Not [`save_error_dialog`], whose Save As would
+/// save the project rather than export it.
+fn export_error_dialog(state: &mut AppState, ctx: &egui::Context) {
+    let Some(msg) = state.export_error.clone() else {
+        return;
+    };
+    if error_window(ctx, "Export failed", &msg, |_| {}) {
+        state.export_error = None;
+    }
+}
+
+/// A centred window saying what failed and why, up until it is answered:
+/// whatever buttons `more` adds, then OK. Whether OK was clicked.
+fn error_window(ctx: &egui::Context, title: &str, msg: &str, more: impl FnOnce(&mut egui::Ui)) -> bool {
+    let mut ok = false;
+    egui::Window::new(theme::icon_text(ic::WARNING, title))
+        .collapsible(false)
+        .resizable(false)
+        .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+        .frame(floating_frame())
+        .show(ctx, |ui| {
+            ui.set_max_width(420.0);
+            ui.label(egui::RichText::new(msg).color(theme::text()));
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                more(ui);
+                ok = ui.button("OK").clicked();
+            });
+        });
+    ok
 }
 
 fn busy_overlay(ctx: &egui::Context, label: &str) {
@@ -15494,6 +15505,16 @@ mod timeline_panel_tests {
         (state, ctx)
     }
 
+    /// New project offers up to 120 fps; the Timeline's field, clamping what
+    /// it shows, used to bring that down to 60 by being drawn.
+    #[test]
+    fn the_fps_field_leaves_a_fast_project_alone() {
+        let (mut state, ctx) = setup();
+        state.project.fps = 120.0;
+        frame(&ctx, &mut state, vec![]);
+        assert_eq!(state.project.fps, 120.0);
+    }
+
     #[test]
     fn dragging_a_side_edge_keeps_the_height() {
         let (mut state, ctx) = setup();
@@ -15807,6 +15828,9 @@ mod layers_panel_tests {
             shapes = frame(&ctx, &mut state, vec![]);
         }
         assert!(painted(&shapes, &format!("{} Charlie", ic::STACK)));
+        // Frames count from 0, as on the Timeline's ruler.
+        let counter = format!("{:>4} / {:<4}", state.project.current_frame, state.project.frame_count);
+        assert!(painted(&shapes, &counter), "{counter:?}");
         state.dispatch(Action::LayerSelectBelow);
         state.project.layers[1].name = "A name far too long for the bar".into();
         shapes = frame(&ctx, &mut state, vec![]);
@@ -17103,16 +17127,14 @@ mod shortcut_clash_tests {
             .any(|s| matches!(s, egui::Shape::Circle(c) if c.fill == theme::warn() && c.radius == 3.0))
     }
 
-    /// Settings open on the defaults, minus their known F clashes. The test
-    /// state loads the user's own shortcuts file, so pin the map here.
+    /// Settings open on the defaults. The test state loads the user's own
+    /// shortcuts file, so pin the map here.
     fn setup() -> (AppState, egui::Context) {
         let mut state = AppState::for_test();
         state.show_panels = true;
         state.show_settings = true;
         state.settings_tab = crate::app::SettingsTab::Keys;
         state.shortcuts = ShortcutMap::default();
-        state.shortcuts.set(Action::FlipHorizontal, KeyCombo::plain(egui::Key::Num9));
-        state.shortcuts.set(Action::FlipVertical, KeyCombo::plain(egui::Key::Num8));
         let ctx = egui::Context::default();
         crate::ui::theme::install(&ctx);
         (state, ctx)

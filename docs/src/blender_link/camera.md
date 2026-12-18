@@ -1,6 +1,6 @@
 # `src/blender_link/camera.rs` — Blender's camera turned into a floor grid
 
-> **Source:** [src/blender_link/camera.rs](../../../src/blender_link/camera.rs) · **Module:** `crate::blender_link::camera` · **Size:** 470 lines · Line links as of commit `82d81b9`
+> **Source:** [src/blender_link/camera.rs](../../../src/blender_link/camera.rs) · **Module:** `crate::blender_link::camera` · **Size:** 470 lines · Line links as of commit `119096d`
 
 ## What this file is for
 

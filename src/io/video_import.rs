@@ -173,8 +173,9 @@ pub fn extract_frames(path: &Path, start: usize, end: usize) -> Result<Vec<Canva
     let select = format!("select=between(n\\,{start}\\,{end})");
     let out_pat = tmp.join("f_%06d.png");
 
+    // Errors only: what it prints is shown to the user when this fails.
     let out = cmd("ffmpeg")
-        .arg("-i")
+        .args(["-v", "error", "-i"])
         .arg(path)
         .args(["-vf", &select, "-vsync", "0"])
         .arg(&out_pat)

@@ -1,24 +1,23 @@
 //! Import a PNG sequence from a folder into the project as a new layer.
 //! Follows the same pattern as `png_seq` export but in reverse.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
 use crate::doc::canvas::Canvas;
 use crate::doc::project::Project;
 
-pub fn import_dialog(project: &mut Project) -> Result<()> {
-    let Some(dir) = rfd::FileDialog::new()
+/// Ask for the folder to import. `None` when the picker is cancelled.
+pub fn pick_folder() -> Option<PathBuf> {
+    rfd::FileDialog::new()
         .set_title("Choose folder with PNG sequence")
         .pick_folder()
-    else {
-        return Ok(());
-    };
-    import_from(project, &dir)
 }
 
-pub fn import_from(project: &mut Project, dir: &PathBuf) -> Result<()> {
+/// Every PNG in `dir`, in file-name order, sized to `project_w`×`project_h`.
+/// Touches no project, so a folder that can't be read changes nothing.
+pub fn read_folder(dir: &Path, project_w: u32, project_h: u32) -> Result<Vec<Canvas>> {
     let mut entries: Vec<_> = std::fs::read_dir(dir)
         .with_context(|| format!("reading {dir:?}"))?
         .filter_map(|e| e.ok())
@@ -34,9 +33,6 @@ pub fn import_from(project: &mut Project, dir: &PathBuf) -> Result<()> {
     if entries.is_empty() {
         anyhow::bail!("No PNG files found in {:?}", dir);
     }
-
-    let project_w = project.width;
-    let project_h = project.height;
 
     let mut imported_cells: Vec<Canvas> = Vec::with_capacity(entries.len());
 
@@ -64,22 +60,14 @@ pub fn import_from(project: &mut Project, dir: &PathBuf) -> Result<()> {
 
         imported_cells.push(Canvas::from_pixels(project_w, project_h, pixels));
     }
+    Ok(imported_cells)
+}
 
-    let needed_frames = imported_cells.len();
-
-    // Extend project frame count if the sequence is longer than the current
-    // timeline. We append silent exposures instead of calling add_frame() so
-    // the edit cursor is not disturbed.
-    if needed_frames > project.frame_count {
-        let extra = needed_frames - project.frame_count;
-        for _ in 0..extra {
-            for layer in &mut project.layers {
-                layer.exposures.push(None);
-            }
-        }
-        project.frame_count = needed_frames;
-        project.loop_end = needed_frames;
-    }
+/// Lay `cells`, one a frame from frame 0, on a new layer at the top named
+/// after `dir`, growing the timeline to fit them.
+pub fn add_as_layer(project: &mut Project, dir: &Path, cells: Vec<Canvas>) {
+    let needed_frames = cells.len();
+    project.ensure_frame_count(needed_frames);
 
     // Create a new layer at the top, already sized to the full frame count.
     let layer_idx = project.layers.len();
@@ -93,7 +81,7 @@ pub fn import_from(project: &mut Project, dir: &PathBuf) -> Result<()> {
     }
 
     // Key each imported cell into the new layer.
-    for (i, canvas) in imported_cells.into_iter().enumerate() {
+    for (i, canvas) in cells.into_iter().enumerate() {
         let cell_id = project.cells.len();
         project.cells.push(canvas.into());
         project.layers[layer_idx].set_key(i, cell_id);
@@ -108,5 +96,4 @@ pub fn import_from(project: &mut Project, dir: &PathBuf) -> Result<()> {
         dir.display(),
         project.layers[layer_idx].name,
     );
-    Ok(())
 }
