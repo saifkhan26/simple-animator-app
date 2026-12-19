@@ -1,6 +1,6 @@
 # `src/io/fit.rs` — fit an image inside the canvas, centred, without stretching
 
-> **Source:** [src/io/fit.rs](../../../src/io/fit.rs) · **Module:** `crate::io::fit` · **Size:** 40 lines · Line links as of commit `119096d`
+> **Source:** [src/io/fit.rs](../../../src/io/fit.rs) · **Module:** `crate::io::fit` · **Size:** 40 lines · Line links as of commit `a106d60`
 
 ## What this file is for
 

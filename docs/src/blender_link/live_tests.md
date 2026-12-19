@@ -1,6 +1,6 @@
 # `src/blender_link/live_tests.rs` — the link tested against a real Blender
 
-> **Source:** [src/blender_link/live_tests.rs](../../../src/blender_link/live_tests.rs) · **Module:** `crate::blender_link::live_tests` · **Size:** 486 lines · Line links as of commit `119096d`
+> **Source:** [src/blender_link/live_tests.rs](../../../src/blender_link/live_tests.rs) · **Module:** `crate::blender_link::live_tests` · **Size:** 486 lines · Line links as of commit `a106d60`
 
 ## What this file is for
 

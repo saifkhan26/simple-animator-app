@@ -1,6 +1,6 @@
 # `src/tools/guides.rs` — snapping strokes to guides
 
-> **Source:** [src/tools/guides.rs](../../../src/tools/guides.rs) · **Module:** `crate::tools::guides` · **Size:** 1358 lines · Line links as of commit `119096d`
+> **Source:** [src/tools/guides.rs](../../../src/tools/guides.rs) · **Module:** `crate::tools::guides` · **Size:** 1358 lines · Line links as of commit `a106d60`
 
 ## What this file is for
 

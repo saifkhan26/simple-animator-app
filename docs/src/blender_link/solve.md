@@ -1,6 +1,6 @@
 # `src/blender_link/solve.rs` — a floor grid turned into the camera that sees it so
 
-> **Source:** [src/blender_link/solve.rs](../../../src/blender_link/solve.rs) · **Module:** `crate::blender_link::solve` · **Size:** 415 lines · Line links as of commit `119096d`
+> **Source:** [src/blender_link/solve.rs](../../../src/blender_link/solve.rs) · **Module:** `crate::blender_link::solve` · **Size:** 415 lines · Line links as of commit `a106d60`
 
 ## What this file is for
 

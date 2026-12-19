@@ -1,6 +1,6 @@
 # `src/doc/layer.rs` — one layer of the animation
 
-> **Source:** [src/doc/layer.rs](../../../src/doc/layer.rs) · **Module:** `crate::doc::layer` · **Size:** 463 lines · Line links as of commit `119096d`
+> **Source:** [src/doc/layer.rs](../../../src/doc/layer.rs) · **Module:** `crate::doc::layer` · **Size:** 463 lines · Line links as of commit `a106d60`
 
 ## What this file is for
 

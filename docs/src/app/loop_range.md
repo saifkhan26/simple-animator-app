@@ -1,6 +1,6 @@
 # `src/app/loop_range.rs` — the part of the timeline playback goes round
 
-> **Source:** [src/app/loop_range.rs](../../../src/app/loop_range.rs) · **Module:** `crate::app::loop_range` · **Size:** 171 lines · Line links as of commit `119096d`
+> **Source:** [src/app/loop_range.rs](../../../src/app/loop_range.rs) · **Module:** `crate::app::loop_range` · **Size:** 171 lines · Line links as of commit `a106d60`
 
 ## What this file is for
 

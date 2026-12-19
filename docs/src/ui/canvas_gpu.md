@@ -1,6 +1,6 @@
 # `src/ui/canvas_gpu.rs` — drawing the canvas on the GPU
 
-> **Source:** [src/ui/canvas_gpu.rs](../../../src/ui/canvas_gpu.rs) · **Module:** `crate::ui::canvas_gpu` · **Size:** 1337 lines · Line links as of commit `119096d`
+> **Source:** [src/ui/canvas_gpu.rs](../../../src/ui/canvas_gpu.rs) · **Module:** `crate::ui::canvas_gpu` · **Size:** 1388 lines · Line links as of commit `a106d60`
 
 ## What this file is for
 
@@ -150,12 +150,13 @@ The art stack: the canvas's artwork drawn into a texture of its own, layer by la
 |---|---|---|
 | `shared` | `Arc<Shared>` | The quads' pipeline resources: the uniform buffer and texture layouts it reuses. |
 | `normal` | `wgpu::RenderPipeline` | A Normal layer, premultiplied over, into the stack. |
-| `blends` | `Vec<(BlendMode, wgpu::RenderPipeline)>` | Every other mode: written, not blended, from the layer and a copy of what is under it. |
+| `blends` | `Mutex<Vec<(BlendMode, Option<Arc<wgpu::RenderPipeline>>)>>` | Every other mode: written, not blended, from the layer and a copy of what is under it. |
+| `blend_layout` | `wgpu::PipelineLayout` | The layout those pipelines share. |
 | `blit` | `wgpu::RenderPipeline` | The finished stack onto the window, as a quad is laid on it. |
 | `target` | `Mutex<Option<Target>>` | The textures, made at the window's size on first use. |
 
 ### `struct Target`
-[src/ui/canvas_gpu.rs:301](../../../src/ui/canvas_gpu.rs#L301)
+[src/ui/canvas_gpu.rs:305](../../../src/ui/canvas_gpu.rs#L305)
 
 The stack's two screen-sized textures: the art so far, and a copy of the part of it under the layer being blended.
 
@@ -169,18 +170,18 @@ The stack's two screen-sized textures: the art so far, and a copy of the part of
 | `backdrop_group` | `wgpu::BindGroup` | `backdrop` bound for the blend shader. |
 
 ### `struct StackDraw`
-[src/ui/canvas_gpu.rs:495](../../../src/ui/canvas_gpu.rs#L495)
+[src/ui/canvas_gpu.rs:532](../../../src/ui/canvas_gpu.rs#L532)
 
 One frame's art stack on its way to the GPU: its draws, each bound, and the quad that lays the result on the window.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `stack` | `Arc<Stack>` | The pipelines and textures. |
-| `draws` | `Vec<(BlendMode, [Pos2; 4], Quad)>` | Each item's mode, corners and bound quad, bottom first. |
+| `draws` | `Vec<(Option<Arc<wgpu::RenderPipeline>>, [Pos2; 4], Quad)>` | Each item's blend pipeline (`None` draws as Normal), corners and bound quad, bottom first. |
 | `blit` | `wgpu::Buffer` | Vertices of the quad that lays the finished stack on the window: the canvas's clip rect. |
 
 ### `struct CanvasGpu`
-[src/ui/canvas_gpu.rs:638](../../../src/ui/canvas_gpu.rs#L638)
+[src/ui/canvas_gpu.rs:673](../../../src/ui/canvas_gpu.rs#L673)
 
 The canvas renderer: the real GPU pipeline, or a recorder in tests.
 
@@ -189,7 +190,7 @@ The canvas renderer: the real GPU pipeline, or a recorder in tests.
 | `0` | `Kind` |  |
 
 ### `enum Kind`
-[src/ui/canvas_gpu.rs:640](../../../src/ui/canvas_gpu.rs#L640)
+[src/ui/canvas_gpu.rs:675](../../../src/ui/canvas_gpu.rs#L675)
 
 What a `CanvasGpu` really is: the GPU pipeline, or a recorder for tests.
 
@@ -199,7 +200,7 @@ What a `CanvasGpu` really is: the GPU pipeline, or a recorder for tests.
 | `Recording` | Records what it would draw instead, for headless tests. |
 
 ### `struct RecordedStack`
-[src/ui/canvas_gpu.rs:728](../../../src/ui/canvas_gpu.rs#L728)
+[src/ui/canvas_gpu.rs:763](../../../src/ui/canvas_gpu.rs#L763)
 
 What a recording `CanvasGpu` was asked to draw as an art stack.
 
@@ -208,7 +209,7 @@ What a recording `CanvasGpu` was asked to draw as an art stack.
 | `items` | `Vec<StackItem>` | The items, bottom first. |
 
 ### `struct Recorded`
-[src/ui/canvas_gpu.rs:736](../../../src/ui/canvas_gpu.rs#L736)
+[src/ui/canvas_gpu.rs:771](../../../src/ui/canvas_gpu.rs#L771)
 
 What a recording `CanvasGpu` was asked to draw.
 
@@ -284,19 +285,55 @@ fn paint(&self, info: PaintCallbackInfo, pass: &mut wgpu::RenderPass<'static>, _
 Inside egui's render pass: sets the pipeline, binds uniforms and the texture, the vertex buffer, and draws the 6
 vertices.
 
+## Free functions
+
+### `stack_module`
+[src/ui/canvas_gpu.rs:318](../../../src/ui/canvas_gpu.rs#L318)
+
+```rust
+fn stack_module(device: &wgpu::Device, mode: BlendMode) -> wgpu::ShaderModule
+```
+
+The stack's shader in `mode`: canvas_gpu.wgsl with canvas_blend.wgsl after it, told its mode in a constant.
+
+### `stack_pipeline`
+[src/ui/canvas_gpu.rs:333](../../../src/ui/canvas_gpu.rs#L333)
+
+```rust
+fn stack_pipeline(
+    device: &wgpu::Device,
+    module: &wgpu::ShaderModule,
+    layout: &wgpu::PipelineLayout,
+    entry: &str,
+    format: wgpu::TextureFormat,
+    blend: Option<wgpu::BlendState>,
+) -> wgpu::RenderPipeline
+```
+
+A pipeline of the stack's: `entry` of `module`, drawing quads into a texture of `format`.
+
 ## `impl Stack`
 
 ### `Stack::new`
-[src/ui/canvas_gpu.rs:316](../../../src/ui/canvas_gpu.rs#L316)
+[src/ui/canvas_gpu.rs:387](../../../src/ui/canvas_gpu.rs#L387)
 
 ```rust
 pub(crate) fn new(device: &wgpu::Device, format: wgpu::TextureFormat, shared: &Arc<Shared>) -> Self
 ```
 
-The pipelines, for a window of `format`. The shader is canvas_gpu.wgsl with canvas_blend.wgsl after it, one module per blend mode, each told its mode in a constant.
+The pipelines every stack needs, for a window of `format`. A blend mode's own comes from `Stack::blend`, on its first use.
+
+### `Stack::blend`
+[src/ui/canvas_gpu.rs:430](../../../src/ui/canvas_gpu.rs#L430)
+
+```rust
+fn blend(&self, device: &wgpu::Device, mode: BlendMode) -> Option<Arc<wgpu::RenderPipeline>>
+```
+
+The pipeline that draws `mode`, built the first time it is asked for. `None` for Normal, and for a mode the GPU refuses, which then shows as Normal: never a panic, and said once in the log.
 
 ### `Stack::draw`
-[src/ui/canvas_gpu.rs:420](../../../src/ui/canvas_gpu.rs#L420)
+[src/ui/canvas_gpu.rs:454](../../../src/ui/canvas_gpu.rs#L454)
 
 ```rust
 fn draw(
@@ -311,7 +348,7 @@ fn draw(
 `items`, bottom first, as one shape clipped to `clip`. An item whose texture egui doesn't have is left out, as a quad would be.
 
 ### `Stack::target`
-[src/ui/canvas_gpu.rs:445](../../../src/ui/canvas_gpu.rs#L445)
+[src/ui/canvas_gpu.rs:482](../../../src/ui/canvas_gpu.rs#L482)
 
 ```rust
 fn target<'a>(&self, device: &wgpu::Device, slot: &'a mut Option<Target>, size: [u32; 2]) -> &'a Target
@@ -322,7 +359,7 @@ The textures at `size`, made or remade to fit.
 ## Free functions
 
 ### `reach`
-[src/ui/canvas_gpu.rs:503](../../../src/ui/canvas_gpu.rs#L503)
+[src/ui/canvas_gpu.rs:541](../../../src/ui/canvas_gpu.rs#L541)
 
 ```rust
 fn reach(corners: &[Pos2; 4], ppp: f32, size: [u32; 2]) -> Option<([u32; 2], [u32; 2])>
@@ -331,7 +368,7 @@ fn reach(corners: &[Pos2; 4], ppp: f32, size: [u32; 2]) -> Option<([u32; 2], [u3
 Pixels of a `size` screen that a quad at `corners` (in points) can touch, with a pixel to spare, as an origin and an extent. `None` when off screen.
 
 ### `art_pass`
-[src/ui/canvas_gpu.rs:518](../../../src/ui/canvas_gpu.rs#L518)
+[src/ui/canvas_gpu.rs:556](../../../src/ui/canvas_gpu.rs#L556)
 
 ```rust
 fn art_pass(encoder: &mut wgpu::CommandEncoder, view: &wgpu::TextureView, clear: bool) -> wgpu::RenderPass<'static>
@@ -342,7 +379,7 @@ A pass drawing into the art texture, cleared first or carrying on.
 ## `impl CallbackTrait for StackDraw`
 
 ### `StackDraw::prepare`
-[src/ui/canvas_gpu.rs:542](../../../src/ui/canvas_gpu.rs#L542)
+[src/ui/canvas_gpu.rs:580](../../../src/ui/canvas_gpu.rs#L580)
 
 ```rust
 fn prepare(
@@ -358,7 +395,7 @@ fn prepare(
 Records the stack before egui's pass: writes the uniforms, makes the textures at the window's size if needed, clears the art texture and draws each item into it — a Normal one with premultiplied over, any other by copying the pixels under it into the backdrop texture and writing the blend shader's result.
 
 ### `StackDraw::paint`
-[src/ui/canvas_gpu.rs:621](../../../src/ui/canvas_gpu.rs#L621)
+[src/ui/canvas_gpu.rs:656](../../../src/ui/canvas_gpu.rs#L656)
 
 ```rust
 fn paint(&self, info: PaintCallbackInfo, pass: &mut wgpu::RenderPass<'static>, _resources: &CallbackResources)
@@ -369,7 +406,7 @@ Lays the finished art texture on the window over the canvas's clip rect, as egui
 ## `impl CanvasGpu`
 
 ### `CanvasGpu::new`
-[src/ui/canvas_gpu.rs:657](../../../src/ui/canvas_gpu.rs#L657)
+[src/ui/canvas_gpu.rs:692](../../../src/ui/canvas_gpu.rs#L692)
 
 ```rust
 pub fn new(rs: &RenderState) -> Option<Self>
@@ -378,7 +415,7 @@ pub fn new(rs: &RenderState) -> Option<Self>
 The pipeline for eframe's window, or `None` if the GPU refuses it — then the canvas draws through egui as it always has. Never a panic: a release build aborts on one.
 
 ### `CanvasGpu::recording`
-[src/ui/canvas_gpu.rs:685](../../../src/ui/canvas_gpu.rs#L685)
+[src/ui/canvas_gpu.rs:720](../../../src/ui/canvas_gpu.rs#L720)
 
 ```rust
 pub fn recording() -> Self
@@ -387,7 +424,7 @@ pub fn recording() -> Self
 A recorder for headless tests (records quads instead of drawing).
 
 ### `CanvasGpu::quad`
-[src/ui/canvas_gpu.rs:691](../../../src/ui/canvas_gpu.rs#L691)
+[src/ui/canvas_gpu.rs:726](../../../src/ui/canvas_gpu.rs#L726)
 
 ```rust
 pub fn quad(&self, clip: Rect, tex: TextureId, corners: [Pos2; 4], tint: Color32) -> Option<Shape>
@@ -398,7 +435,7 @@ pub fn quad(&self, clip: Rect, tex: TextureId, corners: [Pos2; 4], tint: Color32
 ## `impl CanvasGpu`
 
 ### `CanvasGpu::stack`
-[src/ui/canvas_gpu.rs:710](../../../src/ui/canvas_gpu.rs#L710)
+[src/ui/canvas_gpu.rs:745](../../../src/ui/canvas_gpu.rs#L745)
 
 ```rust
 pub fn stack(&self, clip: Rect, items: &[StackItem]) -> Option<Shape>
@@ -414,37 +451,38 @@ Run with `cargo test ui::canvas_gpu::tests` · 10 tests
 
 | Test | What it checks |
 |---|---|
-| [`a_stack_of_normal_layers_matches_the_quads`](../../../src/ui/canvas_gpu.rs#L1049) | Normal layers through the stack look as they do drawn straight onto the window, to within the dithering's last level. |
-| [`each_blend_mode_matches_the_cpu`](../../../src/ui/canvas_gpu.rs#L1067) | Every mode on the GPU comes out as the CPU — export, merged groups — works it out, over solid and soft pixels alike. |
-| [`the_paper_takes_no_part_in_a_blend`](../../../src/ui/canvas_gpu.rs#L1094) | A blend mixes with the art, never the paper: over bare paper a Multiply layer looks just as a Normal one does. |
-| [`a_blend_leaves_the_art_beside_it_alone`](../../../src/ui/canvas_gpu.rs#L1108) | A blended layer only touches the pixels under it: art beside it stays as it was. |
-| [`perf_cell_upload`](../../../src/ui/canvas_gpu.rs#L1194) | What a cell upload costs on this machine's GPU, through egui's own renderer, until the GPU has it: a whole 2160×3840 drawing made new (a live stroke outgrowing its texture), the same re-sent into its handle, and a stroke-sized patch. Not a pass/fail test — run it for the numbers: `cargo test --release perf_cell_upload -- --ignored --nocapture` |
-| [`matches_egui_at_texel_centres`](../../../src/ui/canvas_gpu.rs#L1231) | At 1:1 on whole pixels every sample is a texel centre, where the two pipelines must agree: the canvas at 100% looks exactly as it did. |
-| [`dark_ink_matches_egui_when_zoomed`](../../../src/ui/canvas_gpu.rs#L1252) | Dark ink barely showed the fault, so zoomed and turned it must look as it did: on the reference, and no further from egui's old pixels than egui's own error on this ink (3.5 levels at most, measured on an RTX 2060) plus one for rounding. |
-| [`light_ink_has_no_rim_at_any_zoom`](../../../src/ui/canvas_gpu.rs#L1275) | The report: light ink over paper, between texels. egui's path comes out well above what the texels allow — the white rim — and ours sits on the gamma-space reference at every zoom and turn. |
-| [`clip_rect_is_kept`](../../../src/ui/canvas_gpu.rs#L1296) | Nothing lands outside egui's clip rect, though the viewport is reset. |
-| [`keeps_paint_order_with_meshes`](../../../src/ui/canvas_gpu.rs#L1321) | Callbacks keep their place among egui's meshes: one painted after a quad covers it, and the quad covers one painted before. |
+| [`a_stack_of_normal_layers_matches_the_quads`](../../../src/ui/canvas_gpu.rs#L1084) | Normal layers through the stack look as they do drawn straight onto the window, to within the dithering's last level. |
+| [`each_blend_mode_matches_the_cpu`](../../../src/ui/canvas_gpu.rs#L1102) | Every mode on the GPU comes out as the CPU — export, merged groups — works it out, over solid and soft pixels alike. |
+| [`the_paper_takes_no_part_in_a_blend`](../../../src/ui/canvas_gpu.rs#L1145) | A blend mixes with the art, never the paper: over bare paper a Multiply layer looks just as a Normal one does. |
+| [`a_blend_leaves_the_art_beside_it_alone`](../../../src/ui/canvas_gpu.rs#L1159) | A blended layer only touches the pixels under it: art beside it stays as it was. |
+| [`perf_cell_upload`](../../../src/ui/canvas_gpu.rs#L1245) | What a cell upload costs on this machine's GPU, through egui's own renderer, until the GPU has it: a whole 2160×3840 drawing made new (a live stroke outgrowing its texture), the same re-sent into its handle, and a stroke-sized patch. Not a pass/fail test — run it for the numbers: `cargo test --release perf_cell_upload -- --ignored --nocapture` |
+| [`matches_egui_at_texel_centres`](../../../src/ui/canvas_gpu.rs#L1282) | At 1:1 on whole pixels every sample is a texel centre, where the two pipelines must agree: the canvas at 100% looks exactly as it did. |
+| [`dark_ink_matches_egui_when_zoomed`](../../../src/ui/canvas_gpu.rs#L1303) | Dark ink barely showed the fault, so zoomed and turned it must look as it did: on the reference, and no further from egui's old pixels than egui's own error on this ink (3.5 levels at most, measured on an RTX 2060) plus one for rounding. |
+| [`light_ink_has_no_rim_at_any_zoom`](../../../src/ui/canvas_gpu.rs#L1326) | The report: light ink over paper, between texels. egui's path comes out well above what the texels allow — the white rim — and ours sits on the gamma-space reference at every zoom and turn. |
+| [`clip_rect_is_kept`](../../../src/ui/canvas_gpu.rs#L1347) | Nothing lands outside egui's clip rect, though the viewport is reset. |
+| [`keeps_paint_order_with_meshes`](../../../src/ui/canvas_gpu.rs#L1372) | Callbacks keep their place among egui's meshes: one painted after a quad covers it, and the quad covers one painted before. |
 
 **Test helpers** (used only by the tests above):
 
-- [`gpu`](../../../src/ui/canvas_gpu.rs#L772) — Gpu.
-- [`upload`](../../../src/ui/canvas_gpu.rs#L800) — A straight-alpha image uploaded the way the app uploads a cell.
-- [`image`](../../../src/ui/canvas_gpu.rs#L809) — Image.
-- [`band`](../../../src/ui/canvas_gpu.rs#L819) — A 16×8 band of `ink`: transparent above and below and at both ends, a partly covered row on each side, solid in the middle — hard and soft edges, both ways.
-- [`speckle`](../../../src/ui/canvas_gpu.rs#L832) — 16×8 of seeded noise: a third clear, a third solid, a third between.
-- [`placed`](../../../src/ui/canvas_gpu.rs#L855) — The corners of `size` texels scaled by `zoom` and turned `deg` about the centre of the screen.
-- [`at`](../../../src/ui/canvas_gpu.rs#L863) — Axis-aligned at 1:1, on whole pixels: every sample a texel centre.
-- [`full`](../../../src/ui/canvas_gpu.rs#L883) — Full.
-- [`draw`](../../../src/ui/canvas_gpu.rs#L887) — Draw.
-- [`render`](../../../src/ui/canvas_gpu.rs#L898) — The scene drawn over the paper, read back, RGBA per pixel.
-- [`render_jobs`](../../../src/ui/canvas_gpu.rs#L928) — `jobs` rendered over the paper, read back, RGBA per pixel.
-- [`render_stack`](../../../src/ui/canvas_gpu.rs#L1010) — `items` drawn as one art stack over the paper, read back.
-- [`item`](../../../src/ui/canvas_gpu.rs#L1020) — Item.
-- [`gradient`](../../../src/ui/canvas_gpu.rs#L1025) — 16×8, opaque, every pixel its own colour: something to blend onto.
-- [`expected`](../../../src/ui/canvas_gpu.rs#L1037) — What the stack should come to at texel (x, y) of two 16×8 images laid 1:1 — `under` Normal, `over` in `mode` at `opacity` — over the paper, worked out by `doc::blend` as the CPU compositor does.
-- [`max_diff`](../../../src/ui/canvas_gpu.rs#L1126) — Largest per-channel difference between two renders.
-- [`changed`](../../../src/ui/canvas_gpu.rs#L1134) — Changed.
-- [`reference`](../../../src/ui/canvas_gpu.rs#L1142) — What pixel (x, y) should be with `tex` drawn over the paper at `corners`: the premultiplied texels mixed in gamma space (clamped at the edges), tinted, and blended in gamma — or `None` for a pixel near the quad's edge, where the rasterizer's rules decide coverage.
-- [`against_reference`](../../../src/ui/canvas_gpu.rs#L1168) — The worst amount `px` sits above and away from the reference, over the pixels the reference covers, and how many it covers.
+- [`gpu`](../../../src/ui/canvas_gpu.rs#L807) — Gpu.
+- [`upload`](../../../src/ui/canvas_gpu.rs#L835) — A straight-alpha image uploaded the way the app uploads a cell.
+- [`image`](../../../src/ui/canvas_gpu.rs#L844) — Image.
+- [`band`](../../../src/ui/canvas_gpu.rs#L854) — A 16×8 band of `ink`: transparent above and below and at both ends, a partly covered row on each side, solid in the middle — hard and soft edges, both ways.
+- [`speckle`](../../../src/ui/canvas_gpu.rs#L867) — 16×8 of seeded noise: a third clear, a third solid, a third between.
+- [`placed`](../../../src/ui/canvas_gpu.rs#L890) — The corners of `size` texels scaled by `zoom` and turned `deg` about the centre of the screen.
+- [`at`](../../../src/ui/canvas_gpu.rs#L898) — Axis-aligned at 1:1, on whole pixels: every sample a texel centre.
+- [`full`](../../../src/ui/canvas_gpu.rs#L918) — Full.
+- [`draw`](../../../src/ui/canvas_gpu.rs#L922) — Draw.
+- [`render`](../../../src/ui/canvas_gpu.rs#L933) — The scene drawn over the paper, read back, RGBA per pixel.
+- [`render_jobs`](../../../src/ui/canvas_gpu.rs#L963) — `jobs` rendered over the paper, read back, RGBA per pixel.
+- [`render_stack`](../../../src/ui/canvas_gpu.rs#L1045) — `items` drawn as one art stack over the paper, read back.
+- [`item`](../../../src/ui/canvas_gpu.rs#L1055) — Item.
+- [`gradient`](../../../src/ui/canvas_gpu.rs#L1060) — 16×8, opaque, every pixel its own colour: something to blend onto.
+- [`expected`](../../../src/ui/canvas_gpu.rs#L1072) — What the stack should come to at texel (x, y) of two 16×8 images laid 1:1 — `under` Normal, `over` in `mode` at `opacity` — over the paper, worked out by `doc::blend` as the CPU compositor does.
+- [`by_the_jump`](../../../src/ui/canvas_gpu.rs#L1137) — Whether Hard Mix of these may rightly go either way: a soft pixel is uploaded premultiplied, in 8 bits, and what that rounds off its colour can carry the sum over the point where the mode jumps from off to on.
+- [`max_diff`](../../../src/ui/canvas_gpu.rs#L1177) — Largest per-channel difference between two renders.
+- [`changed`](../../../src/ui/canvas_gpu.rs#L1185) — Changed.
+- [`reference`](../../../src/ui/canvas_gpu.rs#L1193) — What pixel (x, y) should be with `tex` drawn over the paper at `corners`: the premultiplied texels mixed in gamma space (clamped at the edges), tinted, and blended in gamma — or `None` for a pixel near the quad's edge, where the rasterizer's rules decide coverage.
+- [`against_reference`](../../../src/ui/canvas_gpu.rs#L1219) — The worst amount `px` sits above and away from the reference, over the pixels the reference covers, and how many it covers.
 
-**Test-only types and constants:** [`W`](../../../src/ui/canvas_gpu.rs#L754), [`H`](../../../src/ui/canvas_gpu.rs#L755), [`FORMAT`](../../../src/ui/canvas_gpu.rs#L756), [`PAPER`](../../../src/ui/canvas_gpu.rs#L758), [`LIGHT`](../../../src/ui/canvas_gpu.rs#L759), [`DARK`](../../../src/ui/canvas_gpu.rs#L760), [`Gpu`](../../../src/ui/canvas_gpu.rs#L762), [`Via`](../../../src/ui/canvas_gpu.rs#L869), [`Draw`](../../../src/ui/canvas_gpu.rs#L875)
+**Test-only types and constants:** [`W`](../../../src/ui/canvas_gpu.rs#L789), [`H`](../../../src/ui/canvas_gpu.rs#L790), [`FORMAT`](../../../src/ui/canvas_gpu.rs#L791), [`PAPER`](../../../src/ui/canvas_gpu.rs#L793), [`LIGHT`](../../../src/ui/canvas_gpu.rs#L794), [`DARK`](../../../src/ui/canvas_gpu.rs#L795), [`Gpu`](../../../src/ui/canvas_gpu.rs#L797), [`Via`](../../../src/ui/canvas_gpu.rs#L904), [`Draw`](../../../src/ui/canvas_gpu.rs#L910)

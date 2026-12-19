@@ -1,6 +1,6 @@
 # `src/io/png_seq.rs` — PNG sequence export
 
-> **Source:** [src/io/png_seq.rs](../../../src/io/png_seq.rs) · **Module:** `crate::io::png_seq` · **Size:** 163 lines · Line links as of commit `119096d`
+> **Source:** [src/io/png_seq.rs](../../../src/io/png_seq.rs) · **Module:** `crate::io::png_seq` · **Size:** 163 lines · Line links as of commit `a106d60`
 
 ## What this file is for
 

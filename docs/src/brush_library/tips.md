@@ -1,6 +1,6 @@
 # `src/brush_library/tips.rs` — turning a picture or a selection into a brush tip
 
-> **Source:** [src/brush_library/tips.rs](../../../src/brush_library/tips.rs) · **Module:** `crate::brush_library::tips` · **Size:** 171 lines · Line links as of commit `119096d`
+> **Source:** [src/brush_library/tips.rs](../../../src/brush_library/tips.rs) · **Module:** `crate::brush_library::tips` · **Size:** 171 lines · Line links as of commit `a106d60`
 
 ## What this file is for
 

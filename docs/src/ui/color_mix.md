@@ -1,6 +1,6 @@
 # `src/ui/color_mix.rs` — the Color mix panel
 
-> **Source:** [src/ui/color_mix.rs](../../../src/ui/color_mix.rs) · **Module:** `crate::ui::color_mix` · **Size:** 295 lines · Line links as of commit `119096d`
+> **Source:** [src/ui/color_mix.rs](../../../src/ui/color_mix.rs) · **Module:** `crate::ui::color_mix` · **Size:** 295 lines · Line links as of commit `a106d60`
 
 ## What this file is for
 

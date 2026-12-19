@@ -1,6 +1,6 @@
 # `src/io/gif_export.rs` — write the animation as an animated GIF
 
-> **Source:** [src/io/gif_export.rs](../../../src/io/gif_export.rs) · **Module:** `crate::io::gif_export` · **Size:** 125 lines · Line links as of commit `119096d`
+> **Source:** [src/io/gif_export.rs](../../../src/io/gif_export.rs) · **Module:** `crate::io::gif_export` · **Size:** 125 lines · Line links as of commit `a106d60`
 
 ## What this file is for
 
@@ -148,7 +148,7 @@ Run with `cargo test io::gif_export`.
 
 | Test | What it checks |
 |---|---|
-| [`a_gif_is_the_camera_s_size`](../../../src/io/gif_export.rs#L105) | The GIF header's size is the canvas size, or the camera's own size when it has one. |
+| [`a_gif_is_the_camera_s_size`](../../../src/io/gif_export.rs#L114) | The GIF header's size is the canvas size, or the camera's own size when it has one. |
 
 **Test helpers:**
 

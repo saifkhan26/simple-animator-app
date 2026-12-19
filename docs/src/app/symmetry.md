@@ -1,6 +1,6 @@
 # `src/app/symmetry.rs` — symmetry drawing and Symmetrize
 
-> **Source:** [src/app/symmetry.rs](../../../src/app/symmetry.rs) · **Module:** `crate::app::symmetry` · **Size:** 839 lines · Line links as of commit `119096d`
+> **Source:** [src/app/symmetry.rs](../../../src/app/symmetry.rs) · **Module:** `crate::app::symmetry` · **Size:** 839 lines · Line links as of commit `a106d60`
 
 ## What this file is for
 

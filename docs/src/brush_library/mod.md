@@ -1,6 +1,6 @@
 # `src/brush_library/mod.rs` — the brush library (every preset the picker offers)
 
-> **Source:** [src/brush_library/mod.rs](../../../src/brush_library/mod.rs) · **Module:** `crate::brush_library` · **Size:** 1131 lines · Line links as of commit `119096d`
+> **Source:** [src/brush_library/mod.rs](../../../src/brush_library/mod.rs) · **Module:** `crate::brush_library` · **Size:** 1131 lines · Line links as of commit `a106d60`
 
 ## What this file is for
 
@@ -1083,16 +1083,16 @@ Run with `cargo test brush_library::tests`.
 
 | Test | What it checks |
 |---|---|
-| [`names_read_like_krita_s_picker`](../../../src/brush_library/mod.rs#L732) | `display_name` drops the `c)_` prefix and `.kpp`, and turns `_` into spaces. |
-| [`the_library_lists_three_groups_and_loads_the_krita_ones`](../../../src/brush_library/mod.rs#L739) | All app presets and the 24 shipped Krita presets are listed; after loading, every Krita entry is `Ready` and app and Krita entries have thumbnails. |
-| [`the_library_s_pencil5_is_the_built_in_one`](../../../src/brush_library/mod.rs#L762) | The shipped Pencil-5 preset loads to the same brush (diameter, wash) as the app's built-in `KritaPreset::Pencil5Tilted`; an unknown id gives `None`. |
-| [`edits_build_and_save_as_new_presets`](../../../src/brush_library/mod.rs#L774) | Overrides change the brush without touching the unedited one, are built once (same `Arc`), show in `edited_preset`; a bad tip definition errors; Save as new writes `user/Soft wash` with its tip embedded (no loose `gradient.png`), and it loads as the edited brush with a thumbnail. |
-| [`imported_presets_are_read_from_their_folders`](../../../src/brush_library/mod.rs#L980) | A preset copied into `<root>/Basic/` is listed as `user/Basic`, loads `Ready`; a hairy-brush preset is still listed after `rescan` but `Refused` with a reason naming `hairybrush`. |
+| [`names_read_like_krita_s_picker`](../../../src/brush_library/mod.rs#L863) | `display_name` drops the `c)_` prefix and `.kpp`, and turns `_` into spaces. |
+| [`the_library_lists_three_groups_and_loads_the_krita_ones`](../../../src/brush_library/mod.rs#L870) | All app presets and the 24 shipped Krita presets are listed; after loading, every Krita entry is `Ready` and app and Krita entries have thumbnails. |
+| [`the_library_s_pencil5_is_the_built_in_one`](../../../src/brush_library/mod.rs#L893) | The shipped Pencil-5 preset loads to the same brush (diameter, wash) as the app's built-in `KritaPreset::Pencil5Tilted`; an unknown id gives `None`. |
+| [`edits_build_and_save_as_new_presets`](../../../src/brush_library/mod.rs#L905) | Overrides change the brush without touching the unedited one, are built once (same `Arc`), show in `edited_preset`; a bad tip definition errors; Save as new writes `user/Soft wash` with its tip embedded (no loose `gradient.png`), and it loads as the edited brush with a thumbnail. |
+| [`imported_presets_are_read_from_their_folders`](../../../src/brush_library/mod.rs#L1111) | A preset copied into `<root>/Basic/` is listed as `user/Basic`, loads `Ready`; a hairy-brush preset is still listed after `rescan` but `Refused` with a reason naming `hairybrush`. |
 
 **Test helpers:**
-- `settle` ([line 722](../../../src/brush_library/mod.rs#L722)) — polls the library every 5 ms
+- `settle` ([line 853](../../../src/brush_library/mod.rs#L853)) — polls the library every 5 ms
   until nothing is `Loading` (at most 30 s).
-- `write_hairy` ([line 752](../../../src/brush_library/mod.rs#L752), `pub(crate)`) — writes a
+- `write_hairy` ([line 883](../../../src/brush_library/mod.rs#L883), `pub(crate)`) — writes a
   `Hairy/Hairy.kpp` preset that uses Krita's hairy-brush engine, which this app refuses. Also
   used by tests in [ui/shell.rs](../ui/shell.md).
 

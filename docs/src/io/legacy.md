@@ -1,6 +1,6 @@
 # `src/io/legacy.rs` — frozen layouts of old `.anim` versions
 
-> **Source:** [src/io/legacy.rs](../../../src/io/legacy.rs) · **Module:** `crate::io::legacy` · **Size:** 655 lines · Line links as of commit `119096d`
+> **Source:** [src/io/legacy.rs](../../../src/io/legacy.rs) · **Module:** `crate::io::legacy` · **Size:** 655 lines · Line links as of commit `a106d60`
 
 ## What this file is for
 
@@ -12,7 +12,7 @@ it. Every time a field was appended to `Layer` or `Project`, the format version 
 and files from before the change would no longer fit the live structs.
 
 This file keeps a **frozen copy ("mirror") of each old layout**: `ProjectV2`, `LayerV2`,
-`ProjectV3`, … `ProjectV7`, `LayerV7`. The loader in [project_file.rs](project_file.md)
+`ProjectV3`, … `ProjectV8`, `LayerV8`. The loader in [project_file.rs](project_file.md)
 reads an old file into the matching mirror, then converts it to today's `Project` with
 `.into()`. The conversions fill every field the old file did not have with a value that
 reproduces how that old version behaved (for example, transform keys get `Ease::Linear`,
@@ -32,11 +32,12 @@ Which mirror reads which file version (from `decode_from` / `decode_uncompressed
 | 5 | no | `ProjectV6` (same layout as 6) | `LayerV6` |
 | 6 | yes | `ProjectV6` | `LayerV6` |
 | 7 | yes | `ProjectV7` | `LayerV7` |
-| 8 | yes | the live `Project` (no mirror) | the live `Layer` |
+| 8 | yes | `ProjectV8` | `LayerV8` |
+| 9, 10 | yes | the live `Project` (no mirror) | the live `Layer` |
 
 ## How it connects
 
-- **Used by:** [project_file.rs](project_file.md) — `decode_from` (v6, v7) and
+- **Used by:** [project_file.rs](project_file.md) — `decode_from` (v6 to v8) and
   `decode_uncompressed` (v2–v5) parse into these mirrors and call `.into()`; its tests
   build mirrors by hand to fake old files.
 - **Uses:** the live document types it converts into and borrows field types from:

@@ -1,6 +1,6 @@
 # `src/io/kra/mod.rs` — reading and writing Krita .kra files
 
-> **Source:** [src/io/kra/mod.rs](../../../../src/io/kra/mod.rs) · **Module:** `crate::io::kra` · **Size:** 1450 lines · Line links as of commit `119096d`
+> **Source:** [src/io/kra/mod.rs](../../../../src/io/kra/mod.rs) · **Module:** `crate::io::kra` · **Size:** 1479 lines · Line links as of commit `a106d60`
 
 ## What this file is for
 
@@ -448,24 +448,24 @@ Run with `cargo test io::kra::tests` · 19 tests
 | Test | What it checks |
 |---|---|
 | [`kra_blend_check`](../../../../src/io/kra/mod.rs#L863) | For checking blend modes against Krita itself: one .kra per mode, and beside it this app's own flattening as a PNG. Krita renders the .kra headless (see the Krita headless checks note) to diff against. `KRA_BLEND_DIR=… cargo test kra_blend_check -- --ignored` |
-| [`blend_modes_round_trip_through_kra`](../../../../src/io/kra/mod.rs#L907) | A layer's blend mode goes to Krita as its compositeop and comes back, and the flattened preview Krita shows is blended too. |
-| [`an_unknown_krita_blend_mode_comes_in_as_normal_with_a_warning`](../../../../src/io/kra/mod.rs#L919) | A mode this app doesn't have comes in as Normal, and says so. |
-| [`write_then_read_keeps_keys_holds_repeats_and_pixels`](../../../../src/io/kra/mod.rs#L955) | Write then read keeps keys holds repeats and pixels. |
-| [`reads_krita_written_file_byte_identical`](../../../../src/io/kra/mod.rs#L1025) | The reader against a file Krita itself wrote: `fixture_project` went through our writer, then `krita --export resaved.kra` (Krita 5.2.9). Regenerate with `KRA_FIXTURE_DIR=… cargo test kra_fixture -- --ignored` and that export. Krita re-encodes every tile (LZF, channel-planar), renames the frame files and keeps a cloned keyframe — every drawing must still come back byte-identical, or the link would see changes that were never made. |
-| [`carries_a_krita_written_layer_into_a_rewrite`](../../../../src/io/kra/mod.rs#L1056) | Carry a layer out of a file Krita itself wrote — Krita's folder name, Krita's `layerN` file names, LZF tiles — into a rewrite that doesn't have it: it goes back in the same place, drawing for drawing. |
-| [`carries_a_whole_group_with_its_files`](../../../../src/io/kra/mod.rs#L1090) | A rejected group comes out whole — any layer type inside — with the files its layers name, and only those (`layer9…`, not `layer90`). |
-| [`kra_carry_src`](../../../../src/io/kra/mod.rs#L1149) | Not a unit test: step 1 of the carry check — writes `carry_src.kra` (the project with `sketch-x`) into `$KRA_FIXTURE_DIR`. Then `krita --export --export-filename carry_krita.kra carry_src.kra`. |
-| [`a_group_round_trips_through_kra`](../../../../src/io/kra/mod.rs#L1174) | A group round trips through kra. |
-| [`carried_layers_keep_their_side_of_a_group`](../../../../src/io/kra/mod.rs#L1203) | Krita-only layers beside a group go back on the same side of its edge: one just above the group stays out of it, one at the bottom of it stays in. |
-| [`a_nested_krita_group_folds_into_the_outer`](../../../../src/io/kra/mod.rs#L1245) | Krita groups can nest; ours can't. A group inside a group folds into the outer one, its own visibility and opacity going into its layers. |
-| [`kra_group_src`](../../../../src/io/kra/mod.rs#L1283) | Not a unit test: writes `group_src.kra` (see `grouped_project`) into `$KRA_FIXTURE_DIR`, for checking against Krita: `krita --export-sequence --export-filename seq.png group_src.kra` should match our own flatten, and `krita --export --export-filename group_krita.kra group_src.kra` should read back with its group. |
-| [`kra_group_back`](../../../../src/io/kra/mod.rs#L1309) | Not a unit test: reads Krita's re-save of `group_src.kra` and checks the group came through. |
-| [`kra_carry_out`](../../../../src/io/kra/mod.rs#L1350) | Not a unit test: step 2 — carries `sketch-x` out of Krita's `carry_krita.kra` into a rewrite of the project *without* it, `carry_out.kra`. Krita should render that exactly like `carry_src.kra`. |
-| [`kra_fixture`](../../../../src/io/kra/mod.rs#L1365) | Not a unit test: writes `ours.kra` plus our own flattened frames (`ours_NNNN.png`) into `$KRA_FIXTURE_DIR`, to check the writer against a real Krita (`krita --export-sequence`, `krita --export`). |
-| [`first_drawing_lives_in_the_main_file_next_to_a_profile`](../../../../src/io/kra/mod.rs#L1384) | Krita loads a single-keyframe layer from the layer's main file alone, and reports a layer without its own `.icc` as a load problem — both found the hard way in the Krita GUI, which the CLI export stays quiet about. |
-| [`place_reports_paint_outside_the_cell`](../../../../src/io/kra/mod.rs#L1405) | Place reports paint outside the cell. |
-| [`a_rejected_group_holds_its_layers_undecoded`](../../../../src/io/kra/mod.rs#L1415) | A group the filter rejects takes its layers along: they come back as `held`, undecoded — this file has no pixel data for them at all. |
-| [`rejects_non_rgba_colour_space`](../../../../src/io/kra/mod.rs#L1440) | Rejects non rgba colour space. |
+| [`blend_modes_round_trip_through_kra`](../../../../src/io/kra/mod.rs#L934) | A layer's blend mode goes to Krita as its compositeop and comes back, and the flattened preview Krita shows is blended too. |
+| [`an_unknown_krita_blend_mode_comes_in_as_normal_with_a_warning`](../../../../src/io/kra/mod.rs#L948) | A mode this app doesn't have comes in as Normal, and says so. |
+| [`write_then_read_keeps_keys_holds_repeats_and_pixels`](../../../../src/io/kra/mod.rs#L984) | Write then read keeps keys holds repeats and pixels. |
+| [`reads_krita_written_file_byte_identical`](../../../../src/io/kra/mod.rs#L1054) | The reader against a file Krita itself wrote: `fixture_project` went through our writer, then `krita --export resaved.kra` (Krita 5.2.9). Regenerate with `KRA_FIXTURE_DIR=… cargo test kra_fixture -- --ignored` and that export. Krita re-encodes every tile (LZF, channel-planar), renames the frame files and keeps a cloned keyframe — every drawing must still come back byte-identical, or the link would see changes that were never made. |
+| [`carries_a_krita_written_layer_into_a_rewrite`](../../../../src/io/kra/mod.rs#L1085) | Carry a layer out of a file Krita itself wrote — Krita's folder name, Krita's `layerN` file names, LZF tiles — into a rewrite that doesn't have it: it goes back in the same place, drawing for drawing. |
+| [`carries_a_whole_group_with_its_files`](../../../../src/io/kra/mod.rs#L1119) | A rejected group comes out whole — any layer type inside — with the files its layers name, and only those (`layer9…`, not `layer90`). |
+| [`kra_carry_src`](../../../../src/io/kra/mod.rs#L1178) | Not a unit test: step 1 of the carry check — writes `carry_src.kra` (the project with `sketch-x`) into `$KRA_FIXTURE_DIR`. Then `krita --export --export-filename carry_krita.kra carry_src.kra`. |
+| [`a_group_round_trips_through_kra`](../../../../src/io/kra/mod.rs#L1203) | A group round trips through kra. |
+| [`carried_layers_keep_their_side_of_a_group`](../../../../src/io/kra/mod.rs#L1232) | Krita-only layers beside a group go back on the same side of its edge: one just above the group stays out of it, one at the bottom of it stays in. |
+| [`a_nested_krita_group_folds_into_the_outer`](../../../../src/io/kra/mod.rs#L1274) | Krita groups can nest; ours can't. A group inside a group folds into the outer one, its own visibility and opacity going into its layers. |
+| [`kra_group_src`](../../../../src/io/kra/mod.rs#L1312) | Not a unit test: writes `group_src.kra` (see `grouped_project`) into `$KRA_FIXTURE_DIR`, for checking against Krita: `krita --export-sequence --export-filename seq.png group_src.kra` should match our own flatten, and `krita --export --export-filename group_krita.kra group_src.kra` should read back with its group. |
+| [`kra_group_back`](../../../../src/io/kra/mod.rs#L1338) | Not a unit test: reads Krita's re-save of `group_src.kra` and checks the group came through. |
+| [`kra_carry_out`](../../../../src/io/kra/mod.rs#L1379) | Not a unit test: step 2 — carries `sketch-x` out of Krita's `carry_krita.kra` into a rewrite of the project *without* it, `carry_out.kra`. Krita should render that exactly like `carry_src.kra`. |
+| [`kra_fixture`](../../../../src/io/kra/mod.rs#L1394) | Not a unit test: writes `ours.kra` plus our own flattened frames (`ours_NNNN.png`) into `$KRA_FIXTURE_DIR`, to check the writer against a real Krita (`krita --export-sequence`, `krita --export`). |
+| [`first_drawing_lives_in_the_main_file_next_to_a_profile`](../../../../src/io/kra/mod.rs#L1413) | Krita loads a single-keyframe layer from the layer's main file alone, and reports a layer without its own `.icc` as a load problem — both found the hard way in the Krita GUI, which the CLI export stays quiet about. |
+| [`place_reports_paint_outside_the_cell`](../../../../src/io/kra/mod.rs#L1434) | Place reports paint outside the cell. |
+| [`a_rejected_group_holds_its_layers_undecoded`](../../../../src/io/kra/mod.rs#L1444) | A group the filter rejects takes its layers along: they come back as `held`, undecoded — this file has no pixel data for them at all. |
+| [`rejects_non_rgba_colour_space`](../../../../src/io/kra/mod.rs#L1469) | Rejects non rgba colour space. |
 
 **Test helpers** (used only by the tests above):
 
@@ -473,10 +473,10 @@ Run with `cargo test io::kra::tests` · 19 tests
 - [`uuids`](../../../../src/io/kra/mod.rs#L820) — Uuids.
 - [`sample_project`](../../../../src/io/kra/mod.rs#L826) — Two layers: one with a key, a hold and a repeated cell; one with its first key late and a bigger-than-frame cell.
 - [`read_cell`](../../../../src/io/kra/mod.rs#L850) — The frame-space placement read back into a cell of the original size.
-- [`rewrite_maindoc`](../../../../src/io/kra/mod.rs#L936) — `bytes` with maindoc.xml put through `edit`, every other entry as it was.
-- [`fixture_project`](../../../../src/io/kra/mod.rs#L987) — `sample_project` with drawings big enough to see — the project behind `testdata/krita-5.2.9-resaved.kra`.
-- [`with_sketch`](../../../../src/io/kra/mod.rs#L1126) — `fixture_project` with a Krita-only `sketch-x` layer between Ink and Big, and the uuids to write it with (`uuids(3)` for the fixture's own layers, in order, so a rewrite without the sketch lines up).
-- [`grouped_project`](../../../../src/io/kra/mod.rs#L1158) — `sample_project` with its two layers in a half-opaque, folded group under a third layer.
-- [`with_maindoc`](../../../../src/io/kra/mod.rs#L1225) — Rewrite `bytes`' `maindoc.xml` with `f`, every other file as it was.
+- [`rewrite_maindoc`](../../../../src/io/kra/mod.rs#L965) — `bytes` with maindoc.xml put through `edit`, every other entry as it was.
+- [`fixture_project`](../../../../src/io/kra/mod.rs#L1016) — `sample_project` with drawings big enough to see — the project behind `testdata/krita-5.2.9-resaved.kra`.
+- [`with_sketch`](../../../../src/io/kra/mod.rs#L1155) — `fixture_project` with a Krita-only `sketch-x` layer between Ink and Big, and the uuids to write it with (`uuids(3)` for the fixture's own layers, in order, so a rewrite without the sketch lines up).
+- [`grouped_project`](../../../../src/io/kra/mod.rs#L1187) — `sample_project` with its two layers in a half-opaque, folded group under a third layer.
+- [`with_maindoc`](../../../../src/io/kra/mod.rs#L1254) — Rewrite `bytes`' `maindoc.xml` with `f`, every other file as it was.
 
-**Test-only types and constants:** [`SKETCH_UUID`](../../../../src/io/kra/mod.rs#L1121)
+**Test-only types and constants:** [`SKETCH_UUID`](../../../../src/io/kra/mod.rs#L1150)

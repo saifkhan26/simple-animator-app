@@ -1,6 +1,6 @@
 # `src/io/project_file.rs` — saving and opening `.anim` projects
 
-> **Source:** [src/io/project_file.rs](../../../src/io/project_file.rs) · **Module:** `crate::io::project_file` · **Size:** 1293 lines · Line links as of commit `119096d`
+> **Source:** [src/io/project_file.rs](../../../src/io/project_file.rs) · **Module:** `crate::io::project_file` · **Size:** 1326 lines · Line links as of commit `a106d60`
 
 ## What this file is for
 
@@ -23,8 +23,8 @@ The recipe has three layers, like an envelope inside an envelope:
    output format for it. If you know `JSON.stringify` / `JSON.parse`, it is the same idea,
    but binary and without field names (see the byte sketch below).
 
-Every older format version (2 to 7) can still be opened. Versions 2–5 were not
-compressed; 6 and 7 were compressed but had fewer layer fields. The old layouts live in
+Every older format version (2 to 9) can still be opened. Versions 2–5 were not
+compressed; 6 to 8 were compressed but had fewer layer fields. The old layouts live in
 [legacy.rs](legacy.md) as frozen "mirror" structs, and this file picks the right one
 from the version number.
 
@@ -49,7 +49,7 @@ and the finished project in memory at the same time.
     `normalize_groups` (from [doc/groups.rs](../doc/groups.md)) run after loading.
   - [doc/canvas.rs](../doc/canvas.md) — `Canvas` has a hand-written serde
     implementation that writes each cell's pixels as one byte string.
-  - [legacy.rs](legacy.md) — `ProjectV2` … `ProjectV7`, the old layouts.
+  - [legacy.rs](legacy.md) — `ProjectV2` … `ProjectV8`, the old layouts.
   - [composite.rs](composite.md) — only in tests (`pins::scene`, `pins::fnv`).
   - External crates: `flate2` (zlib), `postcard` + `serde` (encoding), `rfd` (native file
     dialogs), `anyhow` (errors), `log`.
@@ -61,8 +61,8 @@ app.rs save_project / save_project_as            app.rs Action::OpenProject, ui/
   └ write_project(): clone Project,                    └ load_from(path)
       spawn a thread ──► save_to(&project, path)            └ File ─► BufReader ─► decode_from()
                           └ encode()                             ├ check "ANIM", read version
-                             header ─► ZlibEncoder               ├ v8:    stream::<Project>
-                                ◄─ BufWriter                     ├ v7/v6: stream::<ProjectV7/V6>().into()
+                             header ─► ZlibEncoder               ├ v9–10: stream::<Project>
+                                ◄─ BufWriter                     ├ v8–v6: stream::<ProjectV8/V7/V6>().into()
                                 ◄─ postcard::to_io               ├ v2–v5: decode_uncompressed()
                           └ std::fs::write, log ratio            └ normalize_groups()
   poll_save_job(): remember path + toast,          └ AppState::load_project(project, Some(path))
@@ -75,8 +75,8 @@ app.rs save_project / save_project_as            app.rs Action::OpenProject, ui/
 offset  size   content
 ------  -----  ---------------------------------------------------------------
 0       4      41 4E 49 4D            "ANIM"  (MAGIC)
-4       4      08 00 00 00            version 8 as a little-endian u32 (VERSION)
-8       rest   zlib stream, level 1 (versions 6, 7, 8)
+4       4      08 00 00 00            the version as a little-endian u32: 8, 9 or 10, see below
+8       rest   zlib stream, level 1 (versions 6 to 10)
                ├ 2-byte zlib header
                ├ deflate-compressed data   ── inflates to the postcard body ↓
                └ 4-byte Adler-32 checksum
@@ -92,7 +92,7 @@ byte `00`/`01`, a `String` or `Vec` is a varint length followed by its items, an
 index.
 
 ```text
-Project (format v8)
+Project (formats v9 and v10; v8 is the same without `blend`)
   width                     varint            e.g. 1920 → 80 0F
   height                    varint
   fps                       f32               e.g. 12.0 → 00 00 40 41
@@ -110,6 +110,7 @@ Project (format v8)
       cell_w, cell_h          varint, varint                   (v4+)
       clip, alpha_lock        1 byte each                      (v7+)
       kind, in_group, collapsed   varint enum, 1 byte, 1 byte  (v8+)
+      blend                   varint enum                      (v9+)
   frame_count, current_frame, current_layer, loop_start, loop_end   varint each
   camera                    4 × f32 (tx, ty, zoom, rot)         (v4+)
   camera_keys               varint count; each: varint frame, 4 × f32, varint ease
@@ -137,7 +138,12 @@ above `VERSION`:
 | 5 | `ease` on each layer transform key. |
 | 6 | Same postcard layout as v5, but the body is now zlib-compressed. |
 | 7 | `clip` and `alpha_lock` on each layer. |
-| 8 | `kind`, `in_group`, `collapsed` on each layer (layer groups). Current. |
+| 8 | `kind`, `in_group`, `collapsed` on each layer (layer groups). Still written when every layer is Normal. |
+| 9 | `blend` on each layer (blend modes). Written when a project uses only the first five modes. |
+| 10 | Same layout as v9, for a project using one of the later blend modes. Current. |
+
+A save uses the oldest of 8, 9 and 10 that can hold the project, so older builds open what they can. A build that
+reads v9 has only five modes and would call a file with another one damaged; v10 it refuses by its number.
 
 ## Rust concepts in this file
 
@@ -237,18 +243,28 @@ const MAGIC: &[u8; 4] = b"ANIM";
 start with them is refused with "not an Animator project file".
 
 ### `const VERSION`
-[src/io/project_file.rs:41](../../../src/io/project_file.rs#L41)
+[src/io/project_file.rs:45](../../../src/io/project_file.rs#L45)
 
 ```rust
-const VERSION: u32 = 9;
+const VERSION: u32 = 10;
 ```
 
-`u32 = 8`. The format version this build writes. The comment above it is the version
+`u32 = 10`. The newest format version this build writes and reads; a project that doesn't need it
+is written as `FIRST_FIVE_VERSION` or `PLAIN_VERSION`. The comment above it is the version
 history (see the table above). A test in `pins` fails if it changes, so a format bump is
 always deliberate.
 
+### `const FIRST_FIVE_VERSION`
+[src/io/project_file.rs:47](../../../src/io/project_file.rs#L47)
+
+```rust
+const FIRST_FIVE_VERSION: u32 = 9;
+```
+
+What a project using only the first five blend modes is written as.
+
 ### `const PLAIN_VERSION`
-[src/io/project_file.rs:43](../../../src/io/project_file.rs#L43)
+[src/io/project_file.rs:49](../../../src/io/project_file.rs#L49)
 
 ```rust
 const PLAIN_VERSION: u32 = 8;
@@ -257,7 +273,7 @@ const PLAIN_VERSION: u32 = 8;
 What a project with no blend mode is written as: see `VERSION`.
 
 ### `const EXT`
-[src/io/project_file.rs:44](../../../src/io/project_file.rs#L44)
+[src/io/project_file.rs:50](../../../src/io/project_file.rs#L50)
 
 ```rust
 const EXT: &str = "anim";
@@ -266,7 +282,7 @@ const EXT: &str = "anim";
 `&str = "anim"`. The file extension used in the Save / Open dialog filters.
 
 ### `const BUF`
-[src/io/project_file.rs:58](../../../src/io/project_file.rs#L58)
+[src/io/project_file.rs:64](../../../src/io/project_file.rs#L64)
 
 ```rust
 const BUF: usize = 256 * 1024;
@@ -278,7 +294,7 @@ load). The comment says it is "generous on purpose": one allocation per save, an
 the difference between a save you notice and one you do not.
 
 ### `struct Extras`
-[src/io/project_file.rs:167](../../../src/io/project_file.rs#L167)
+[src/io/project_file.rs:180](../../../src/io/project_file.rs#L180)
 
 What a file can carry after the project itself: sections of `tag | length (u32 LE) | postcard`, inside the deflated body, after the last byte of the project.
 
@@ -289,7 +305,7 @@ No build before them reads past the project — postcard stops at its end — so
 | `blank_keys` | `Vec<(u32, u32)>` | (layer, frame) of each key showing a blank drawing made on purpose (`Project::blank_drawings`) and still blank, so a reopened file shows them as drawings, not gaps. |
 
 ### `const BLANK_KEYS`
-[src/io/project_file.rs:175](../../../src/io/project_file.rs#L175)
+[src/io/project_file.rs:188](../../../src/io/project_file.rs#L188)
 
 ```rust
 const BLANK_KEYS: &[u8; 4] = b"BLNK";
@@ -298,7 +314,7 @@ const BLANK_KEYS: &[u8; 4] = b"BLNK";
 Tag of `Extras::blank_keys`.
 
 ### `const EXTRAS_MAX`
-[src/io/project_file.rs:179](../../../src/io/project_file.rs#L179)
+[src/io/project_file.rs:192](../../../src/io/project_file.rs#L192)
 
 ```rust
 const EXTRAS_MAX: u64 = 64 << 20;
@@ -307,7 +323,7 @@ const EXTRAS_MAX: u64 = 64 << 20;
 The most a file's extras are read to: a bad length can't make a load swallow the disk.
 
 ### `struct Stream`
-[src/io/project_file.rs:245](../../../src/io/project_file.rs#L245)
+[src/io/project_file.rs:258](../../../src/io/project_file.rs#L258)
 
 A postcard *flavor* (input adapter) that reads from any `Read` stream instead of from a
 byte slice already in memory. The `<R>` means it works for any reader type.
@@ -318,7 +334,7 @@ byte slice already in memory. The `<R>` means it works for any reader type.
 | `scratch` | `Vec<u8>` | One reusable buffer. Each cell's pixel bytes are read into it, then turned into a `Canvas`; the next cell reuses it. So memory holds at most the project being built plus the largest single cell. |
 
 ### `const MAX_BYTES`
-[src/io/project_file.rs:262](../../../src/io/project_file.rs#L262)
+[src/io/project_file.rs:275](../../../src/io/project_file.rs#L275)
 
 ```rust
 const MAX_BYTES: usize = 16384 * 16384 * 4;
@@ -329,7 +345,7 @@ damaged length field larger than this is treated as an error rather than an atte
 allocate that much memory. 16384² is the largest texture a GPU takes.
 
 ### `type Stream::Remainder`
-[src/io/project_file.rs:265](../../../src/io/project_file.rs#L265)
+[src/io/project_file.rs:278](../../../src/io/project_file.rs#L278)
 
 ```rust
 type Remainder = R;
@@ -338,7 +354,7 @@ type Remainder = R;
 postcard's `Flavor` trait asks what is left over when decoding ends; for `Stream` it is the reader `R` itself, handed back.
 
 ### `type Stream::Source`
-[src/io/project_file.rs:266](../../../src/io/project_file.rs#L266)
+[src/io/project_file.rs:279](../../../src/io/project_file.rs#L279)
 
 ```rust
 type Source = R;
@@ -347,7 +363,7 @@ type Source = R;
 The other associated type of postcard's `Flavor`: where bytes come from — the same reader `R`.
 
 ### `struct HashWriter`
-[src/io/project_file.rs:1127](../../../src/io/project_file.rs#L1127)
+[src/io/project_file.rs:1159](../../../src/io/project_file.rs#L1159)
 
 Feeds what postcard writes straight into a hasher, so hashing a layer never builds its bytes in memory.
 
@@ -358,7 +374,7 @@ Feeds what postcard writes straight into a hasher, so hashing a layer never buil
 ## Free functions
 
 ### `level`
-[src/io/project_file.rs:51](../../../src/io/project_file.rs#L51)
+[src/io/project_file.rs:57](../../../src/io/project_file.rs#L57)
 
 ```rust
 fn level() -> Compression
@@ -374,7 +390,7 @@ the CPU time. Saving a few hundred MB must not stall on the compressor.
 compressed files.
 
 ### `encode`
-[src/io/project_file.rs:65](../../../src/io/project_file.rs#L65)
+[src/io/project_file.rs:71](../../../src/io/project_file.rs#L71)
 
 ```rust
 fn encode(project: &Project) -> Result<(Vec<u8>, u64)>
@@ -391,7 +407,8 @@ postcard body was *before* compression (so the caller can log the ratio). An err
 serialising, flushing or compressing failed.
 
 **How it works.**
-1. Make an empty `Vec<u8>` and push the 4 magic bytes and the 4 version bytes into it.
+1. Pick the version from the layers' blend modes: 8 if all are Normal, 9 if none is newer than the first
+   five, else 10. Make an empty `Vec<u8>` and push the 4 magic bytes and the 4 version bytes into it.
 2. Wrap that vector in a `ZlibEncoder` (the compressor). The compressor appends its
    output after the header, so nothing has to be copied afterwards.
 3. Wrap the compressor in a 256 KiB `BufWriter` and let `postcard::to_io` write the
@@ -418,7 +435,7 @@ const file = Buffer.concat([header, zlib.deflateSync(body, { level: 1 })]);
 **Used by:** [`save_to`](#save_to); many tests.
 
 ### `decode`
-[src/io/project_file.rs:104](../../../src/io/project_file.rs#L104)
+[src/io/project_file.rs:117](../../../src/io/project_file.rs#L117)
 
 ```rust
 fn decode(bytes: &[u8]) -> Result<Project>
@@ -432,7 +449,7 @@ without touching the disk.
 **Used by:** the tests in this file.
 
 ### `decode_from`
-[src/io/project_file.rs:112](../../../src/io/project_file.rs#L112)
+[src/io/project_file.rs:125](../../../src/io/project_file.rs#L125)
 
 ```rust
 fn decode_from(mut input: impl Read) -> Result<Project>
@@ -452,11 +469,11 @@ version's body failed.
 1. Read exactly 8 bytes. If that fails or the first 4 are not `ANIM`, bail.
 2. Rebuild the version number from bytes 4–7 (`u32::from_le_bytes`).
 3. `match` on the version:
-   - `8` → [`stream`](#stream)`::<Project>` — inflate and parse at the same
+   - `9` or `10` → [`stream`](#stream)`::<Project>` — inflate and parse at the same
      time, straight into the current struct.
-   - `7` → `stream::<ProjectV7>` then `.into()` (the `From` conversion in
+   - `8` → `stream::<ProjectV8>` then `.into()` (the `From` conversion in
      [legacy.rs](legacy.md)) to turn the old mirror into a `Project`.
-   - `6` → the same with `ProjectV6`.
+   - `7` and `6` → the same with `ProjectV7` and `ProjectV6`.
    - anything else → read the rest of the input into memory and hand it to
      [`decode_uncompressed`](#decode_uncompressed), which handles 2–5 and
      rejects the rest.
@@ -470,7 +487,7 @@ project's size at once.
 **Used by:** [`load_from`](#load_from), [`decode`](#tests).
 
 ### `stream`
-[src/io/project_file.rs:150](../../../src/io/project_file.rs#L150)
+[src/io/project_file.rs:163](../../../src/io/project_file.rs#L163)
 
 ```rust
 fn stream<T: serde::de::DeserializeOwned, R: Read>(body: R) -> Result<(T, BufReader<ZlibDecoder<R>>)>
@@ -478,7 +495,7 @@ fn stream<T: serde::de::DeserializeOwned, R: Read>(body: R) -> Result<(T, BufRea
 
 **What it does.** Parses a zlib-compressed postcard body *as it is being decompressed*,
 into any type `T` that serde can build without borrowing from the input
-(`DeserializeOwned`). `T` is `Project`, `ProjectV7` or `ProjectV6`.
+(`DeserializeOwned`). `T` is `Project`, `ProjectV8`, `ProjectV7` or `ProjectV6`.
 
 **How it works.** `ZlibDecoder::new(body)` decompresses; a 256 KiB `BufReader` sits on top
 so postcard's one-byte reads are cheap; that is wrapped in a [`Stream`](#struct-stream)
@@ -486,7 +503,7 @@ flavor and a `postcard::Deserializer`; then `T::deserialize(&mut de)` builds the
 
 **Example.**
 ```rust
-let p: Project = stream(file_after_header)?;                 // v8
+let p: Project = stream(file_after_header)?;                 // v9, v10
 let old: ProjectV7 = stream(file_after_header)?;             // v7, then old.into()
 ```
 
@@ -495,7 +512,7 @@ let old: ProjectV7 = stream(file_after_header)?;             // v7, then old.int
 ## `impl Extras`
 
 ### `Extras::of`
-[src/io/project_file.rs:182](../../../src/io/project_file.rs#L182)
+[src/io/project_file.rs:195](../../../src/io/project_file.rs#L195)
 
 ```rust
 fn of(project: &Project) -> Self
@@ -504,7 +521,7 @@ fn of(project: &Project) -> Self
 Collects what a save should carry beyond the project itself. Today that is one list: the (layer, frame) of every key whose drawing is in `project.blank_drawings` (a blank key the user inserted on purpose) and still has nothing painted on it. Drawn-on ones are left out — they are ordinary drawings and need no mark. Positions rather than cell ids are stored, so the list stays right however the cells get renumbered.
 
 ### `Extras::apply`
-[src/io/project_file.rs:196](../../../src/io/project_file.rs#L196)
+[src/io/project_file.rs:209](../../../src/io/project_file.rs#L209)
 
 ```rust
 fn apply(self, project: &mut Project)
@@ -515,7 +532,7 @@ The reverse of `Extras::of`, run right after a file is read: each stored (layer,
 ## Free functions
 
 ### `write_extras`
-[src/io/project_file.rs:208](../../../src/io/project_file.rs#L208)
+[src/io/project_file.rs:221](../../../src/io/project_file.rs#L221)
 
 ```rust
 fn write_extras(w: &mut impl Write, project: &Project) -> Result<()>
@@ -524,7 +541,7 @@ fn write_extras(w: &mut impl Write, project: &Project) -> Result<()>
 Append `project`'s `Extras` after its body; nothing at all when it has none.
 
 ### `read_extras`
-[src/io/project_file.rs:221](../../../src/io/project_file.rs#L221)
+[src/io/project_file.rs:234](../../../src/io/project_file.rs#L234)
 
 ```rust
 fn read_extras(rest: impl Read) -> Extras
@@ -535,7 +552,7 @@ The `Extras` after a project's body. A damaged or cut-short tail is ignored rath
 ## `impl<R> Stream<R>`
 
 ### `Stream::new`
-[src/io/project_file.rs:251](../../../src/io/project_file.rs#L251)
+[src/io/project_file.rs:264](../../../src/io/project_file.rs#L264)
 
 ```rust
 fn new(input: R) -> Self
@@ -548,7 +565,7 @@ Wraps a reader in a `Stream` with an empty scratch buffer.
 ## `impl<'de, R: Read + 'de> postcard::de_flavors::Flavor<'de> for Stream<R>`
 
 ### `Stream::pop`
-[src/io/project_file.rs:268](../../../src/io/project_file.rs#L268)
+[src/io/project_file.rs:281](../../../src/io/project_file.rs#L281)
 
 ```rust
 fn pop(&mut self) -> postcard::Result<u8>
@@ -559,7 +576,7 @@ reported to postcard as `DeserializeUnexpectedEnd`, which is how a truncated fil
 an error.
 
 ### `Stream::try_take_n`
-[src/io/project_file.rs:278](../../../src/io/project_file.rs#L278)
+[src/io/project_file.rs:291](../../../src/io/project_file.rs#L291)
 
 ```rust
 fn try_take_n(&mut self, _ct: usize) -> postcard::Result<&'de [u8]>
@@ -570,7 +587,7 @@ whole parse. This flavor always says no (`DeserializeUnexpectedEnd`): nothing in
 borrows from its file, and a stream has no long-lived buffer to lend.
 
 ### `Stream::try_take_n_temp`
-[src/io/project_file.rs:282](../../../src/io/project_file.rs#L282)
+[src/io/project_file.rs:295](../../../src/io/project_file.rs#L295)
 
 ```rust
 fn try_take_n_temp<'a>(&'a mut self, ct: usize) -> postcard::Result<&'a [u8]>
@@ -592,7 +609,7 @@ them out only until the next call. This is the path a cell's pixel byte string t
 The `where 'de: 'a` line says "the input lifetime outlives this temporary borrow".
 
 ### `Stream::finalize`
-[src/io/project_file.rs:299](../../../src/io/project_file.rs#L299)
+[src/io/project_file.rs:312](../../../src/io/project_file.rs#L312)
 
 ```rust
 fn finalize(self) -> postcard::Result<R>
@@ -603,7 +620,7 @@ Called when parsing is done; gives back the underlying reader.
 ## Free functions
 
 ### `decode_uncompressed`
-[src/io/project_file.rs:305](../../../src/io/project_file.rs#L305)
+[src/io/project_file.rs:318](../../../src/io/project_file.rs#L318)
 
 ```rust
 fn decode_uncompressed(version: u32, body: &[u8]) -> Result<Project>
@@ -627,7 +644,7 @@ same layout as v6, it just was not compressed); 4 → `ProjectV4`; 3 → `Projec
 **Used by:** [`decode_from`](#decode_from).
 
 ### `save_to`
-[src/io/project_file.rs:1030](../../../src/io/project_file.rs#L1030)
+[src/io/project_file.rs:1062](../../../src/io/project_file.rs#L1062)
 
 ```rust
 pub fn save_to(project: &Project, path: &Path) -> Result<()>
@@ -656,7 +673,7 @@ project so drawing can continue; the result is sent back over a channel and coll
 `poll_save_job`. Also the `saves_and_loads_a_real_file_losslessly` test.
 
 ### `write_replacing`
-[src/io/project_file.rs:1055](../../../src/io/project_file.rs#L1055)
+[src/io/project_file.rs:1087](../../../src/io/project_file.rs#L1087)
 
 ```rust
 pub fn write_replacing(path: &Path, bytes: &[u8]) -> Result<()>
@@ -667,7 +684,7 @@ Write `bytes` to `path` without ever leaving a half-written file there.
 They go to a sibling `<name>.saving` first, are flushed to the disk, and only then renamed over `path` — on Windows a rename replaces the target in one step. Writing straight into `path` would truncate the last good save before the first new byte landed: a crash, a power cut or a full disk part-way through would leave neither version. On failure the `.saving` file is removed and `path` is untouched.
 
 ### `sibling`
-[src/io/project_file.rs:1074](../../../src/io/project_file.rs#L1074)
+[src/io/project_file.rs:1106](../../../src/io/project_file.rs#L1106)
 
 ```rust
 pub(crate) fn sibling(path: &Path, suffix: &str) -> PathBuf
@@ -676,7 +693,7 @@ pub(crate) fn sibling(path: &Path, suffix: &str) -> PathBuf
 `path` with `suffix` added to its file name: `a.anim` → `a.anim.saving`.
 
 ### `content_key`
-[src/io/project_file.rs:1097](../../../src/io/project_file.rs#L1097)
+[src/io/project_file.rs:1129](../../../src/io/project_file.rs#L1129)
 
 ```rust
 pub fn content_key(project: &Project) -> u64
@@ -694,7 +711,7 @@ Left out on purpose, because they move without the work changing:
 ## `impl<H: Hasher> std::io::Write for HashWriter<'_, H>`
 
 ### `HashWriter::write`
-[src/io/project_file.rs:1130](../../../src/io/project_file.rs#L1130)
+[src/io/project_file.rs:1162](../../../src/io/project_file.rs#L1162)
 
 ```rust
 fn write(&mut self, buf: &[u8]) -> std::io::Result<usize>
@@ -703,7 +720,7 @@ fn write(&mut self, buf: &[u8]) -> std::io::Result<usize>
 Hands the bytes to the hasher and reports all of them taken.
 
 ### `HashWriter::flush`
-[src/io/project_file.rs:1134](../../../src/io/project_file.rs#L1134)
+[src/io/project_file.rs:1166](../../../src/io/project_file.rs#L1166)
 
 ```rust
 fn flush(&mut self) -> std::io::Result<()>
@@ -714,7 +731,7 @@ Nothing to flush: a hasher keeps no buffer.
 ## Free functions
 
 ### `ask_save_path`
-[src/io/project_file.rs:1142](../../../src/io/project_file.rs#L1142)
+[src/io/project_file.rs:1174](../../../src/io/project_file.rs#L1174)
 
 ```rust
 pub fn ask_save_path(current: Option<&Path>) -> Option<PathBuf>
@@ -735,7 +752,7 @@ filtered to `.anim` files.
 path is remembered yet).
 
 ### `load_from`
-[src/io/project_file.rs:1163](../../../src/io/project_file.rs#L1163)
+[src/io/project_file.rs:1195](../../../src/io/project_file.rs#L1195)
 
 ```rust
 pub fn load_from(path: &Path) -> Result<Project>
@@ -755,7 +772,7 @@ decode error).
 [webp_export.rs](webp_export.md) tests; this file's tests.
 
 ### `load_dialog`
-[src/io/project_file.rs:1172](../../../src/io/project_file.rs#L1172)
+[src/io/project_file.rs:1204](../../../src/io/project_file.rs#L1204)
 
 ```rust
 pub fn load_dialog() -> Result<Option<(Project, PathBuf)>>
@@ -788,27 +805,27 @@ migration) and `pins` (byte-exact "nothing changed by accident" checks).
 
 | Test | What it checks |
 |---|---|
-| [`decodes_v2_project`](../../../src/io/project_file.rs#L334) | A hand-built v2 file (no `track_points`) decodes and migrates: frame count, layer name and exposures kept, `track_points` empty. |
-| [`decodes_v3_project`](../../../src/io/project_file.rs#L373) | A v3 file keeps its track points and gets an identity camera, no camera keys and a 0×0 (use project size) cell size. |
-| [`decodes_v4_project`](../../../src/io/project_file.rs#L415) | A v4 file keeps its camera and cell size, and its transform keys come back with `Ease::Linear` (same playback as before `ease` existed). |
-| [`saves_a_project_with_freed_cells`](../../../src/io/project_file.rs#L478) | A project with a freed (0×0 tombstone) cell saves and loads; this once panicked and crashed the app during a background save. |
-| [`round_trips_current_project`](../../../src/io/project_file.rs#L644) | `encode` stamps `VERSION`, and track points, cell size, camera, camera keys and key eases all survive a round trip. |
-| [`pixels_survive_the_round_trip_exactly`](../../../src/io/project_file.rs#L691) | A cell filled with a pattern that has no long runs comes back byte-identical (guards against a lossy or truncating codec). |
-| [`decodes_v5_project`](../../../src/io/project_file.rs#L714) | An uncompressed v5 file opens with name, cell size, camera keys and fps intact and nothing clipped. |
-| [`decodes_v6_project`](../../../src/io/project_file.rs#L776) | A compressed v6 file opens with both layers and no clip / alpha lock. |
-| [`clipping_and_alpha_lock_survive_a_save`](../../../src/io/project_file.rs#L796) | `clip` and `alpha_lock` flags come back on the right layers. |
-| [`groups_survive_a_save`](../../../src/io/project_file.rs#L810) | A collapsed, half-opaque group keeps its header, members, `collapsed` flag and opacity. |
-| [`a_v7_file_opens_without_groups`](../../../src/io/project_file.rs#L826) | A v7 file keeps its clipping and opens with every layer ungrouped. |
-| [`compression_actually_shrinks_sparse_cells`](../../../src/io/project_file.rs#L880) | Five blank 256×256 cells pack more than 100× smaller than the raw postcard body, and the reported raw size is the true body size. |
-| [`rejects_a_truncated_body`](../../../src/io/project_file.rs#L905) | A file cut short, or a header with no body, is an error, not a panic or a half-built project. |
-| [`measure_ratio_and_time`](../../../src/io/project_file.rs#L916) | `#[ignore]` measurement harness: 12 cells of 1080p fake line art; prints raw / packed size and encode / decode times. Run with `-- --ignored --nocapture`. |
-| [`saves_and_loads_a_real_file_losslessly`](../../../src/io/project_file.rs#L968) | `save_to` + `load_from` through a real temp file: pixels byte-identical and the file smaller than the raw body. |
-| [`rejects_unsupported_version`](../../../src/io/project_file.rs#L1002) | A version newer than `VERSION` gives "unsupported project version"; a file starting `NOPE` is refused. |
-| [`a_saved_project_is_byte_for_byte_what_it_was`](../../../src/io/project_file.rs#L1190) | (`pins`) The postcard body of the shared test scene (`composite::pins::scene`) still has the same length and FNV hash — any layout change fails here. |
-| [`the_format_version_has_not_moved`](../../../src/io/project_file.rs#L1197) | (`pins`) `VERSION` is still 8. |
-| [`the_camera_s_session_options_stay_out_of_the_file`](../../../src/io/project_file.rs#L1203) | (`pins`) Setting a session-only camera size does not change the saved bytes, and a load brings back default `camera_opts`. |
+| [`decodes_v2_project`](../../../src/io/project_file.rs#L347) | A hand-built v2 file (no `track_points`) decodes and migrates: frame count, layer name and exposures kept, `track_points` empty. |
+| [`decodes_v3_project`](../../../src/io/project_file.rs#L386) | A v3 file keeps its track points and gets an identity camera, no camera keys and a 0×0 (use project size) cell size. |
+| [`decodes_v4_project`](../../../src/io/project_file.rs#L428) | A v4 file keeps its camera and cell size, and its transform keys come back with `Ease::Linear` (same playback as before `ease` existed). |
+| [`saves_a_project_with_freed_cells`](../../../src/io/project_file.rs#L491) | A project with a freed (0×0 tombstone) cell saves and loads; this once panicked and crashed the app during a background save. |
+| [`round_trips_current_project`](../../../src/io/project_file.rs#L676) | `encode` stamps `VERSION`, and track points, cell size, camera, camera keys and key eases all survive a round trip. |
+| [`pixels_survive_the_round_trip_exactly`](../../../src/io/project_file.rs#L723) | A cell filled with a pattern that has no long runs comes back byte-identical (guards against a lossy or truncating codec). |
+| [`decodes_v5_project`](../../../src/io/project_file.rs#L746) | An uncompressed v5 file opens with name, cell size, camera keys and fps intact and nothing clipped. |
+| [`decodes_v6_project`](../../../src/io/project_file.rs#L808) | A compressed v6 file opens with both layers and no clip / alpha lock. |
+| [`clipping_and_alpha_lock_survive_a_save`](../../../src/io/project_file.rs#L828) | `clip` and `alpha_lock` flags come back on the right layers. |
+| [`groups_survive_a_save`](../../../src/io/project_file.rs#L842) | A collapsed, half-opaque group keeps its header, members, `collapsed` flag and opacity. |
+| [`a_v7_file_opens_without_groups`](../../../src/io/project_file.rs#L858) | A v7 file keeps its clipping and opens with every layer ungrouped. |
+| [`compression_actually_shrinks_sparse_cells`](../../../src/io/project_file.rs#L912) | Five blank 256×256 cells pack more than 100× smaller than the raw postcard body, and the reported raw size is the true body size. |
+| [`rejects_a_truncated_body`](../../../src/io/project_file.rs#L937) | A file cut short, or a header with no body, is an error, not a panic or a half-built project. |
+| [`measure_ratio_and_time`](../../../src/io/project_file.rs#L948) | `#[ignore]` measurement harness: 12 cells of 1080p fake line art; prints raw / packed size and encode / decode times. Run with `-- --ignored --nocapture`. |
+| [`saves_and_loads_a_real_file_losslessly`](../../../src/io/project_file.rs#L1000) | `save_to` + `load_from` through a real temp file: pixels byte-identical and the file smaller than the raw body. |
+| [`rejects_unsupported_version`](../../../src/io/project_file.rs#L1034) | A version newer than `VERSION` gives "unsupported project version"; a file starting `NOPE` is refused. |
+| [`a_saved_project_is_byte_for_byte_what_it_was`](../../../src/io/project_file.rs#L1222) | (`pins`) The postcard body of the shared test scene (`composite::pins::scene`) still has the same length and FNV hash — any layout change fails here. |
+| [`the_format_version_has_not_moved`](../../../src/io/project_file.rs#L1229) | (`pins`) `VERSION` is still 10, `FIRST_FIVE_VERSION` 9 and `PLAIN_VERSION` 8. |
+| [`the_camera_s_session_options_stay_out_of_the_file`](../../../src/io/project_file.rs#L1236) | (`pins`) Setting a session-only camera size does not change the saved bytes, and a load brings back default `camera_opts`. |
 
-**Test helpers:** `v6_mirror` ([line 740](../../../src/io/project_file.rs#L740)) —
+**Test helpers:** `v6_mirror` ([line 772](../../../src/io/project_file.rs#L772)) —
 copies a `Project` into the v5/v6 mirror `ProjectV6`, field by field, the way a file of
 that era was written; used by `decodes_v5_project` and `decodes_v6_project`.
 
@@ -818,36 +835,36 @@ Run with `cargo test io::project_file::tests` · 23 tests
 
 | Test | What it checks |
 |---|---|
-| [`decodes_v2_project`](../../../src/io/project_file.rs#L334) | A v2-era file (no `track_points`) must decode and migrate cleanly. |
-| [`decodes_v3_project`](../../../src/io/project_file.rs#L373) | A v3-era file (no camera, no per-layer cell size) must decode and migrate to an identity camera, which composites exactly as v3 did. |
-| [`decodes_v4_project`](../../../src/io/project_file.rs#L415) | A v4-era file (transform keys without `ease`) must decode with its keys intact and default to Linear, which reproduces v4 playback exactly. |
-| [`saves_a_project_with_freed_cells`](../../../src/io/project_file.rs#L478) | A freed cell is 0×0 and holds nothing; saving one must still work. Saves panicked here once, which on a background save took the whole app down: reading a 0-wide canvas row by row asked for 0-byte rows. |
-| [`without_blend_modes_a_project_saves_as_v8_for_older_builds`](../../../src/io/project_file.rs#L499) | A project with no blend mode is written as v8 — the bytes builds from before blend modes wrote — so those builds still open it. |
-| [`blend_modes_save_as_v9_and_come_back`](../../../src/io/project_file.rs#L517) | One blend mode anywhere makes the file v9, and every mode comes back. |
-| [`blank_keys_made_on_purpose_survive_a_reopen`](../../../src/io/project_file.rs#L557) | A blank key inserted to draw on comes back from the file as one, not as a gap; one drawn on since needs no mark, and gets none. |
-| [`a_file_with_no_extras_is_unchanged`](../../../src/io/project_file.rs#L574) | With nothing to carry, the file is byte for byte what it was before extras existed. |
-| [`an_older_build_opens_a_file_with_extras`](../../../src/io/project_file.rs#L588) | What older builds do with a file that has extras: read the project and stop, both ways they have read — streamed and from a slice — so they open it, the blank key reading as a gap there. |
-| [`a_damaged_tail_is_ignored`](../../../src/io/project_file.rs#L610) | A damaged tail costs the extras, never the drawings. |
-| [`the_v8_writer_and_reader_agree`](../../../src/io/project_file.rs#L628) | The v8 written for a plain project and the v8 an older build wrote are one layout: what the owned mirror reads, the borrowed one writes. |
-| [`round_trips_current_project`](../../../src/io/project_file.rs#L644) | Current-version round trip through encode/decode. |
-| [`pixels_survive_the_round_trip_exactly`](../../../src/io/project_file.rs#L691) | Fill a cell with a pattern no compressor can fake its way through, and demand every byte back. Compression is lossless, so a drawing that survives a save is bit-identical — this is the test that keeps it that way if the codec is ever swapped. |
-| [`decodes_v5_project`](../../../src/io/project_file.rs#L714) | An uncompressed v5 file — everything written before compression landed — must still open. Hand-built rather than produced by `encode`, because `encode` only writes the current version now. |
-| [`decodes_v6_project`](../../../src/io/project_file.rs#L776) | A v6 file — deflated, no clipping yet — opens with nothing clipped. |
-| [`clipping_and_alpha_lock_survive_a_save`](../../../src/io/project_file.rs#L796) | Clipping and alpha lock survive a save. |
-| [`groups_survive_a_save`](../../../src/io/project_file.rs#L810) | Groups survive a save. |
-| [`a_v7_file_opens_without_groups`](../../../src/io/project_file.rs#L826) | A v7 file — clipping, no groups — opens with every layer ungrouped. |
-| [`compression_actually_shrinks_sparse_cells`](../../../src/io/project_file.rs#L880) | The point of the whole format bump. Blank cells are runs of zero bytes, so they must collapse to a tiny fraction of the raw postcard — if this ever fails, something has stopped compressing. |
-| [`rejects_a_truncated_body`](../../../src/io/project_file.rs#L905) | A half-copied file must fail, not panic or hand back a half-built project. Truncation is the realistic corruption for a save interrupted partway through. |
-| [`measure_ratio_and_time`](../../../src/io/project_file.rs#L916) | Measure ratio and time. |
-| [`saves_and_loads_a_real_file_losslessly`](../../../src/io/project_file.rs#L968) | The whole thing through a real file: write it, read it back, and demand the pixels byte for byte. `encode`/`decode` alone would not catch a framing or truncation bug that only shows up once bytes hit the disk. |
-| [`rejects_unsupported_version`](../../../src/io/project_file.rs#L1002) | A file from a future build is refused with the supported range, rather than being fed to a parser that would read it as garbage. |
+| [`decodes_v2_project`](../../../src/io/project_file.rs#L347) | A v2-era file (no `track_points`) must decode and migrate cleanly. |
+| [`decodes_v3_project`](../../../src/io/project_file.rs#L386) | A v3-era file (no camera, no per-layer cell size) must decode and migrate to an identity camera, which composites exactly as v3 did. |
+| [`decodes_v4_project`](../../../src/io/project_file.rs#L428) | A v4-era file (transform keys without `ease`) must decode with its keys intact and default to Linear, which reproduces v4 playback exactly. |
+| [`saves_a_project_with_freed_cells`](../../../src/io/project_file.rs#L491) | A freed cell is 0×0 and holds nothing; saving one must still work. Saves panicked here once, which on a background save took the whole app down: reading a 0-wide canvas row by row asked for 0-byte rows. |
+| [`without_blend_modes_a_project_saves_as_v8_for_older_builds`](../../../src/io/project_file.rs#L512) | A project with no blend mode is written as v8 — the bytes builds from before blend modes wrote — so those builds still open it. |
+| [`blend_modes_come_back_from_the_oldest_version_that_has_them`](../../../src/io/project_file.rs#L532) | Every mode comes back, in a file of the version that can hold it: v10 with one of the later modes anywhere, v9 — which builds with five modes open — with only those five, v8 with none. |
+| [`blank_keys_made_on_purpose_survive_a_reopen`](../../../src/io/project_file.rs#L589) | A blank key inserted to draw on comes back from the file as one, not as a gap; one drawn on since needs no mark, and gets none. |
+| [`a_file_with_no_extras_is_unchanged`](../../../src/io/project_file.rs#L606) | With nothing to carry, the file is byte for byte what it was before extras existed. |
+| [`an_older_build_opens_a_file_with_extras`](../../../src/io/project_file.rs#L620) | What older builds do with a file that has extras: read the project and stop, both ways they have read — streamed and from a slice — so they open it, the blank key reading as a gap there. |
+| [`a_damaged_tail_is_ignored`](../../../src/io/project_file.rs#L642) | A damaged tail costs the extras, never the drawings. |
+| [`the_v8_writer_and_reader_agree`](../../../src/io/project_file.rs#L660) | The v8 written for a plain project and the v8 an older build wrote are one layout: what the owned mirror reads, the borrowed one writes. |
+| [`round_trips_current_project`](../../../src/io/project_file.rs#L676) | Current-version round trip through encode/decode. |
+| [`pixels_survive_the_round_trip_exactly`](../../../src/io/project_file.rs#L723) | Fill a cell with a pattern no compressor can fake its way through, and demand every byte back. Compression is lossless, so a drawing that survives a save is bit-identical — this is the test that keeps it that way if the codec is ever swapped. |
+| [`decodes_v5_project`](../../../src/io/project_file.rs#L746) | An uncompressed v5 file — everything written before compression landed — must still open. Hand-built rather than produced by `encode`, because `encode` only writes the current version now. |
+| [`decodes_v6_project`](../../../src/io/project_file.rs#L808) | A v6 file — deflated, no clipping yet — opens with nothing clipped. |
+| [`clipping_and_alpha_lock_survive_a_save`](../../../src/io/project_file.rs#L828) | Clipping and alpha lock survive a save. |
+| [`groups_survive_a_save`](../../../src/io/project_file.rs#L842) | Groups survive a save. |
+| [`a_v7_file_opens_without_groups`](../../../src/io/project_file.rs#L858) | A v7 file — clipping, no groups — opens with every layer ungrouped. |
+| [`compression_actually_shrinks_sparse_cells`](../../../src/io/project_file.rs#L912) | The point of the whole format bump. Blank cells are runs of zero bytes, so they must collapse to a tiny fraction of the raw postcard — if this ever fails, something has stopped compressing. |
+| [`rejects_a_truncated_body`](../../../src/io/project_file.rs#L937) | A half-copied file must fail, not panic or hand back a half-built project. Truncation is the realistic corruption for a save interrupted partway through. |
+| [`measure_ratio_and_time`](../../../src/io/project_file.rs#L948) | Measure ratio and time. |
+| [`saves_and_loads_a_real_file_losslessly`](../../../src/io/project_file.rs#L1000) | The whole thing through a real file: write it, read it back, and demand the pixels byte for byte. `encode`/`decode` alone would not catch a framing or truncation bug that only shows up once bytes hit the disk. |
+| [`rejects_unsupported_version`](../../../src/io/project_file.rs#L1034) | A file from a future build is refused with the supported range, rather than being fed to a parser that would read it as garbage. |
 
 **Test helpers** (used only by the tests above):
 
-- [`version_of`](../../../src/io/project_file.rs#L492) — Version of.
-- [`with_blank_key`](../../../src/io/project_file.rs#L538) — Two frames with a blank key inserted on frame 1 — a blank drawing made to draw on — over a drawing on frame 0.
-- [`body_of`](../../../src/io/project_file.rs#L548) — The deflated body of a file: what follows the header, inflated.
-- [`v6_mirror`](../../../src/io/project_file.rs#L740) — `p` in the v5/v6 layout, as a file of that era wrote it.
+- [`version_of`](../../../src/io/project_file.rs#L505) — Version of.
+- [`with_blank_key`](../../../src/io/project_file.rs#L570) — Two frames with a blank key inserted on frame 1 — a blank drawing made to draw on — over a drawing on frame 0.
+- [`body_of`](../../../src/io/project_file.rs#L580) — The deflated body of a file: what follows the header, inflated.
+- [`v6_mirror`](../../../src/io/project_file.rs#L772) — `p` in the v5/v6 layout, as a file of that era wrote it.
 
 ### `mod pins`
 
@@ -855,9 +872,9 @@ Run with `cargo test io::project_file::pins` · 3 tests
 
 | Test | What it checks |
 |---|---|
-| [`a_saved_project_is_byte_for_byte_what_it_was`](../../../src/io/project_file.rs#L1190) | A saved project is byte for byte what it was. |
-| [`the_format_version_has_not_moved`](../../../src/io/project_file.rs#L1197) | The format version has not moved. |
-| [`the_camera_s_session_options_stay_out_of_the_file`](../../../src/io/project_file.rs#L1203) | The camera s session options stay out of the file. |
+| [`a_saved_project_is_byte_for_byte_what_it_was`](../../../src/io/project_file.rs#L1222) | A saved project is byte for byte what it was. |
+| [`the_format_version_has_not_moved`](../../../src/io/project_file.rs#L1229) | The format version has not moved. |
+| [`the_camera_s_session_options_stay_out_of_the_file`](../../../src/io/project_file.rs#L1236) | The camera s session options stay out of the file. |
 
 ### `mod replace_and_key_tests`
 
@@ -865,11 +882,11 @@ Run with `cargo test io::project_file::replace_and_key_tests` · 4 tests
 
 | Test | What it checks |
 |---|---|
-| [`a_save_replaces_the_old_file_and_leaves_no_temp_behind`](../../../src/io/project_file.rs#L1228) | A save replaces the old file and leaves no temp behind. |
-| [`a_failed_replace_leaves_what_was_there`](../../../src/io/project_file.rs#L1241) | A failed replace leaves what was there. |
-| [`the_content_key_follows_the_work_and_nothing_else`](../../../src/io/project_file.rs#L1253) | The content key follows the work and nothing else. |
-| [`keyed_working_buffers_are_not_edits`](../../../src/io/project_file.rs#L1279) | Keyed working buffers are not edits. |
+| [`a_save_replaces_the_old_file_and_leaves_no_temp_behind`](../../../src/io/project_file.rs#L1261) | A save replaces the old file and leaves no temp behind. |
+| [`a_failed_replace_leaves_what_was_there`](../../../src/io/project_file.rs#L1274) | A failed replace leaves what was there. |
+| [`the_content_key_follows_the_work_and_nothing_else`](../../../src/io/project_file.rs#L1286) | The content key follows the work and nothing else. |
+| [`keyed_working_buffers_are_not_edits`](../../../src/io/project_file.rs#L1312) | Keyed working buffers are not edits. |
 
 **Test helpers** (used only by the tests above):
 
-- [`scratch`](../../../src/io/project_file.rs#L1220) — Scratch.
+- [`scratch`](../../../src/io/project_file.rs#L1253) — Scratch.

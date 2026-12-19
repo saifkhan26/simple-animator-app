@@ -1,6 +1,6 @@
 # `src/io/mp4_export.rs` — MP4 export through ffmpeg
 
-> **Source:** [src/io/mp4_export.rs](../../../src/io/mp4_export.rs) · **Module:** `crate::io::mp4_export` · **Size:** 237 lines · Line links as of commit `119096d`
+> **Source:** [src/io/mp4_export.rs](../../../src/io/mp4_export.rs) · **Module:** `crate::io::mp4_export` · **Size:** 237 lines · Line links as of commit `a106d60`
 
 ## What this file is for
 

@@ -1,6 +1,6 @@
 # `src/app/export.rs` — running an export, with progress and Stop
 
-> **Source:** [src/app/export.rs](../../../src/app/export.rs) · **Module:** `crate::app::export` · **Size:** 451 lines · Line links as of commit `119096d`
+> **Source:** [src/app/export.rs](../../../src/app/export.rs) · **Module:** `crate::app::export` · **Size:** 451 lines · Line links as of commit `a106d60`
 
 ## What this file is for
 
