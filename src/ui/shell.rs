@@ -4599,15 +4599,131 @@ const LAYER_LINK_MIN_W: f32 = 64.0;
 const CLEANUP_W: f32 = 28.0;
 
 /// The icon a blend mode goes by in the Layers panel: what it does to the
-/// picture, at a glance.
+/// picture, at a glance — its group in the menu's, Linear Dodge's glow apart.
 fn blend_icon(mode: BlendMode) -> &'static str {
     match mode {
         BlendMode::Normal => ic::STACK_SIMPLE,
-        BlendMode::Multiply => ic::MOON,
-        BlendMode::Screen => ic::SUN,
+        BlendMode::Darken
+        | BlendMode::Multiply
+        | BlendMode::ColorBurn
+        | BlendMode::LinearBurn
+        | BlendMode::DarkerColor => ic::MOON,
         BlendMode::Add => ic::SPARKLE,
-        BlendMode::Overlay => ic::CIRCLE_HALF,
+        BlendMode::Lighten | BlendMode::Screen | BlendMode::ColorDodge | BlendMode::LighterColor => ic::SUN,
+        BlendMode::Overlay
+        | BlendMode::SoftLight
+        | BlendMode::HardLight
+        | BlendMode::VividLight
+        | BlendMode::LinearLight
+        | BlendMode::PinLight
+        | BlendMode::HardMix => ic::CIRCLE_HALF,
+        BlendMode::Difference | BlendMode::Exclusion | BlendMode::Subtract | BlendMode::Divide => ic::EXCLUDE,
+        BlendMode::Hue | BlendMode::Saturation | BlendMode::Color | BlendMode::Luminosity => ic::DROP_HALF,
     }
+}
+
+/// What a [`tall_popup`] leaves of the window's height.
+const TALL_POPUP_MARGIN: f32 = 40.0;
+
+/// A combo box's button, drawn as `egui::ComboBox` draws its own, for a menu
+/// whose popup has to be a [`tall_popup`].
+fn combo_button(ui: &mut egui::Ui, text: String, width: f32, open: bool) -> egui::Response {
+    let pad = ui.spacing().button_padding;
+    let icon = Vec2::splat(ui.spacing().icon_width);
+    let room = width - 2.0 * pad.x - icon.x - ui.spacing().icon_spacing;
+    let galley = egui::WidgetText::from(text).into_galley(
+        ui,
+        Some(egui::TextWrapMode::Truncate),
+        room,
+        egui::TextStyle::Button,
+    );
+    let height = (galley.size().y.max(icon.y) + 2.0 * pad.y).max(ui.spacing().interact_size.y);
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, height), Sense::click());
+    if ui.is_rect_visible(rect) {
+        let look = if open { &ui.visuals().widgets.open } else { ui.style().interact(&resp) };
+        ui.painter().rect(rect.expand(look.expansion), look.rounding, look.weak_bg_fill, look.bg_stroke);
+        let inner = rect.shrink2(pad);
+        let at = egui::Align2::LEFT_CENTER.align_size_within_rect(galley.size(), inner);
+        let arrow = egui::Align2::RIGHT_CENTER.align_size_within_rect(icon, inner).expand(look.expansion);
+        let arrow = egui::Rect::from_center_size(
+            arrow.center(),
+            egui::vec2(arrow.width() * 0.7, arrow.height() * 0.45),
+        );
+        let points = vec![arrow.left_top(), arrow.right_top(), arrow.center_bottom()];
+        ui.painter().add(egui::Shape::convex_polygon(points, look.fg_stroke.color, Stroke::NONE));
+        ui.painter().galley(at.min, galley, look.text_color());
+    }
+    resp
+}
+
+/// `contents` in a popup at `button` while `popup` is open, as tall as they
+/// are: they scroll only in a window too short for them, where a combo box's
+/// own popup scrolls past 400 points in any. Under the button, or over it
+/// when only there is room. A click anywhere closes it.
+fn tall_popup<R>(
+    ui: &mut egui::Ui,
+    popup: egui::Id,
+    button: &egui::Response,
+    contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> Option<R> {
+    let screen = ui.ctx().screen_rect();
+    let height = egui::AreaState::load(ui.ctx(), popup).and_then(|s| s.size).map_or(0.0, |s| s.y);
+    let (over, under) = (button.rect.top() - screen.top(), screen.bottom() - button.rect.bottom());
+    let side = if under < height && over > under {
+        egui::AboveOrBelow::Above
+    } else {
+        egui::AboveOrBelow::Below
+    };
+    let most = screen.height() - TALL_POPUP_MARGIN;
+    let close = egui::PopupCloseBehavior::CloseOnClick;
+    egui::popup_above_or_below_widget(ui, popup, button, side, close, |ui| {
+        egui::ScrollArea::vertical()
+            .max_height(most)
+            .min_scrolled_height(most)
+            .show(ui, |ui| {
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                contents(ui)
+            })
+            .inner
+    })
+}
+
+/// Width of each of the blend mode menu's two columns.
+const BLEND_COLUMN_W: f32 = 150.0;
+
+/// How many of [`BlendMode::GROUPS`] the menu's first column holds: what a
+/// layer covers, darkens and lightens. The rest fill the second.
+const BLEND_FIRST_COLUMN: usize = 3;
+
+/// The blend mode menu's contents: every mode under its group's heading, in
+/// two columns, `on` lit. The one clicked, if any.
+fn blend_mode_list(ui: &mut egui::Ui, on: Option<BlendMode>) -> Option<BlendMode> {
+    let mut chosen = None;
+    let (first, second) = BlendMode::GROUPS.split_at(BLEND_FIRST_COLUMN);
+    ui.horizontal_top(|ui| {
+        for groups in [first, second] {
+            let column = egui::Layout::top_down_justified(egui::Align::Min);
+            ui.allocate_ui_with_layout(egui::vec2(BLEND_COLUMN_W, 0.0), column, |ui| {
+                ui.set_width(BLEND_COLUMN_W);
+                for (k, (heading, modes)) in groups.iter().enumerate() {
+                    if k > 0 {
+                        ui.separator();
+                    }
+                    ui.horizontal(|ui| {
+                        // In line with the names under it.
+                        ui.add_space(ui.spacing().button_padding.x);
+                        ui.label(egui::RichText::new(*heading).color(theme::text_muted()).size(11.0));
+                    });
+                    for &m in *modes {
+                        if ui.selectable_label(on == Some(m), m.label()).on_hover_text(m.hint()).clicked() {
+                            chosen = Some(m);
+                        }
+                    }
+                }
+            });
+        }
+    });
+    chosen
 }
 
 /// The Layers panel's blend mode menu: the active layer's mode, set on every
@@ -4634,28 +4750,19 @@ fn layer_blend_menu(state: &mut AppState, ui: &mut egui::Ui) {
             .max(LAYER_BLEND_MIN_W);
         ui.add_enabled_ui(lead.is_some(), |ui| {
             let shown = if mixed { "Mixed".to_string() } else { theme::icon_text(blend_icon(mode), mode.label()) };
-            egui::ComboBox::from_id_salt("layer_blend")
-                .selected_text(shown)
-                .width(width)
-                .show_ui(ui, |ui| {
-                    for m in BlendMode::ALL {
-                        let on = !mixed && m == mode;
-                        if ui
-                            .selectable_label(on, theme::icon_text(blend_icon(m), m.label()))
-                            .on_hover_text(m.hint())
-                            .clicked()
-                        {
-                            chosen = Some(m);
-                        }
-                    }
-                })
-                .response
-                .on_hover_text(if drawing.len() > 1 {
-                    "Blend mode: how these layers mix with what is under them. Every selected layer takes the one you pick."
-                } else {
-                    "Blend mode: how this layer mixes with what is under it."
-                })
-                .on_disabled_hover_text("A group has no blend mode of its own: pick a layer inside it.");
+            let popup = ui.make_persistent_id("layer_blend");
+            let resp = combo_button(ui, shown, width, ui.memory(|m| m.is_popup_open(popup)));
+            if resp.clicked() {
+                ui.memory_mut(|m| m.toggle_popup(popup));
+            }
+            let on = (!mixed).then_some(mode);
+            chosen = tall_popup(ui, popup, &resp, |ui| blend_mode_list(ui, on)).flatten();
+            resp.on_hover_text(if drawing.len() > 1 {
+                "Blend mode: how these layers mix with what is under them. Every selected layer takes the one you pick."
+            } else {
+                "Blend mode: how this layer mixes with what is under it."
+            })
+            .on_disabled_hover_text("A group has no blend mode of its own: pick a layer inside it.");
         });
         ui.label("blend");
     });
@@ -16254,6 +16361,127 @@ mod layers_panel_tests {
             .find(|r| (r.center().y - y).abs() < 8.0)
             .unwrap_or_else(|| panic!("no {glyph:?} on {name}'s row"))
             .center()
+    }
+
+    /// Every text painted reading just `text` and not cut off, top first.
+    fn exactly(shapes: &[egui::epaint::ClippedShape], text: &str) -> Vec<Rect> {
+        fn find(shape: &egui::Shape, text: &str, clip: Rect, out: &mut Vec<Rect>) {
+            match shape {
+                egui::Shape::Vec(v) => v.iter().for_each(|s| find(s, text, clip, out)),
+                egui::Shape::Text(t) if t.galley.text() == text => {
+                    let r = t.visual_bounding_rect();
+                    if clip.contains_rect(r) {
+                        out.push(r);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        shapes.iter().for_each(|s| find(&s.shape, text, s.clip_rect, &mut out));
+        out.sort_by(|a, b| a.top().total_cmp(&b.top()));
+        out
+    }
+
+    /// In a window too short for the blend mode menu it stays on screen and
+    /// scrolls, down to its last mode.
+    #[test]
+    fn the_blend_menu_scrolls_in_a_short_window() {
+        let (mut state, ctx, _) = setup();
+        let short = Rect::from_min_max(Pos2::ZERO, pos2(1280.0, 420.0));
+        let run = |state: &mut AppState, events: Vec<egui::Event>| {
+            let raw = egui::RawInput {
+                screen_rect: Some(short),
+                events,
+                ..Default::default()
+            };
+            ctx.run(raw, |ctx| draw(state, ctx)).shapes
+        };
+        for _ in 0..4 {
+            run(&mut state, vec![]);
+        }
+        let closed = theme::icon_text(blend_icon(BlendMode::Normal), "Normal");
+        let at = exactly(&run(&mut state, vec![]), &closed)[0].center();
+        run(&mut state, vec![egui::Event::PointerMoved(at), button(at, true)]);
+        run(&mut state, vec![button(at, false)]);
+        for _ in 0..4 {
+            run(&mut state, vec![]);
+        }
+        let popups: Vec<Rect> = ctx.memory(|m| {
+            m.areas()
+                .visible_layer_ids()
+                .into_iter()
+                .filter(|l| l.order == egui::Order::Foreground)
+                .collect::<Vec<_>>()
+        })
+        .into_iter()
+        .filter_map(|l| egui::AreaState::load(&ctx, l.id).map(|s| s.rect()))
+        .filter(|r| r.width() > 2.0 * BLEND_COLUMN_W)
+        .collect();
+        assert_eq!(popups.len(), 1, "{popups:?}");
+        assert!(short.contains_rect(popups[0]), "{:?}", popups[0]);
+        let over = popups[0].center();
+        run(&mut state, vec![egui::Event::PointerMoved(over)]);
+        assert!(exactly(&run(&mut state, vec![]), "Luminosity").is_empty(), "past the bottom");
+        let wheel = egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -2000.0),
+            modifiers: egui::Modifiers::NONE,
+        };
+        run(&mut state, vec![wheel]);
+        for _ in 0..60 {
+            run(&mut state, vec![]);
+        }
+        let last = exactly(&run(&mut state, vec![]), "Luminosity")[0].center();
+        run(&mut state, vec![egui::Event::PointerMoved(last), button(last, true)]);
+        run(&mut state, vec![button(last, false)]);
+        let current = state.project.current_layer;
+        assert_eq!(state.project.layers[current].blend, BlendMode::Luminosity);
+    }
+
+    /// The blend mode menu: every mode under its group's heading, in two
+    /// columns, all of it on screen at once; a click sets the mode, in one
+    /// undo step.
+    #[test]
+    fn the_blend_menu_lists_every_mode_under_its_heading() {
+        let (mut state, ctx, shapes) = setup();
+        let closed = theme::icon_text(blend_icon(BlendMode::Normal), "Normal");
+        let at = exactly(&shapes, &closed)[0].center();
+        click(&ctx, &mut state, at);
+        // Off the menu, so no hover text lies over it.
+        frame(&ctx, &mut state, vec![egui::Event::PointerMoved(Pos2::ZERO)]);
+        let shapes = frame(&ctx, &mut state, vec![]);
+        let mut columns = Vec::new();
+        for (k, (heading, modes)) in BlendMode::GROUPS.iter().enumerate() {
+            // A heading can share its name with the group's first mode, which
+            // is then the next one down.
+            let head = exactly(&shapes, heading)[0];
+            if k == 0 || k == BLEND_FIRST_COLUMN {
+                columns.push(head.left());
+            }
+            let left = *columns.last().unwrap();
+            assert!((head.left() - left).abs() < 2.0, "{heading} in its column");
+            let mut above = head;
+            for m in *modes {
+                let r = *exactly(&shapes, m.label())
+                    .iter()
+                    .find(|r| r.top() > above.top())
+                    .unwrap_or_else(|| panic!("{m:?} not under {heading}"));
+                assert!((r.left() - left).abs() < 2.0, "{m:?} in its column: {r:?}, {left}");
+                assert!(r.top() >= above.bottom() - 1.0, "{m:?} clear of what is over it");
+                above = r;
+            }
+        }
+        assert_eq!(columns.len(), 2);
+        assert!(columns[1] > columns[0] + BLEND_COLUMN_W - 1.0, "side by side: {columns:?}");
+        let at = exactly(&shapes, "Soft Light")[0].center();
+        click(&ctx, &mut state, at);
+        let current = state.project.current_layer;
+        assert_eq!(state.project.layers[current].blend, BlendMode::SoftLight);
+        let shapes = frame(&ctx, &mut state, vec![]);
+        assert!(exactly(&shapes, "Hard Light").is_empty(), "closed by the pick");
+        state.undo();
+        assert_eq!(state.project.layers[current].blend, BlendMode::Normal, "one undo step");
     }
 
     /// The toolbar's clip button works on every picked layer, and turns

@@ -287,9 +287,13 @@ pub(crate) struct Stack {
     shared: Arc<Shared>,
     /// A Normal layer, premultiplied over, into the stack.
     normal: wgpu::RenderPipeline,
-    /// Every other mode: written, not blended, from the layer and a copy of
-    /// what is under it.
-    blends: Vec<(BlendMode, wgpu::RenderPipeline)>,
+    /// Every other mode drawn so far: written, not blended, from the layer
+    /// and a copy of what is under it. Built on a mode's first use, so a
+    /// start-up doesn't pay for two dozen shaders; `None` for one the GPU
+    /// refused, which shows as Normal.
+    blends: Mutex<Vec<(BlendMode, Option<Arc<wgpu::RenderPipeline>>)>>,
+    /// The layout those pipelines share.
+    blend_layout: wgpu::PipelineLayout,
     /// The finished stack onto the window, as a quad is laid on it.
     blit: wgpu::RenderPipeline,
     /// The textures, made at the window's size on first use.
@@ -309,22 +313,78 @@ struct Target {
     backdrop_group: wgpu::BindGroup,
 }
 
+/// The stack's shader in `mode`: canvas_gpu.wgsl with canvas_blend.wgsl
+/// after it, told its mode in a constant.
+fn stack_module(device: &wgpu::Device, mode: BlendMode) -> wgpu::ShaderModule {
+    let source = format!(
+        "const MODE: u32 = {}u;\n{}\n{}",
+        mode.shader_index(),
+        include_str!("canvas_gpu.wgsl"),
+        include_str!("canvas_blend.wgsl")
+    );
+    device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("canvas_stack"),
+        source: wgpu::ShaderSource::Wgsl(source.into()),
+    })
+}
+
+/// A pipeline of the stack's: `entry` of `module`, drawing quads into a
+/// texture of `format`.
+fn stack_pipeline(
+    device: &wgpu::Device,
+    module: &wgpu::ShaderModule,
+    layout: &wgpu::PipelineLayout,
+    entry: &str,
+    format: wgpu::TextureFormat,
+    blend: Option<wgpu::BlendState>,
+) -> wgpu::RenderPipeline {
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some(entry),
+        layout: Some(layout),
+        vertex: wgpu::VertexState {
+            entry_point: "vs_main",
+            module,
+            buffers: &[wgpu::VertexBufferLayout {
+                array_stride: 5 * 4,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Uint32],
+            }],
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+        },
+        primitive: wgpu::PrimitiveState {
+            topology: wgpu::PrimitiveTopology::TriangleList,
+            unclipped_depth: false,
+            conservative: false,
+            cull_mode: None,
+            front_face: wgpu::FrontFace::default(),
+            polygon_mode: wgpu::PolygonMode::default(),
+            strip_index_format: None,
+        },
+        depth_stencil: None,
+        multisample: wgpu::MultisampleState {
+            alpha_to_coverage_enabled: false,
+            count: 1,
+            mask: !0,
+        },
+        fragment: Some(wgpu::FragmentState {
+            module,
+            entry_point: entry,
+            targets: &[Some(wgpu::ColorTargetState {
+                format,
+                blend,
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+        }),
+        multiview: None,
+        cache: None,
+    })
+}
+
 impl Stack {
-    /// The pipelines, for a window of `format`. The shader is
-    /// canvas_gpu.wgsl with canvas_blend.wgsl after it, one module per blend
-    /// mode, each told its mode in a constant.
+    /// The pipelines every stack needs, for a window of `format`. A blend
+    /// mode's own comes from [`Stack::blend`].
     pub(crate) fn new(device: &wgpu::Device, format: wgpu::TextureFormat, shared: &Arc<Shared>) -> Self {
-        let module = |mode: u32| {
-            let source = format!(
-                "const MODE: u32 = {mode}u;\n{}\n{}",
-                include_str!("canvas_gpu.wgsl"),
-                include_str!("canvas_blend.wgsl")
-            );
-            device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some("canvas_stack"),
-                source: wgpu::ShaderSource::Wgsl(source.into()),
-            })
-        };
         let layout = |groups: &[&wgpu::BindGroupLayout]| {
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("canvas_stack"),
@@ -344,75 +404,49 @@ impl Stack {
                 operation: wgpu::BlendOperation::Add,
             },
         });
-        let pipeline = |module: &wgpu::ShaderModule,
-                        layout: &wgpu::PipelineLayout,
-                        entry: &str,
-                        format: wgpu::TextureFormat,
-                        blend: Option<wgpu::BlendState>| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(entry),
-                layout: Some(layout),
-                vertex: wgpu::VertexState {
-                    entry_point: "vs_main",
-                    module,
-                    buffers: &[wgpu::VertexBufferLayout {
-                        array_stride: 5 * 4,
-                        step_mode: wgpu::VertexStepMode::Vertex,
-                        attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Uint32],
-                    }],
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
-                },
-                primitive: wgpu::PrimitiveState {
-                    topology: wgpu::PrimitiveTopology::TriangleList,
-                    unclipped_depth: false,
-                    conservative: false,
-                    cull_mode: None,
-                    front_face: wgpu::FrontFace::default(),
-                    polygon_mode: wgpu::PolygonMode::default(),
-                    strip_index_format: None,
-                },
-                depth_stencil: None,
-                multisample: wgpu::MultisampleState {
-                    alpha_to_coverage_enabled: false,
-                    count: 1,
-                    mask: !0,
-                },
-                fragment: Some(wgpu::FragmentState {
-                    module,
-                    entry_point: entry,
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format,
-                        blend,
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
-                }),
-                multiview: None,
-                cache: None,
-            })
-        };
-        let plain = module(BlendMode::Normal.shader_index());
+        let plain = stack_module(device, BlendMode::Normal);
         let two = layout(&[&shared.locals_layout, &shared.texture_layout]);
-        let three = layout(&[&shared.locals_layout, &shared.texture_layout, &shared.texture_layout]);
-        let normal = pipeline(&plain, &two, "fs_stack_normal", ART, over);
-        let blends = BlendMode::ALL
-            .into_iter()
-            .filter(|&m| m != BlendMode::Normal)
-            .map(|m| (m, pipeline(&module(m.shader_index()), &three, "fs_stack_blend", ART, None)))
-            .collect();
+        let blend_layout = layout(&[&shared.locals_layout, &shared.texture_layout, &shared.texture_layout]);
+        let normal = stack_pipeline(device, &plain, &two, "fs_stack_normal", ART, over);
         let blit_entry = if format.is_srgb() {
             "fs_blit_linear_framebuffer"
         } else {
             "fs_blit_gamma_framebuffer"
         };
-        let blit = pipeline(&plain, &two, blit_entry, format, over);
+        let blit = stack_pipeline(device, &plain, &two, blit_entry, format, over);
         Self {
             shared: Arc::clone(shared),
             normal,
-            blends,
+            blends: Mutex::new(Vec::new()),
+            blend_layout,
             blit,
             target: Mutex::new(None),
         }
+    }
+
+    /// The pipeline that draws `mode`, built the first time it is asked for.
+    /// `None` for Normal, and for a mode the GPU refuses, which then shows
+    /// as Normal: never a panic, and said once in the log.
+    fn blend(&self, device: &wgpu::Device, mode: BlendMode) -> Option<Arc<wgpu::RenderPipeline>> {
+        if mode == BlendMode::Normal {
+            return None;
+        }
+        let mut built = self.blends.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, p)) = built.iter().find(|(m, _)| *m == mode) {
+            return p.clone();
+        }
+        device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let module = stack_module(device, mode);
+        let pipeline = stack_pipeline(device, &module, &self.blend_layout, "fs_stack_blend", ART, None);
+        let pipeline = match pollster::block_on(device.pop_error_scope()) {
+            Some(err) => {
+                log::warn!("blend mode {} disabled on the canvas, showing it as Normal: {err}", mode.label());
+                None
+            }
+            None => Some(Arc::new(pipeline)),
+        };
+        built.push((mode, pipeline.clone()));
+        pipeline
     }
 
     /// `items`, bottom first, as one shape clipped to `clip`. An item whose
@@ -426,7 +460,10 @@ impl Stack {
     ) -> StackDraw {
         let draws = items
             .iter()
-            .filter_map(|it| Some((it.blend, it.corners, self.shared.quad(device, renderer, it.tex, it.corners, it.tint)?)))
+            .filter_map(|it| {
+                let quad = self.shared.quad(device, renderer, it.tex, it.corners, it.tint)?;
+                Some((self.blend(device, it.blend), it.corners, quad))
+            })
             .collect();
         let corners = [clip.left_top(), clip.right_top(), clip.right_bottom(), clip.left_bottom()];
         let blit = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -494,7 +531,8 @@ impl Stack {
 /// the quad that lays the result on the window.
 struct StackDraw {
     stack: Arc<Stack>,
-    draws: Vec<(BlendMode, [Pos2; 4], Quad)>,
+    /// Each with its blend mode's pipeline, or `None` to lie plainly over.
+    draws: Vec<(Option<Arc<wgpu::RenderPipeline>>, [Pos2; 4], Quad)>,
     blit: wgpu::Buffer,
 }
 
@@ -563,17 +601,14 @@ impl CallbackTrait for StackDraw {
         let t = s.target(device, &mut slot, size);
         // Cleared once, before anything; every blend after picks up there.
         let mut pass = Some(art_pass(encoder, &t.art_view, true));
-        for (mode, corners, quad) in &self.draws {
-            if *mode == BlendMode::Normal {
+        for (blend, corners, quad) in &self.draws {
+            let Some(pipeline) = blend else {
                 let p = pass.get_or_insert_with(|| art_pass(encoder, &t.art_view, false));
                 p.set_pipeline(&s.normal);
                 p.set_bind_group(0, &s.shared.locals_group, &[]);
                 p.set_bind_group(1, &quad.texture, &[]);
                 p.set_vertex_buffer(0, quad.vertices.slice(..));
                 p.draw(0..6, 0..1);
-                continue;
-            }
-            let Some(pipeline) = s.blends.iter().find(|(m, _)| m == mode).map(|(_, p)| p) else {
                 continue;
             };
             let Some((origin, extent)) = reach(corners, ppp, size) else {
@@ -1069,6 +1104,7 @@ mod tests {
         let (under, over) = (gradient(), speckle());
         let (a, b) = (upload(&mut g, [16, 8], &under), upload(&mut g, [16, 8], &over));
         let corners = at(30.0, 20.0, [16, 8]);
+        let mut off = Vec::new();
         for mode in BlendMode::ALL {
             for opacity in [1.0f32, 0.6] {
                 let tint = white_alpha((opacity * 255.0).round() as u8);
@@ -1078,14 +1114,29 @@ mod tests {
                     for x in 0..16 {
                         let want = expected(&under, &over, mode, tint.a() as f32 / 255.0, x, y);
                         let got = px[(20 + y) * W as usize + 30 + x];
+                        let i = (y * 16 + x) * 4;
                         for c in 0..3 {
+                            if mode == BlendMode::HardMix && by_the_jump(under[i + c], over[i + c], over[i + 3]) {
+                                continue;
+                            }
                             worst = worst.max((got[c] as f32 - want[c]).abs());
                         }
                     }
                 }
-                assert!(worst <= 3.0, "{mode:?} at {opacity}: off by {worst}");
+                if worst > 3.0 {
+                    off.push(format!("{mode:?} at {opacity}: off by {worst}"));
+                }
             }
         }
+        assert!(off.is_empty(), "{off:#?}");
+    }
+
+    /// Whether Hard Mix of these may rightly go either way: a soft pixel is
+    /// uploaded premultiplied, in 8 bits, and what that rounds off its colour
+    /// can carry the sum over the point where the mode jumps from off to on.
+    fn by_the_jump(under: u8, over: u8, alpha: u8) -> bool {
+        let rounded_off = 0.5 * 255.0 / (alpha.max(1) as f32);
+        alpha < 255 && (under as f32 + over as f32 - 255.5).abs() <= rounded_off
     }
 
     /// A blend mixes with the art, never the paper: over bare paper a

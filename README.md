@@ -360,6 +360,12 @@ Pasting an image from the system clipboard as a new layer is
 - **Second toolbar** — flip horizontally / vertically and turn every drawing
   of the active layer and every layer picked with it; **clip to layer below**
   and **lock alpha** for the same layers.
+- **Blend** — how the active layer, and every picked layer with it, mixes with
+  what is under it. 26 modes under six headings: Normal, Darken, Lighten,
+  Contrast, Difference and Color components. Hover one for what it does. They
+  look the same on the canvas, in an export and in Krita. A project using one of
+  the modes added after Normal, Multiply, Screen, Linear Dodge and Overlay can't
+  be opened by older builds.
 - **Opacity** — the slider under the toolbars sets the active layer's
   opacity, or every picked layer's at once; one undo step per drag, a
   double-click puts it back to 100%. A layer under 100% shows its opacity on
@@ -712,7 +718,7 @@ two sides talk through two small text files next to the linked `.kra`
 `python -m unittest discover -s krita-plugin/tests`.
 
 What doesn't come back, with a note saying so: vector, filter, fill, clone
-and file layers, masks, blend modes other than Normal, animated opacity.
+and file layers, masks, blend modes this app doesn't have, animated opacity.
 Groups are flattened into plain layers. The file must stay 8-bit RGBA.
 
 **File → Import → Krita document** adds a Krita document's paint layers under
@@ -801,7 +807,6 @@ Done:
 - E — undo / redo, GIF + PNG-sequence export, transparent window
 
 Next:
-- Layer blend modes (multiply / screen / add)
 - `.ora` (Krita) read support
 - GPU compute brush stamping (replace CPU stamp loop for big brushes)
 - Linux / macOS tablet backends (`libinput`, NSEvent)

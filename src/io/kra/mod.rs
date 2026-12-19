@@ -864,7 +864,28 @@ pub(crate) mod tests {
         let Some(dir) = std::env::var_os("KRA_BLEND_DIR").map(std::path::PathBuf::from) else {
             return;
         };
-        let (w, h) = (64u32, 32u32);
+        // The top: ramps, solid and soft, over art and over nothing. Under
+        // them the colours where a formula has a corner, each over each:
+        // black, white, greys and pure hues.
+        const CORNERS: [[u8; 3]; 16] = [
+            [0, 0, 0],
+            [255, 255, 255],
+            [1, 1, 1],
+            [254, 254, 254],
+            [127, 127, 127],
+            [128, 128, 128],
+            [64, 64, 64],
+            [191, 191, 191],
+            [255, 0, 0],
+            [0, 255, 0],
+            [0, 0, 255],
+            [255, 255, 0],
+            [0, 127, 128],
+            [128, 0, 255],
+            [200, 120, 60],
+            [30, 60, 90],
+        ];
+        let (w, h) = (64u32, 64u32);
         for mode in BlendMode::ALL {
             let mut p = Project::new(w, h, 12.0);
             p.add_layer();
@@ -873,6 +894,12 @@ pub(crate) mod tests {
             for y in 0..h {
                 for x in 0..w {
                     let i = ((y * w + x) * 4) as usize;
+                    if y >= 32 {
+                        let (u, o) = (CORNERS[(x / 4) as usize], CORNERS[((y - 32) / 2) as usize]);
+                        under.pixels_mut()[i..i + 4].copy_from_slice(&[u[0], u[1], u[2], 255]);
+                        over.pixels_mut()[i..i + 4].copy_from_slice(&[o[0], o[1], o[2], 255]);
+                        continue;
+                    }
                     if x < w * 3 / 4 {
                         let px = [(x * 4) as u8, (60 + y * 5) as u8, (250 - x * 3) as u8, 255];
                         under.pixels_mut()[i..i + 4].copy_from_slice(&px);
@@ -905,13 +932,15 @@ pub(crate) mod tests {
     /// and the flattened preview Krita shows is blended too.
     #[test]
     fn blend_modes_round_trip_through_kra() {
-        let mut p = sample_project();
-        p.layers[1].blend = BlendMode::Multiply;
-        let bytes = write(&p, &WriteOpts { layer_uuids: &uuids(2), selected_layer: 1, carried: &[] }).unwrap();
-        let doc = read(bytes).unwrap();
-        assert!(doc.warnings.is_empty(), "{:?}", doc.warnings);
-        assert_eq!(doc.layers[0].blend, BlendMode::Normal);
-        assert_eq!(doc.layers[1].blend, BlendMode::Multiply);
+        for mode in BlendMode::ALL {
+            let mut p = sample_project();
+            p.layers[1].blend = mode;
+            let bytes = write(&p, &WriteOpts { layer_uuids: &uuids(2), selected_layer: 1, carried: &[] }).unwrap();
+            let doc = read(bytes).unwrap();
+            assert!(doc.warnings.is_empty(), "{mode:?}: {:?}", doc.warnings);
+            assert_eq!(doc.layers[0].blend, BlendMode::Normal);
+            assert_eq!(doc.layers[1].blend, mode);
+        }
     }
 
     /// A mode this app doesn't have comes in as Normal, and says so.
@@ -919,17 +948,17 @@ pub(crate) mod tests {
     fn an_unknown_krita_blend_mode_comes_in_as_normal_with_a_warning() {
         let p = sample_project();
         let bytes = write(&p, &WriteOpts { layer_uuids: &uuids(2), selected_layer: 1, carried: &[] }).unwrap();
-        // Krita's colour burn on the first layer, Linear Dodge on the second.
+        // Krita's Grain Merge on the first layer, Addition on the second.
         let bytes = rewrite_maindoc(bytes, |xml| {
-            xml.replacen("compositeop=\"normal\"", "compositeop=\"burn\"", 1)
-                .replacen("compositeop=\"normal\"", "compositeop=\"linear_dodge\"", 1)
+            xml.replacen("compositeop=\"normal\"", "compositeop=\"grain_merge\"", 1)
+                .replacen("compositeop=\"normal\"", "compositeop=\"add\"", 1)
         });
         let doc = read(bytes).unwrap();
         let modes: Vec<BlendMode> = doc.layers.iter().map(|l| l.blend).collect();
-        assert!(modes.contains(&BlendMode::Add), "linear dodge is add: {modes:?}");
+        assert!(modes.contains(&BlendMode::Add), "Addition is Linear Dodge: {modes:?}");
         assert!(modes.contains(&BlendMode::Normal));
         assert_eq!(doc.warnings.len(), 1, "{:?}", doc.warnings);
-        assert!(doc.warnings[0].contains("burn") && doc.warnings[0].contains("Normal"));
+        assert!(doc.warnings[0].contains("grain_merge") && doc.warnings[0].contains("Normal"));
     }
 
     /// `bytes` with maindoc.xml put through `edit`, every other entry as it was.

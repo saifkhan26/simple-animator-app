@@ -38,7 +38,13 @@ const MAGIC: &[u8; 4] = b"ANIM";
 // one is written as v9; one whose layers are all Normal is written as v8,
 // byte for byte as builds before blend modes wrote it, so they still
 // open it.
-const VERSION: u32 = 9;
+// v10 is v9's layout exactly, for a project using a blend mode that came
+// after the first five. Builds that read v9 don't have those and would call
+// the file damaged; v10 they refuse by its number. A project using only the
+// first five is still written as v9.
+const VERSION: u32 = 10;
+/// What a project using only the first five blend modes is written as.
+const FIRST_FIVE_VERSION: u32 = 9;
 /// What a project with no blend mode is written as: see `VERSION`.
 const PLAIN_VERSION: u32 = 8;
 const EXT: &str = "anim";
@@ -66,9 +72,16 @@ fn encode(project: &Project) -> Result<(Vec<u8>, u64)> {
     // The header is written into the buffer *first* and the encoder appends
     // after it, so the compressed body lands in place with no second copy.
     let plain = project.layers.iter().all(|l| l.blend == BlendMode::Normal);
+    let version = if plain {
+        PLAIN_VERSION
+    } else if project.layers.iter().all(|l| l.blend.in_first_five()) {
+        FIRST_FIVE_VERSION
+    } else {
+        VERSION
+    };
     let mut out = Vec::new();
     out.extend_from_slice(MAGIC);
-    out.extend_from_slice(&(if plain { PLAIN_VERSION } else { VERSION }).to_le_bytes());
+    out.extend_from_slice(&version.to_le_bytes());
 
     // `to_io` rather than `to_stdvec`: serialising to a `Vec` first would
     // materialise the whole uncompressed project — hundreds of MB on exactly
@@ -116,7 +129,7 @@ fn decode_from(mut input: impl Read) -> Result<Project> {
     }
     let version = u32::from_le_bytes([head[4], head[5], head[6], head[7]]);
     let (mut project, extras): (Project, Extras) = match version {
-        9 => {
+        9 | 10 => {
             let (p, rest) = stream::<Project, _>(input).context("parsing project body")?;
             (p, read_extras(rest))
         }
@@ -512,9 +525,11 @@ mod tests {
         assert!(q.layers.iter().all(|l| l.blend == BlendMode::Normal));
     }
 
-    /// One blend mode anywhere makes the file v9, and every mode comes back.
+    /// Every mode comes back, in a file of the version that can hold it: v10
+    /// with one of the later modes anywhere, v9 — which builds with five
+    /// modes open — with only those five, v8 with none.
     #[test]
-    fn blend_modes_save_as_v9_and_come_back() {
+    fn blend_modes_come_back_from_the_oldest_version_that_has_them() {
         let mut p = Project::new(6, 4, 24.0);
         for _ in 1..BlendMode::ALL.len() {
             p.add_layer();
@@ -527,8 +542,25 @@ mod tests {
         let q = decode(&bytes).unwrap();
         let modes: Vec<BlendMode> = q.layers.iter().map(|l| l.blend).collect();
         assert_eq!(modes, BlendMode::ALL);
-        // Back to all Normal: back to v8.
         let mut p = q;
+        for l in p.layers.iter_mut().filter(|l| !l.blend.in_first_five()) {
+            l.blend = BlendMode::Overlay;
+        }
+        let (bytes, _) = encode(&p).unwrap();
+        assert_eq!(version_of(&bytes), FIRST_FIVE_VERSION);
+        let q = decode(&bytes).unwrap();
+        assert!(q.layers.iter().zip(&p.layers).all(|(a, b)| a.blend == b.blend));
+        for m in BlendMode::ALL {
+            let mut one = Project::new(6, 4, 24.0);
+            one.layers[0].blend = m;
+            let want = match m {
+                BlendMode::Normal => PLAIN_VERSION,
+                _ if m.in_first_five() => FIRST_FIVE_VERSION,
+                _ => VERSION,
+            };
+            assert_eq!(version_of(&encode(&one).unwrap().0), want, "{m:?}");
+        }
+        // Back to all Normal: back to v8.
         p.layers.iter_mut().for_each(|l| l.blend = BlendMode::Normal);
         assert_eq!(version_of(&encode(&p).unwrap().0), PLAIN_VERSION);
     }
@@ -596,7 +628,7 @@ mod tests {
         assert!(old.blank_drawings.is_empty());
         assert_eq!(old.layers[0].exposures, p.layers[0].exposures);
         assert!(postcard::from_bytes::<crate::io::legacy::ProjectV8>(&body).is_ok());
-        // A project with a blend mode is the current version: the same.
+        // A project with a blend mode has the current layout: the same.
         p.layers[0].blend = BlendMode::Screen;
         let body = body_of(&encode(&p).unwrap().0);
         let (_, rest) = postcard::take_from_bytes::<Project>(&body).unwrap();
@@ -662,7 +694,7 @@ mod tests {
         }];
         p.layers[0].set_transform_key(2, Default::default());
         p.layers[0].set_transform_key_ease(2, crate::doc::transform::Ease::Out);
-        p.layers[0].blend = BlendMode::Screen;
+        p.layers[0].blend = BlendMode::SoftLight;
         let (bytes, _) = encode(&p).unwrap();
         assert_eq!(
             u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]),
@@ -680,7 +712,7 @@ mod tests {
             q.layers[0].transform_keys[0].ease,
             crate::doc::transform::Ease::Out
         );
-        assert_eq!(q.layers[0].blend, BlendMode::Screen);
+        assert_eq!(q.layers[0].blend, BlendMode::SoftLight);
     }
 
     /// Fill a cell with a pattern no compressor can fake its way through, and
@@ -1195,7 +1227,8 @@ mod pins {
 
     #[test]
     fn the_format_version_has_not_moved() {
-        assert_eq!(super::VERSION, 9);
+        assert_eq!(super::VERSION, 10);
+        assert_eq!(super::FIRST_FIVE_VERSION, 9, "what builds with the first five blend modes read");
         assert_eq!(super::PLAIN_VERSION, 8, "what builds before blend modes read");
     }
 
